@@ -1,87 +1,43 @@
-# shadow-implementer 使用指南
+# shadow-implementer 指南
 
-把 **spec（intent + ADR）** 落到 **`crates/<slice>/` in-shadow 实现**。这是
-`slice-delivery` pipeline 的第一棒，衔接 `intent-check` 门禁阶段 与
-`equivalence-baseline`。
+交付类流水线（`feature-delivery`、`fix-regression`、`platform-refactor`）的实现阶段：把已经定好的规约
+（intent 子句 + ADR / RFC 的文件清单）落成代码与测试。名字沿用历史，与“影子并行”无关；只有迁移流水线
+才有影子并行，见文末。
 
 ```
-slice-spec / migration-bootstrap（spec 完成）
-    → shadow-implementer（本 skill）
-    → equivalence-baseline（golden 对账）
-    → cutover-author（切流 ADR）
-    → living-doc-author（实现态保活）
+feature-spec / feature-arch-spec（规约完成）
+    → shadow-implementer（本技能，门禁 unit）
+    → acceptance-verifier（门禁 accept）
+    → living-doc-author
 ```
 
-## 进入 implement 前（硬门禁）
+## 开始前
 
-在 `slice-delivery` 的 **implement** stage 写代码之前，确认：
+1. **规约已就绪**：关联 task 的 `related_intents` 都能解析（`feature-delivery` 的 `issue start` 已由引擎检查），
+   `popsicle tool run intent-validate path=products/<产品>` 通过。没有对应的 intent → 这不是交付工作，先走规约类流水线。
+2. **文件清单**：ADR / RFC 写明了要新建或修改的路径。
+3. **检查已绑定**：`popsicle doctor --format json` 的 `checks_unbound` 为空；`pipeline next` 列出本阶段的 `unit` 命令。
 
-1. **Pipeline 选对**：若 PRD/intent 未覆盖本能力 → 先跑 `slice-spec` 或 `greenfield-product-spec`，不要直接 delivery。见 [`issue-author`](../issue-author/guide.md)。
-2. **Intent**：`products/<slice>/intents/` 存在与本任务对应的 acceptance block；`intent-validate` 无新增失败。
-3. **ADR**：File Manifest 列出将创建/修改的路径；无清单外文件。
-4. **模块**：`.popsicle/modules/intent-coder/` 已安装（`popsicle init` 或 `admin sync-intent-coder`），skill 模板与 guide 可引用。
-
-缺一项 → 停止实现，回到 spec 链或登记 divergence ADR。
-
-## 定位
+## 做什么、不做什么
 
 | 做 | 不做 |
 |---|---|
-| 按 ADR File Manifest 写/改 `crates/<slice>/` | 发明 scope 外 API |
-| 每个 acceptance block → property test | 替代 equivalence 的 golden 对账 |
-| 端口 trait 放对 crate、实现放对 crate | 自动切流（那是 cutover-author） |
-| 产出 implementation-coverage 映射表 | 改 `.intent` 语义（走 PDR/intent-spec） |
+| 按清单改代码与测试 | 发明清单之外的接口 |
+| 每条子句有测试，测试写出子句 ID | 改 `.intent`（交付边界，引擎会拒绝本阶段完成） |
+| 实现记录写清偏离决策之处 | 在记录里抄测试输出、写“已通过”（以引擎的 unit 检查记录为准） |
+| 列出需要新增或更新验收绑定的 intent | 写验收绑定（那是下一阶段 acceptance-verifier 的事） |
 
-## 输入
+## 引用写法
 
-- `products/<slice>/intents/*.intent`（已 Z3 verified）
-- `products/<slice>/decisions/adr/*.md`（Accepted）§ Consequences / File Manifest
-- `products/<slice>/ARCHITECTURE.md`
-- 已有 `crates/<slice>/`（可增量）
+intent：`<产品>/<域>#<Intent>/<子句标签>`，例如 `catalog/product#UpdateProduct/editor`；决策条款：`<产品>/ADR-0004#D7`。
 
-## 输出
+## Issue 与 task
 
-- `{slug}.implementation-coverage.md`：intent → fn/test 1:1 表
-- 副作用：代码落在 `crates/<slice>/` + `tests/intent_properties.rs`
+实现记录提交前核对 `popsicle issue show <key> --format json` 的 task 关联：实现覆盖的既有 task 已 linked；
+暴露出的新用户旅程登记为 proposed，交给后续的规约 issue。
 
-## Issue ↔ Task 关联（implement 末）
+## 迁移流水线里的用法
 
-在 `implementation-coverage` 提交前检查 Issue 的 task 关联（`popsicle issue show <key> --format json` 的 `task_link_*`）：
-
-- [ ] 实现覆盖的既有 task 已 **linked**
-- [ ] 暴露的新用户旅程登记为 **proposed**（`--proposed-task` 或后续 `living-doc` 晋升）
-- [ ] 勿依赖固定 5 条 Guidance 启发式代替显式关联
-
-## 硬规则
-
-1. **清单之外不创建**：路径以 ADR/RFC File Manifest 为准。
-2. **依赖方向**：`skill-runtime → artifact-system → storage`，无环。
-3. **测试追溯**：每个 acceptance `intent` 至少一条 property test。
-4. **可多轮**：implementing ↔ verifying 可反复，不要求一次 PR 全做完。
-
-## Agent 观测（telemetry）
-
-Stage 内 LLM 工作与自评须 `popsicle tool run telemetry action=guide` 后调用 `tool run telemetry`（fail-open）。
-
-**Stage 末 checklist（`doc check` 通过前/后）**
-
-- [ ] 工作中至少一次 `gen_ai.chat`（含 `model`、`input_tokens`、`output_tokens`）
-- [ ] 若缺 `gen_ai.chat`，按 `telemetry_gen_ai_hint` 补打
-- [ ] 重大分支：`popsicle.decision summary="…"`（短摘要，非 thinking 全文）
-- [ ] `action=report run=<run_id>` 确认 `agent_coverage.gaps` 为空
-
-## 与 legacy 的关系
-
-本 skill 产出的是 **in-shadow** 实现——legacy 仍是主路径，直到
-`equivalence-baseline` + `cutover-author` 通过。故意语义改进（如
-`DocumentRoundTrips` 要求 body 字节精确）须在 coverage 报告「待办」里
-注明，交给 equivalence 登记 divergence。
-
-### verbatim 平移 vs shadow（措辞校正，#22）
-
-「shadow / strangler-fig / in-shadow」语义是「legacy 仍主路径、新代码影子并行、
-有流量对比」。**逐字节/逐行平移（verbatim）时这套措辞不成立**：新代码直接就是主路径，
-没有影子并行，golden 也只是 characterization（快照自证，非 legacy↔new 差分）。
-在 `equivalence-report` frontmatter 用 `migration_mode: verbatim` 显式声明，并在
-coverage 报告里如实写「本切片为 verbatim 平移，无影子并行」，不要套用 strangler 叙事。
-真正的 rewrite 才需要 shadow 并行 + legacy 录制回放差分（见 ROADMAP 的 `golden-capture`）。
+`migration-slice-delivery`、`migration-preserve` 也用本技能。那里旧系统仍是主路径：新代码与旧系统并行，
+由下一阶段 `equivalence-baseline` 用 golden 对账；有意改变旧行为的地方写进实现记录的“未覆盖与风险”，
+交给 equivalence 登记 divergence。逐行平移（verbatim）没有影子并行，记录里如实写明。

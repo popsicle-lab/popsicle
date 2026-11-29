@@ -1,20 +1,16 @@
 name: shadow-implementer
 description: >-
-  按 products/<slice>/intents/* 与 ADR § File Manifest，实现或补齐
-  crates/<slice>/ 的 in-shadow 代码；产出 implementation-coverage 映射表
-  （每个 acceptance block → fn/test）。不发明 scope 外 API；可多轮迭代。
-  是 slice-delivery pipeline 的第一棒。
-version: "0.1.0"
+  交付类流水线的实现阶段：按本 issue 关联的 intent 子句与 ADR / RFC 的文件清单，写或改代码与测试，
+  直到引擎执行的命名检查 `unit`（项目绑定的单元测试命令）通过；产出实现记录。不改需求文件
+  （交付边界由引擎检查），不发明清单之外的接口。语言与目录以项目为准。
+version: "0.8.0"
 
-# feedback S1：inputs 不止「拿到一份报告」，用 `consumes` 下沉到字段/ID 级——声明本 skill
-# 实际吃 artifact 的哪些结构化字段，让上下游衔接机器可校验（当前为文档/契约级声明，
-# Rust 侧忽略未知字段；未来可据此做 inputs 满足性检查）。
 inputs:
   - from_skill: adr-writer
     artifact_type: adr-finalization-report
     required: false
     relevance: high
-    consumes: "adr.file_manifest[]"        # 按 ADR File Manifest 决定改哪些路径
+    consumes: "adr.file_manifest[]"
 
   - from_skill: rfc-writer
     artifact_type: rfc
@@ -22,30 +18,31 @@ inputs:
     relevance: medium
     consumes: "rfc.decision, rfc.file_manifest[]"
 
+  # 只在迁移流水线（migration-slice-delivery、migration-preserve）里有：要保持的旧系统行为
   - from_skill: fact-extractor
     artifact_type: facts-index
     required: false
     relevance: medium
-    consumes: "facts[kind=behavior].golden_candidate"   # 行为事实指明要覆盖/对账的 legacy 行为
+    consumes: "facts[kind=behavior]"
 
 artifacts:
   - type: implementation-coverage
     template: templates/implementation-coverage.md
     file_pattern: "{slug}.implementation-coverage.md"
-    description: "intent block → Rust fn/test 1:1 覆盖表 + File Manifest 对账 + cargo test 结果 + 待办缺口。"
+    description: "实现记录：实现了哪些 intent 与决策条款、改了哪些包、与决策的偏离、交给验收阶段的事项。测试结果以引擎记录的 unit 检查为准。"
 
 workflow:
   initial: scoping
   states:
     scoping:
-      description: "读 intents + ADR File Manifest + 现有 crates/，列实现清单。还不要写代码。"
+      description: "读关联 task 的 related_intents、对应的域文件与 ADR / RFC 的文件清单，列实现清单。还不写代码。"
       transitions:
         - to: implementing
           action: scoped
           guard: "checklist_complete:Scope Checklist"
 
     implementing:
-      description: "按 intent 与 ADR 的文件清单写 / 改代码与测试；不改 .intent（交付边界）。"
+      description: "按清单写或改代码与测试；不改 .intent（交付边界）。"
       transitions:
         - to: verifying
           action: implemented
@@ -71,59 +68,40 @@ workflow:
 
 prompts:
   scoping: |
-    你在跑 shadow-implementer。本状态**只读、列清单，不写代码**。
+    本状态只读、列清单，不写代码。先看 `popsicle pipeline next --run <run_id> --format json`：
+    它给出本阶段的模板、guards，以及阶段完成时引擎会跑的检查与命令。
 
-    Step 1 —— 锁定 target slice（来自 issue 标题 / project context / 用户输入）：
-      - products/<slice>/intents/{acceptance,invariants,contracts}.intent
-      - products/<slice>/decisions/adr/*.md（Accepted）
-      - products/<slice>/ARCHITECTURE.md § File Manifest
-      - crates/<slice>/（若已存在）
-
-    Step 2 —— 从 <域>.intent 枚举每个 `intent` block（含 task / query_anchors 注释），
-      对照现有 crates/ 标状态：✅ 已实现 / ⚠️ 部分 / ❌ 缺失。
-
-    Step 3 —— 从 ADR § Consequences / RFC § File Manifest 列出允许创建/修改的路径。
-      **清单之外禁止新建**；清单上的路径不允许跳过。
-
-    Step 4 —— 跨界接缝（若 ADR 有）：端口 trait 定义在 artifact-system、实现在
-      skill-runtime；依赖方向 skill-runtime → artifact-system → storage，禁止成环。
+    1. 要实现什么：`popsicle issue show <key> --format json` 的关联 task；每个 task 的 `related_intents`
+       （写法 `<产品>/<域>#<Intent>[/<子句>]`）。用 `intent --format json symbols products/<产品>/intents`
+       读出这些 intent 的参数与子句 ID，按子句列出要实现的行为。
+    2. 允许改哪些路径：Accepted ADR 的 Consequences / File Manifest、RFC 的文件清单。清单之外不新建，
+       清单上的不跳过。
+    3. 现状：在项目的代码里找到对应的模块、包或服务，标出每条子句 已实现 / 部分 / 缺失。
 
     ## Scope Checklist
-    - [ ] target slice 已确认
-    - [ ] 全部 intent block 已枚举
-    - [ ] File Manifest 路径清单已列出
-    - [ ] 每个 block 已标 已实现/部分/缺失
-    - [ ] 跨界端口归属已核对
+    - [ ] 关联 task 与它们的 related_intents 已列出
+    - [ ] 每条要实现的子句已标出现状
+    - [ ] 允许改动的路径清单已列出
 
   implementing: |
-    按 scoping 清单实现 in-shadow 代码。
-
-    规则：
-    1. 每个 acceptance `intent` 至少一条 `tests/intent_properties.rs` test，test 名
-       或注释须能追溯到 intent 名（如 `DocumentRoundTrips`）。
-    2. invariants 的 safety 由对应操作函数 + property test 守护（Z3 已证的不重复发明语义）。
-    3. contracts 的 goal 块：trait/struct 签名与 ADR 一致；端口实现放正确 crate。
-    4. 不引入 File Manifest 外模块；不删 ADR 要求的文件。
-    5. 纯领域逻辑优先（lib crate）；storage/CLI 接线按 ADR 范围，不擅自扩 scope。
+    按清单实现。规则：
+    1. 每条 `require … else reject` 子句：违反时操作被拒绝且状态不变，对应一条测试。
+       每条 ensure / invariant 子句：至少一条测试覆盖。测试名或注释写出子句 ID（如
+       `catalog/product#UpdateProduct/editor`），方便验收阶段对照。
+    2. 不改任何 `.intent` 文件。规约写错了或缺了：停下来，开 `feature-spec` issue 改规约，再回来。
+    3. 不加清单之外的接口与模块；跨模块的依赖方向按项目的 ARCHITECTURE / ADR。
+    4. 项目有概念层时，对外发布的数据结构按本体映射走（`contract` 检查会核对）。
 
     实现完成后用 `implemented` 进入 verifying。
 
   verifying: |
-    Step 1 —— 跑测试（必须实跑，不要猜结果）：
-        cargo test -p <slice-crate-name>
-
-    Step 2 —— 按 `templates/implementation-coverage.md` 写报告：
-      - Summary：slice 名、cargo test exit code、覆盖率（intent block 数 / 已覆盖数）
-      - Intent 覆盖表：每个 block → `fn` 或 `#[test]` 行号
-      - File Manifest 对账：ADR 列的路径 vs 实际存在
-      - cargo test：粘贴摘要（pass/fail 数）
-      - 待办：未覆盖 block、待接线端口、需 storage/cli-ux 的项
-
-    失败 → `fix` 回 implementing；全绿且覆盖表完整 → `verified` 进 review。
+    1. 跑项目的单元测试：命令就是 `pipeline next` 里 `unit` 检查绑定的那条，必须实跑。
+       失败 → `fix` 回 implementing。阶段完成时引擎会再跑一次，并把结果记进 run 记录。
+    2. 按模板写实现记录：touched（intent、决策条款、包）、偏离决策的地方及原因、
+       交给验收阶段的事项（哪些 intent 需要新增或更新绑定）。只引用，不粘贴测试输出。
 
   review: |
-    把 implementation-coverage 报告与代码变更呈给用户审阅。
-    用户确认后 `approve` 完成本 skill。
+    把实现记录与代码改动呈给用户审阅；确认后 `approve`。
 
 hooks:
   on_enter: null
