@@ -1951,6 +1951,18 @@ fn mark_placeholders(line: &str) -> String {
     out
 }
 
+fn intent_tool_error(tool: &str, e: WorkspaceError) -> crate::CliError {
+    match e {
+        WorkspaceError::InvalidState(msg) => crate::CliError::actionable(
+            "intent",
+            tool,
+            "install intent >= 0.3 and check `intent.version` in .popsicle/project.yaml",
+            &msg,
+        ),
+        other => ws_err(other),
+    }
+}
+
 pub(crate) fn load_pipeline_def(
     workspace: &Workspace,
     name: &str,
@@ -2827,21 +2839,9 @@ impl crate::CliDomain for WorkspaceDomain {
                 args.get("include_asis").map(String::as_str),
                 Some("true" | "1" | "yes")
             );
-            let code = crate::intent_cli::validate(
-                &self.store.workspace.root,
-                path,
-                format,
-                include_asis,
-            )
-            .map_err(|e| match e {
-                WorkspaceError::InvalidState(msg) => crate::CliError::actionable(
-                    "intent",
-                    tool,
-                    "install intent >= 0.3 and check `intent.version` in .popsicle/project.yaml",
-                    &msg,
-                ),
-                other => ws_err(other),
-            })?;
+            let root = self.store.workspace.root.clone();
+            let code = crate::intent_cli::validate(&root, path, format, include_asis)
+                .map_err(|e| intent_tool_error(tool, e))?;
             return Ok(crate::ToolRunResult {
                 exit_code: code,
                 fields: BTreeMap::new(),

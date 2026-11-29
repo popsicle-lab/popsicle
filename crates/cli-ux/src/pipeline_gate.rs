@@ -296,9 +296,9 @@ intent GateTestIntent(r: GateTestResult) {
         let _ = fs::remove_dir_all(&root);
     }
 
-    /// The gate resolves references with `intent symbols`; without intent
-    /// >= 0.3 the test cannot run. `POPSICLE_REQUIRE_INTENT=1` (CI) makes a
-    /// missing binary a failure instead of a skip.
+    /// The gate resolves references with `intent symbols`, so the test needs
+    /// intent 0.3 or newer. `POPSICLE_REQUIRE_INTENT=1` (CI) makes a missing
+    /// binary a failure instead of a skip.
     fn intent_available(root: &std::path::Path) -> bool {
         let ok = crate::intent_cli::require_intent(root).is_ok();
         assert!(
