@@ -553,7 +553,7 @@ impl LocalWorkspace {
             .map(|s| s.to_string())
             .chain(extra.iter().cloned())
             .collect();
-        let Some(changed) = crate::gate::changed_since(&self.workspace.root, &base) else {
+        let Some(changed) = crate::gate::changed_by_run(&self.workspace.root, &base, run_id) else {
             return Ok(());
         };
         let bad = crate::gate::boundary_violations(&changed, &forbid);
@@ -561,7 +561,7 @@ impl LocalWorkspace {
             return Ok(());
         }
         Err(WorkspaceError::InvalidState(format!(
-            "boundary:{stage}:{what}; changed since {}: {}",
+            "boundary:{stage}:{what}; changed by this run since {}: {}",
             &base[..base.len().min(12)],
             bad.join(", ")
         )))

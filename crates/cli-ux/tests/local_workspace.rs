@@ -1212,3 +1212,65 @@ stages:
         .expect("without requirement changes the stage completes");
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn another_runs_commit_does_not_count_against_this_runs_boundary() {
+    let root = temp_workspace();
+    write_approval_mode(&root, "auto");
+    write_pipeline(
+        &root,
+        "test-delivery",
+        "name: test-delivery\ndescription: delivery boundary\nboundary: delivery\nstages:\n  - name: implement\n    description: code only\n",
+    );
+    let intents = root.join("products/cli-ux/intents");
+    fs::create_dir_all(&intents).unwrap();
+    fs::write(intents.join("product.intent"), "type T { a: Int }\n").unwrap();
+    let git = |args: &[&str]| {
+        let ok = std::process::Command::new("git")
+            .args(["-c", "user.email=t@t", "-c", "user.name=t"])
+            .args(args)
+            .current_dir(&root)
+            .output()
+            .expect("git")
+            .status
+            .success();
+        assert!(ok, "git {args:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "base"]);
+
+    let mut store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
+    let issue = store
+        .create_issue(
+            "technical",
+            "b",
+            "cli-ux",
+            Some("test-delivery"),
+            "medium",
+            "",
+            None,
+            &[],
+            &[],
+        )
+        .expect("create issue");
+    let run = store
+        .start_issue(&issue.key, "", "test-delivery")
+        .expect("start");
+    // A spec run lands a requirement change while this delivery run is open.
+    fs::write(
+        intents.join("product.intent"),
+        "type T { a: Int  b: Bool }\n",
+    )
+    .unwrap();
+    git(&["add", "-A"]);
+    git(&[
+        "commit",
+        "-qm",
+        "spec: add b\n\nrun: 0000ffff-other-spec-run",
+    ]);
+    store
+        .complete_stage("implement", &run.run_id, false)
+        .expect("another run's commit is not this run's change");
+    let _ = fs::remove_dir_all(root);
+}

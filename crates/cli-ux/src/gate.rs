@@ -169,14 +169,34 @@ pub fn glob_match(pattern: &str, path: &str) -> bool {
     go(&p, &s)
 }
 
-/// Files changed since `base` (committed, staged, unstaged and untracked).
-pub fn changed_since(root: &Path, base: &str) -> Option<Vec<String>> {
-    let mut out: Vec<String> = git(root, &["diff", "--name-only", base])?
-        .lines()
-        .map(str::to_string)
-        .collect();
+/// Files this run changed since `base`: uncommitted (staged, unstaged,
+/// untracked) plus commits since `base`, except commits that name another
+/// run (`run: <id>` in the message, the commit convention for pipeline
+/// work). Another run's committed changes landing in between are not this
+/// run's doing — counting them would make two interleaved runs (a spec fix
+/// found by a delivery run's acceptance, say) block each other.
+pub fn changed_by_run(root: &Path, base: &str, run_id: &str) -> Option<Vec<String>> {
+    let lines = |s: String| s.lines().map(str::to_string).collect::<Vec<_>>();
+    let mut out = lines(git(root, &["diff", "--name-only", "HEAD"])?);
     if let Some(untracked) = git(root, &["ls-files", "--others", "--exclude-standard"]) {
-        out.extend(untracked.lines().map(str::to_string));
+        out.extend(lines(untracked));
+    }
+    let range = format!("{base}..HEAD");
+    for sha in lines(git(root, &["rev-list", &range])?) {
+        let message = git(root, &["log", "-1", "--format=%B", &sha]).unwrap_or_default();
+        let other_run = message
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("run:"))
+            .any(|r| !r.contains(run_id));
+        if other_run {
+            continue;
+        }
+        if let Some(files) = git(
+            root,
+            &["diff-tree", "--no-commit-id", "--name-only", "-r", &sha],
+        ) {
+            out.extend(lines(files));
+        }
     }
     out.sort();
     out.dedup();
