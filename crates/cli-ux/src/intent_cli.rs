@@ -14,7 +14,10 @@ use storage::WorkspaceError;
 use crate::project_config::load_project_config;
 
 /// Lowest `intent` version popsicle works with (directory checks, symbols).
-pub const MIN_INTENT_VERSION: (u32, u32) = (0, 3);
+pub const MIN_INTENT_VERSION: Version = (0, 3, 0);
+
+/// (major, minor, patch).
+pub type Version = (u32, u32, u32);
 
 /// `$INTENT_BIN`, else `intent` on PATH, else `~/.local/bin/intent`.
 pub fn intent_binary() -> Option<PathBuf> {
@@ -36,17 +39,25 @@ pub fn intent_binary() -> Option<PathBuf> {
     })
 }
 
-fn parse_version(s: &str) -> Option<(u32, u32)> {
+/// `0.3`, `0.3.1`, `v1.12.4` → (major, minor, patch); a missing patch is 0.
+fn parse_version(s: &str) -> Option<Version> {
     let v = s.trim().trim_start_matches('v');
     let mut parts = v.split('.');
-    Some((
-        parts.next()?.trim().parse().ok()?,
-        parts.next()?.trim().parse().ok()?,
-    ))
+    let major = parts.next()?.trim().parse().ok()?;
+    let minor = parts.next()?.trim().parse().ok()?;
+    let patch = match parts.next() {
+        Some(p) => p.trim().parse().ok()?,
+        None => 0,
+    };
+    Some((major, minor, patch))
 }
 
-/// `intent --version` → (`0.3.0 (4f5b838)`, (0, 3)).
-pub fn intent_version(bin: &Path) -> Option<(String, (u32, u32))> {
+fn show(v: Version) -> String {
+    format!("{}.{}.{}", v.0, v.1, v.2)
+}
+
+/// `intent --version` → (`0.3.1 (6bb57c8)`, (0, 3, 1)).
+pub fn intent_version(bin: &Path) -> Option<(String, Version)> {
     let out = Command::new(bin).arg("--version").output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
     let version = text.strip_prefix("intent ").unwrap_or(&text).to_string();
@@ -54,12 +65,13 @@ pub fn intent_version(bin: &Path) -> Option<(String, (u32, u32))> {
     Some((version, parsed))
 }
 
-/// The version the project requires (`intent.version`), else the minimum.
-pub fn required_version(workspace_root: &Path) -> (u32, u32) {
+/// The version the project requires (`intent.version`, e.g. `"0.3.1"`),
+/// never below the minimum popsicle itself needs.
+pub fn required_version(workspace_root: &Path) -> Version {
     load_project_config(workspace_root)
         .ok()
         .and_then(|c| c.intent.version)
-        .and_then(|v| parse_version(&format!("{v}.0")))
+        .and_then(|v| parse_version(&v))
         .map(|v| v.max(MIN_INTENT_VERSION))
         .unwrap_or(MIN_INTENT_VERSION)
 }
@@ -75,10 +87,9 @@ pub fn require_intent(workspace_root: &Path) -> Result<PathBuf, WorkspaceError> 
     match intent_version(&bin) {
         Some((_, have)) if have >= need => Ok(bin),
         Some((text, _)) => Err(WorkspaceError::InvalidState(format!(
-            "intent-version:{} is {text}, this project needs >= {}.{}; upgrade intent-lang",
+            "intent-version:{} is {text}, this project needs >= {}; upgrade intent-lang",
             bin.display(),
-            need.0,
-            need.1
+            show(need)
         ))),
         None => Err(WorkspaceError::InvalidState(format!(
             "intent-version:cannot read `{} --version`",
@@ -385,8 +396,34 @@ mod tests {
 
     #[test]
     fn versions() {
-        assert_eq!(parse_version("0.3.0"), Some((0, 3)));
-        assert_eq!(parse_version("v1.12.4"), Some((1, 12)));
-        assert!((0, 2) < MIN_INTENT_VERSION);
+        assert_eq!(parse_version("0.3.0"), Some((0, 3, 0)));
+        assert_eq!(parse_version("0.3"), Some((0, 3, 0)));
+        assert_eq!(parse_version("v1.12.4"), Some((1, 12, 4)));
+        assert!(parse_version("0.x").is_none());
+        // a patch requirement is honoured: 0.3.0 does not satisfy 0.3.1
+        assert!(parse_version("0.3.0").unwrap() < parse_version("0.3.1").unwrap());
+        assert!((0, 2, 9) < MIN_INTENT_VERSION);
+    }
+
+    #[test]
+    fn project_can_require_a_patch_release() {
+        let root = std::env::temp_dir().join(format!("popsicle-intent-ver-{}", std::process::id()));
+        std::fs::create_dir_all(root.join(".popsicle")).unwrap();
+        let write = |v: &str| {
+            std::fs::write(
+                root.join(".popsicle/project.yaml"),
+                format!("version: 1\nintent:\n  version: \"{v}\"\n"),
+            )
+            .unwrap()
+        };
+        write("0.3.1");
+        assert_eq!(required_version(&root), (0, 3, 1));
+        write("0.2");
+        assert_eq!(
+            required_version(&root),
+            MIN_INTENT_VERSION,
+            "never below popsicle's own minimum"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

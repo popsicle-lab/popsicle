@@ -291,7 +291,7 @@ pub struct BoundaryConfig {
 /// The requirements toolchain this project expects.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct IntentConfig {
-    /// Minimum `intent` CLI version (`major.minor`), checked by `doctor` and
+    /// Minimum `intent` CLI version (`major.minor[.patch]`), checked by `doctor` and
     /// `intent-validate`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,

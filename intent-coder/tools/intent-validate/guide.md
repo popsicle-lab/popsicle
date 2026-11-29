@@ -21,7 +21,7 @@ popsicle tool run intent-validate path=products include_asis=true
 
 ```yaml
 intent:
-  version: "0.3"            # intent CLI 的最低版本；doctor 与本工具都检查
+  version: "0.3.1"          # intent CLI 的最低版本（可写到修订号）；doctor 与本工具都检查
   strict_products: [catalog] # 这些产品加 --strict：未认领、缺 example 等结构问题为错误
 ```
 
