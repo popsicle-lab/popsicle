@@ -129,6 +129,23 @@ pub fn guide(workspace_root: &Path) -> RecordResult {
     }
 }
 
+/// Spans an agent may record. Everything else is written by the engine.
+pub const AGENT_SPANS: &[&str] = &["gen_ai.chat", "popsicle.decision"];
+
+/// A model id an agent actually ran on: non-empty, no template placeholder.
+fn valid_model(model: &str) -> bool {
+    let m = model.trim();
+    !m.is_empty()
+        && !m.contains('<')
+        && !m.contains('>')
+        && !matches!(
+            m.to_ascii_lowercase().as_str(),
+            "unknown" | "model" | "none" | "n/a"
+        )
+        && m.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.:/@".contains(c))
+}
+
 /// `popsicle tool run telemetry action=guide|record|flush|status|report ...`
 pub fn run_tool(args: &BTreeMap<String, String>, workspace_root: &Path) -> (RecordResult, i32) {
     let action = args.get("action").map(String::as_str).unwrap_or("record");
@@ -144,6 +161,31 @@ pub fn run_tool(args: &BTreeMap<String, String>, workspace_root: &Path) -> (Reco
                 .map(String::as_str)
                 .filter(|s| !s.is_empty())
                 .unwrap_or("gen_ai.chat");
+            if !AGENT_SPANS.contains(&span) {
+                return (
+                    RecordResult::degraded(format!(
+                        "unknown span `{span}`: agents record only {} (orchestration spans are written by the engine; \
+                         stage quality comes from check results, not self-scores)",
+                        AGENT_SPANS.join(", ")
+                    )),
+                    1,
+                );
+            }
+            if span == "gen_ai.chat" {
+                let model = args
+                    .get("model")
+                    .or_else(|| args.get("gen_ai.request.model"))
+                    .map(String::as_str)
+                    .unwrap_or("");
+                if !valid_model(model) {
+                    return (
+                        RecordResult::degraded(format!(
+                            "gen_ai.chat needs `model=<the model id you ran on>`, got `{model}`"
+                        )),
+                        1,
+                    );
+                }
+            }
             let run = match run_id.filter(|s| !s.is_empty()) {
                 Some(r) => r,
                 None => return (RecordResult::degraded("run= required for record"), 0),
@@ -232,7 +274,7 @@ mod integration {
 
     #[test]
     fn record_and_flush_fail_open_without_endpoint() {
-        let tmp = tempfile_dir();
+        let tmp = tempfile_dir_for("flush");
         let run_id = "test-run-001";
         let mut attrs = BTreeMap::new();
         attrs.insert("gen_ai.request.model".into(), "test-model".into());
@@ -243,9 +285,53 @@ mod integration {
         assert_eq!(f.outcome, RecordOutcome::Ok);
     }
 
-    fn tempfile_dir() -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("popsicle-telemetry-test-{}", std::process::id()));
+    #[test]
+    fn unknown_spans_and_placeholder_models_are_rejected() {
+        let tmp = tempfile_dir_for("spans");
+        let args = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect()
+        };
+        let (r, code) = super::run_tool(
+            &args(&[
+                ("action", "record"),
+                ("run", "r1"),
+                ("span", "popsicle.run.score"),
+                ("score", "4"),
+            ]),
+            &tmp,
+        );
+        assert_eq!(code, 1);
+        assert!(r.message.unwrap().contains("unknown span"));
+        let (_, code) = super::run_tool(
+            &args(&[
+                ("action", "record"),
+                ("run", "r1"),
+                ("span", "gen_ai.chat"),
+                ("model", "<model>"),
+            ]),
+            &tmp,
+        );
+        assert_eq!(code, 1);
+        let (r, code) = super::run_tool(
+            &args(&[
+                ("action", "record"),
+                ("run", "r1"),
+                ("span", "gen_ai.chat"),
+                ("model", "claude-opus-4"),
+            ]),
+            &tmp,
+        );
+        assert_eq!(code, 0, "{:?}", r.message);
+    }
+
+    fn tempfile_dir_for(label: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "popsicle-telemetry-test-{label}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("tmpdir");
         dir

@@ -32,8 +32,8 @@ pub use workflow_catalog::build_workflow_catalog;
 pub use workspace::{
     binary_provenance_for, bootstrap_workspace_at, bundled_pipeline_names,
     install_intent_coder_module, intent_coder_module_version, list_installed_pipeline_names,
-    run_tool, IntentCoderInstallResult, IntentCoderSource, LocalWorkspace, StateBackend, Workspace,
-    WorkspaceBootstrapOutcome, WorkspaceDomain,
+    load_evidence, run_tool, IntentCoderInstallResult, IntentCoderSource, LocalWorkspace,
+    RunEvidence, StateBackend, Workspace, WorkspaceBootstrapOutcome, WorkspaceDomain,
 };
 
 use std::collections::BTreeMap;
@@ -91,6 +91,8 @@ pub enum Command {
     },
     IssueClose {
         key: String,
+        /// Why an issue with no completed run is closed (`--no-run <reason>`).
+        no_run: Option<String>,
     },
     IssueLink {
         key: String,
@@ -334,8 +336,12 @@ pub trait CliDomain {
         let _ = key;
         Err(not_workspace("issue show"))
     }
-    fn close_issue(&mut self, key: &str) -> Result<BTreeMap<String, String>, CliError> {
-        let _ = key;
+    fn close_issue(
+        &mut self,
+        key: &str,
+        no_run: Option<&str>,
+    ) -> Result<BTreeMap<String, String>, CliError> {
+        let _ = (key, no_run);
         Err(not_workspace("issue close"))
     }
     fn link_issue_tasks(
@@ -379,6 +385,12 @@ pub trait CliDomain {
     fn pipeline_next(&self, run_id: &str) -> Result<String, CliError> {
         let _ = run_id;
         Err(not_workspace("pipeline next"))
+    }
+    /// What the current stage needs: skill, guide, templates, upstream
+    /// documents, and the checks the engine will run at completion.
+    fn stage_work_package(&self, run_id: &str) -> Result<BTreeMap<String, String>, CliError> {
+        let _ = run_id;
+        Ok(BTreeMap::new())
     }
     fn complete_stage(
         &mut self,
@@ -512,8 +524,13 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
         "init" if args.len() == 1 => Ok(Command::Init),
         "issue" if args.get(1).map(String::as_str) == Some("create") => {
             let pipeline = optional_flag_value(args, "--pipeline");
-            let product = optional_flag_value(args, "--product")
-                .or_else(|| optional_flag_value(args, "--spec"));
+            if optional_flag_value(args, "--spec").is_some() {
+                return Err(missing(
+                    "product",
+                    "issue create --product <products-dir-name> (`--spec` was removed)",
+                ));
+            }
+            let product = optional_flag_value(args, "--product");
             // `migration-bootstrap` is the one pipeline whose first stage
             // (project-init) *creates* the products, so at Day-1 there is no
             // product to name yet. Accept a missing --product for it instead
@@ -558,7 +575,10 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
             let key = args
                 .get(2)
                 .ok_or_else(|| missing("issue-key", "issue close"))?;
-            Ok(Command::IssueClose { key: key.clone() })
+            Ok(Command::IssueClose {
+                key: key.clone(),
+                no_run: optional_flag_value(args, "--no-run"),
+            })
         }
         "issue" if args.get(1).map(String::as_str) == Some("link") => {
             let key = args
@@ -581,7 +601,7 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 .ok_or_else(|| missing("issue-key", "issue start"))?;
             Ok(Command::IssueStart {
                 key: key.clone(),
-                spec_id: flag_value_or(args, "--spec", ""),
+                spec_id: String::new(),
                 pipeline: flag_value_or(args, "--pipeline", ""),
             })
         }
@@ -987,10 +1007,12 @@ pub fn run_command<D: CliDomain>(
         }),
         Command::PipelineNext { run_id } => {
             let next = domain.pipeline_next(&run_id)?;
+            let mut fields = domain.stage_work_package(&run_id)?;
+            fields.insert("run_id".into(), run_id);
             Ok(CommandResponse {
                 status: "ok",
                 next_step: Some(next),
-                fields: BTreeMap::from([("run_id".into(), run_id)]),
+                fields,
             })
         }
         Command::StageComplete {
@@ -1020,8 +1042,8 @@ pub fn run_command<D: CliDomain>(
                 fields,
             })
         }
-        Command::IssueClose { key } => {
-            let fields = domain.close_issue(&key)?;
+        Command::IssueClose { key, no_run } => {
+            let fields = domain.close_issue(&key, no_run.as_deref())?;
             Ok(CommandResponse {
                 status: "ok",
                 next_step: Some("popsicle issue list".into()),

@@ -217,7 +217,8 @@ fn golden_011_doc_check_and_issue_close_parse() {
     assert_eq!(
         parse_args(["issue", "close", "PROJ-1"]).unwrap(),
         Command::IssueClose {
-            key: "PROJ-1".into()
+            key: "PROJ-1".into(),
+            no_run: None,
         }
     );
 }

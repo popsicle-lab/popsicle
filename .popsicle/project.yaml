@@ -11,3 +11,10 @@ workflow:
   approval_mode: delegate-dangerous
 git:
   track_workspace: true
+checks:
+  unit:
+    run: make check
+  spec:
+    run: make intent
+  accept:
+    skip: 本仓库的需求还没有验收绑定

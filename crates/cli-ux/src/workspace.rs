@@ -23,9 +23,7 @@ use crate::global_config::{
     global_config_path, resolve_init_root, resolve_workspace_root, ResolvedWorkspace,
     WorkspaceSource,
 };
-use crate::intent_coder_resolve::{
-    find_pipeline_path, list_pipeline_template_names, self_heal_pipeline,
-};
+use crate::intent_coder_resolve::{list_pipeline_template_names, resolve_pipeline};
 use crate::pipeline_taxonomy::{
     canonical_pipeline_name, is_migration_bootstrap, is_migration_slice_delivery,
 };
@@ -129,23 +127,6 @@ impl Workspace {
 
     /// Write bundled pipeline definitions into `.popsicle/pipelines/`, skipping
     /// any pipeline the workspace already defines. Returns the names installed.
-    pub fn install_bundled_pipelines(&self) -> Result<Vec<String>, WorkspaceError> {
-        let dir = self.pipelines_dir();
-        fs::create_dir_all(&dir).map_err(io_err)?;
-        let mut installed = Vec::new();
-        for name in bundled_pipeline_names() {
-            let path = dir.join(format!("{name}.pipeline.yaml"));
-            if path.exists() {
-                continue;
-            }
-            let content = crate::intent_coder_bundle::embedded_pipeline_content(&name)
-                .ok_or_else(|| WorkspaceError::Io(format!("missing embedded pipeline {name}")))?;
-            fs::write(&path, content).map_err(io_err)?;
-            installed.push(name);
-        }
-        Ok(installed)
-    }
-
     pub fn intent_coder_source(&self) -> PathBuf {
         self.root.join("intent-coder")
     }
@@ -368,6 +349,217 @@ pub struct LocalWorkspace {
 }
 
 impl LocalWorkspace {
+    /// Guards the skill declares that `content` does not satisfy. Guards
+    /// needing run state (`upstream_approved`) are covered by the stage order
+    /// itself and skipped here.
+    fn guard_failures(&self, skill: &str, content: &str) -> Vec<String> {
+        let path = crate::intent_coder_resolve::intent_coder_skills_dir(&self.workspace.root)
+            .join(skill)
+            .join("skill.yaml");
+        let Ok(loaded) = skill_runtime::load_skill(&path) else {
+            return Vec::new();
+        };
+        let Ok(doc) = artifact_system::Document::from_file_content(content) else {
+            return vec!["document has no parseable frontmatter".into()];
+        };
+        let mut out = Vec::new();
+        for guard in &loaded.guards {
+            let parts: Vec<&str> = guard
+                .split(';')
+                .map(str::trim)
+                .filter(|p| !p.is_empty() && *p != "upstream_approved")
+                .collect();
+            if parts.is_empty() {
+                continue;
+            }
+            match artifact_system::check_guard(&parts.join(";"), &doc, None) {
+                Ok(r) if r.passed => {}
+                Ok(r) => out.push(format!("{guard}: {}", r.message)),
+                Err(e) => out.push(format!("{guard}: {e:?}")),
+            }
+        }
+        out
+    }
+
+    /// The body of the skill's first declared template, ready to fill:
+    /// template frontmatter and H1 dropped, `{name}` placeholders turned into
+    /// `[TBD: name]` so an unfilled document fails `doc check`.
+    fn template_body(&self, skill: &str) -> String {
+        let dir =
+            crate::intent_coder_resolve::intent_coder_skills_dir(&self.workspace.root).join(skill);
+        let Some(template) = skill_runtime::load_skill(&dir.join("skill.yaml"))
+            .ok()
+            .and_then(|l| l.artifacts.into_iter().find_map(|a| a.template))
+        else {
+            return String::new();
+        };
+        let Ok(text) = fs::read_to_string(dir.join(template)) else {
+            return String::new();
+        };
+        let body = match text
+            .strip_prefix("---\n")
+            .and_then(|r| r.split_once("\n---\n"))
+        {
+            Some((_, body)) => body.to_string(),
+            None => text,
+        };
+        let mut out = String::from("\n");
+        for line in body.lines().filter(|l| !l.starts_with("# ")) {
+            out.push_str(&mark_placeholders(line));
+            out.push('\n');
+        }
+        out
+    }
+
+    /// The current stage's work package for `pipeline next`.
+    pub fn stage_work_package(
+        &self,
+        run_id: &str,
+    ) -> Result<BTreeMap<String, String>, WorkspaceError> {
+        let session = load_session(&self.workspace, run_id)?;
+        let snap = session.snapshot();
+        let idx = snap.current_stage_index as usize;
+        let mut out = BTreeMap::new();
+        let Some(def) = session.pipeline.stages.get(idx) else {
+            return Ok(out);
+        };
+        let root = &self.workspace.root;
+        let rel = |p: &Path| {
+            p.strip_prefix(root)
+                .unwrap_or(p)
+                .to_string_lossy()
+                .replace('\\', "/")
+        };
+        out.insert("stage".into(), def.name.clone());
+        out.insert(
+            "stage_description".into(),
+            def.description.trim().to_string(),
+        );
+        let skills_dir = crate::intent_coder_resolve::intent_coder_skills_dir(root);
+        let mut skills = Vec::new();
+        for skill in def.skill_names() {
+            let dir = skills_dir.join(skill);
+            let loaded = skill_runtime::load_skill(&dir.join("skill.yaml")).ok();
+            let guide = dir.join("guide.md");
+            let docs: Vec<String> = self
+                .state
+                .documents
+                .values()
+                .filter(|d| {
+                    d.doc_type == skill
+                        && d.file_path
+                            .starts_with(&format!(".popsicle/artifacts/{run_id}/"))
+                })
+                .map(|d| d.id.clone())
+                .collect();
+            skills.push(serde_json::json!({
+                "name": skill,
+                "skill_yaml": rel(&dir.join("skill.yaml")),
+                "guide": guide.is_file().then(|| rel(&guide)),
+                "templates": loaded.as_ref().map(|l| l.artifacts.iter().filter_map(|a| {
+                    a.template.as_ref().map(|t| serde_json::json!({
+                        "artifact": a.artifact_type,
+                        "path": rel(&dir.join(t)),
+                    }))
+                }).collect::<Vec<_>>()).unwrap_or_default(),
+                "guards": loaded.as_ref().map(|l| l.guards.clone()).unwrap_or_default(),
+                "documents": docs,
+            }));
+        }
+        out.insert(
+            "skills".into(),
+            serde_json::to_string(&skills).unwrap_or_default(),
+        );
+
+        // Documents produced by earlier stages of this run.
+        let earlier: Vec<&str> = session.pipeline.stages[..idx]
+            .iter()
+            .flat_map(|s| s.skill_names())
+            .collect();
+        let upstream: Vec<serde_json::Value> = self
+            .state
+            .documents
+            .values()
+            .filter(|d| {
+                earlier.contains(&d.doc_type.as_str())
+                    && d.file_path
+                        .starts_with(&format!(".popsicle/artifacts/{run_id}/"))
+            })
+            .map(|d| serde_json::json!({"id": d.id, "skill": d.doc_type, "path": d.file_path}))
+            .collect();
+        out.insert(
+            "upstream_documents".into(),
+            serde_json::to_string(&upstream).unwrap_or_default(),
+        );
+
+        let config = load_project_config(root).unwrap_or_default();
+        let gates: Vec<serde_json::Value> = def
+            .gate
+            .iter()
+            .map(|g| match g {
+                skill_runtime::GateSpec::Check(name) => match config.checks.get(name) {
+                    Some(b) if b.skip.is_some() => serde_json::json!({"check": name, "skip": b.skip}),
+                    Some(b) => serde_json::json!({"check": name, "run": b.run, "evidence": b.evidence}),
+                    None => serde_json::json!({"check": name, "unbound": true}),
+                },
+                skill_runtime::GateSpec::Assert(a) => {
+                    serde_json::json!({"assert": format!("{}#{} {} {:?}", a.file, a.field, a.op, a.value)})
+                }
+                skill_runtime::GateSpec::ManifestRecomputes(m) => {
+                    serde_json::json!({"manifest_recomputes": format!("{}#{}", m.file, m.field)})
+                }
+            })
+            .collect();
+        out.insert(
+            "gates".into(),
+            serde_json::to_string(&gates).unwrap_or_default(),
+        );
+        Ok(out)
+    }
+
+    /// A stage with a skill completes only when this run has a document of
+    /// that skill and every such document passes `doc check`.
+    fn require_stage_documents(
+        &self,
+        session: &PipelineSession,
+        idx: usize,
+        run_id: &str,
+        stage: &str,
+    ) -> Result<(), WorkspaceError> {
+        let Some(def) = session.pipeline.stages.get(idx) else {
+            return Ok(());
+        };
+        let prefix = format!(".popsicle/artifacts/{run_id}/");
+        for skill in def.skill_names() {
+            let docs: Vec<String> = self
+                .state
+                .documents
+                .values()
+                .filter(|d| d.doc_type == skill && d.file_path.starts_with(&prefix))
+                .map(|d| d.id.clone())
+                .collect();
+            if docs.is_empty() {
+                return Err(WorkspaceError::InvalidState(format!(
+                    "doc-required:{stage}:{skill}:create and fill the stage document first — `popsicle doc create {skill} --title \"…\" --run {run_id}`, then `popsicle doc check <doc_id>`"
+                )));
+            }
+            for id in docs {
+                let check = self.check_doc(&id)?;
+                if !check.passed {
+                    let why = if check.guard_failures.is_empty() {
+                        "frontmatter/body/placeholders".to_string()
+                    } else {
+                        check.guard_failures.join("; ")
+                    };
+                    return Err(WorkspaceError::InvalidState(format!(
+                        "doc-check:{stage}:{id}:`popsicle doc check {id}` fails ({why})"
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn open() -> Result<Self, WorkspaceError> {
         let resolved = resolve_workspace_root(None)?;
         Self::open_resolved(resolved)
@@ -534,6 +726,14 @@ impl WorkspaceStore for LocalWorkspace {
         }
         linked.sort();
         linked.dedup();
+        for task_id in &linked {
+            crate::workspace_readers::read_task(&self.workspace.root, task_id, Some(&product_id))
+                .map_err(|e| {
+                    WorkspaceError::InvalidState(format!(
+                        "unknown-task:{task_id}:--tasks must name existing tasks under products/{product_id}/ ({e})"
+                    ))
+                })?;
+        }
 
         let legacy_epic = linked.first().cloned().or_else(|| {
             epic_task_id
@@ -697,11 +897,31 @@ impl WorkspaceStore for LocalWorkspace {
             .ok_or_else(|| WorkspaceError::NotFound(key.into()))
     }
 
-    fn close_issue(&mut self, key: &str) -> Result<IssueRow, WorkspaceError> {
+    fn close_issue(
+        &mut self,
+        key: &str,
+        no_run_reason: Option<&str>,
+    ) -> Result<IssueRow, WorkspaceError> {
         let _ = self.get_issue(key)?;
         if let Some(active) = self.active_run_id(key)? {
             return Err(WorkspaceError::InvalidState(format!(
                 "active-run:{active}:complete all stages of the active run before closing"
+            )));
+        }
+        let completed = self
+            .state
+            .runs
+            .values()
+            .filter(|r| r.issue_key == key)
+            .any(|r| {
+                load_session(&self.workspace, &r.run_id)
+                    .map(|s| s.snapshot().run_status == PipelineRunStatus::RunCompleted)
+                    .unwrap_or(false)
+            });
+        let reason = no_run_reason.map(str::trim).filter(|r| !r.is_empty());
+        if !completed && reason.is_none() {
+            return Err(WorkspaceError::InvalidState(format!(
+                "no-completed-run:{key}:this issue has no completed run; if it is closed without one (duplicate, won't do, done elsewhere), say why: `popsicle issue close {key} --no-run \"<reason>\"`"
             )));
         }
         let row = self
@@ -710,6 +930,12 @@ impl WorkspaceStore for LocalWorkspace {
             .get_mut(key)
             .ok_or_else(|| WorkspaceError::NotFound(key.into()))?;
         row.status = "done".into();
+        if let Some(r) = reason.filter(|_| !completed) {
+            row.description = format!(
+                "{}\n\n关闭说明（无已完成的 run）：{r}",
+                row.description.trim_end()
+            );
+        }
         let row = row.clone();
         self.save()?;
         Ok(row)
@@ -744,7 +970,9 @@ impl WorkspaceStore for LocalWorkspace {
             pipeline
         })
         .to_string();
-        if is_migration_slice_delivery(&pipeline_name) {
+        if is_migration_slice_delivery(&pipeline_name)
+            || crate::pipeline_taxonomy::is_feature_delivery(&pipeline_name)
+        {
             let links = self.list_issue_tasks(key)?;
             crate::pipeline_gate::validate_slice_delivery_start(
                 &self.workspace.root,
@@ -762,6 +990,15 @@ impl WorkspaceStore for LocalWorkspace {
             .start()
             .map_err(|e| WorkspaceError::InvalidState(format!("pipeline start failed: {e:?}")))?;
         save_session(&self.workspace, &session)?;
+        let (base_sha, _) = crate::gate::head_commit(&self.workspace.root);
+        save_evidence(
+            &self.workspace,
+            &RunEvidence {
+                run_id: run_id.clone(),
+                base_sha: base_sha.unwrap_or_default(),
+                checks: Vec::new(),
+            },
+        )?;
         self.state.runs.insert(
             run_id.clone(),
             RunRow {
@@ -803,7 +1040,7 @@ impl WorkspaceStore for LocalWorkspace {
         // it into the line-oriented YAML frontmatter prematurely closes the
         // frontmatter and makes `doc check` report frontmatter_complete:false.
         let agent_context = crate::project_config::agent_prompt_context(&self.workspace.root);
-        doc.body = format!("# {title}\n");
+        doc.body = format!("# {title}\n{}", self.template_body(skill));
         let rel_path = format!(".popsicle/artifacts/{run_id}/{doc_id}.{skill}.md");
         let abs_path = self.workspace.root.join(&rel_path);
         if let Some(parent) = abs_path.parent() {
@@ -886,8 +1123,18 @@ impl WorkspaceStore for LocalWorkspace {
             (count_occurrences(body, "- [x]") + count_occurrences(body, "- [X]")) as u32;
         let checkboxes_total = checkboxes_checked + count_occurrences(body, "- [ ]") as u32;
 
-        let passed = file_exists && frontmatter_complete && body_filled && placeholder_count == 0;
+        let guard_failures = if file_exists {
+            self.guard_failures(&row.doc_type, &content)
+        } else {
+            Vec::new()
+        };
+        let passed = file_exists
+            && frontmatter_complete
+            && body_filled
+            && placeholder_count == 0
+            && guard_failures.is_empty();
         let result = DocCheckRow {
+            guard_failures,
             doc_id: row.id.clone(),
             file_path: row.file_path.clone(),
             file_exists,
@@ -992,9 +1239,16 @@ impl WorkspaceStore for LocalWorkspace {
             )));
         }
         let idx = session.run.current_stage_index as usize;
-        // Machine gate axis (feedback #18/#19/P3, P4/H6): evaluated for EVERY
-        // approval_mode BEFORE the human approval axis. `auto` cannot bypass it.
-        // Fail-closed: the run cannot advance unless the gates actually pass.
+        // Machine gate axis: evaluated for EVERY approval_mode BEFORE the human
+        // approval axis; `auto` cannot bypass it. Fail-closed.
+        let product = self
+            .state
+            .runs
+            .get(run_id)
+            .map(|r| r.issue_key.clone())
+            .and_then(|key| self.state.issues.get(&key).map(|i| i.product_id.clone()))
+            .unwrap_or_default();
+        self.require_stage_documents(&session, idx, run_id, stage)?;
         let gates = session
             .pipeline
             .stages
@@ -1002,15 +1256,21 @@ impl WorkspaceStore for LocalWorkspace {
             .map(|s| s.gate.clone())
             .unwrap_or_default();
         if !gates.is_empty() {
-            let product = self
-                .state
-                .runs
-                .get(run_id)
-                .map(|r| r.issue_key.clone())
-                .and_then(|key| self.state.issues.get(&key).map(|i| i.product_id.clone()))
-                .unwrap_or_default();
-            let reports =
-                crate::gate::evaluate_stage_gates(&self.workspace.root, &product, run_id, &gates);
+            let config = load_project_config(&self.workspace.root).unwrap_or_default();
+            let mut evidence = load_evidence(&self.workspace, run_id);
+            let ctx = crate::gate::GateContext {
+                root: &self.workspace.root,
+                product: &product,
+                run_id,
+                stage,
+                base_sha: &evidence.base_sha.clone(),
+                checks: &config.checks,
+            };
+            let reports = crate::gate::evaluate_stage_gates(&ctx, &gates);
+            evidence
+                .checks
+                .extend(reports.iter().filter_map(|r| r.record.clone()));
+            save_evidence(&self.workspace, &evidence)?;
             if let Some(failed) = reports.iter().find(|r| !r.passed) {
                 return Err(WorkspaceError::InvalidState(format!(
                     "gate:{stage}:{} — {}",
@@ -1701,21 +1961,99 @@ fn issue_row_to_domain(row: &IssueRow) -> Issue {
 }
 
 /// Load a pipeline definition (used by CLI and Tauri UI).
+/// Check names some pipeline gate references that the project neither binds
+/// nor skips — every stage gated on one of them will fail.
+pub fn unbound_checks(workspace: &Workspace) -> Vec<String> {
+    let config = load_project_config(&workspace.root).unwrap_or_default();
+    let mut out: Vec<String> = list_pipeline_template_names(&workspace.root)
+        .iter()
+        .filter_map(|n| load_pipeline_def(workspace, n).ok())
+        .flat_map(|p| p.check_names())
+        .filter(|c| !config.checks.contains_key(c))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// `{slice-name}` → `[TBD: slice-name]`; `{{…}}` is left alone (it already
+/// counts as a placeholder).
+fn mark_placeholders(line: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(i) = rest.find('{') {
+        let (head, tail) = rest.split_at(i);
+        out.push_str(head);
+        if let Some(after) = tail.strip_prefix("{{") {
+            out.push_str("{{");
+            rest = after;
+            continue;
+        }
+        match tail[1..].find('}') {
+            Some(j)
+                if tail[1..1 + j]
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || "-_ ".contains(c))
+                    && j > 0 =>
+            {
+                out.push_str(&format!("[TBD: {}]", &tail[1..1 + j]));
+                rest = &tail[j + 2..];
+            }
+            _ => {
+                out.push('{');
+                rest = &tail[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 pub(crate) fn load_pipeline_def(
     workspace: &Workspace,
     name: &str,
 ) -> Result<PipelineDef, WorkspaceError> {
-    if let Some(path) = find_pipeline_path(&workspace.root, name) {
-        return PipelineDef::load(&path).map_err(|e| WorkspaceError::Io(e.to_string()));
-    }
-    // Self-heal: workspaces bootstrapped by older binaries miss newer bundled
-    // templates; install on demand instead of failing.
-    let path = self_heal_pipeline(&workspace.root, name)?;
-    PipelineDef::load(&path).map_err(|e| WorkspaceError::Io(e.to_string()))
+    let (source, content) = resolve_pipeline(&workspace.root, name).ok_or_else(|| {
+        WorkspaceError::NotFound(format!(
+            "pipeline {name} (available: {})",
+            list_pipeline_template_names(&workspace.root).join(", ")
+        ))
+    })?;
+    PipelineDef::parse(&content, &source.describe()).map_err(|e| WorkspaceError::Io(e.to_string()))
 }
 
 fn session_path(workspace: &Workspace, run_id: &str) -> PathBuf {
     workspace.runs_dir().join(format!("{run_id}.json"))
+}
+
+/// What the engine observed during a run: the commit the run started from
+/// and every check attempt (passed or not), in order.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct RunEvidence {
+    pub run_id: String,
+    #[serde(default)]
+    pub base_sha: String,
+    #[serde(default)]
+    pub checks: Vec<crate::gate::CheckRecord>,
+}
+
+pub(crate) fn evidence_path(workspace: &Workspace, run_id: &str) -> PathBuf {
+    workspace.runs_dir().join(format!("{run_id}.evidence.json"))
+}
+
+pub fn load_evidence(workspace: &Workspace, run_id: &str) -> RunEvidence {
+    fs::read_to_string(evidence_path(workspace, run_id))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| RunEvidence {
+            run_id: run_id.to_string(),
+            ..Default::default()
+        })
+}
+
+fn save_evidence(workspace: &Workspace, evidence: &RunEvidence) -> Result<(), WorkspaceError> {
+    let json = serde_json::to_string_pretty(evidence).map_err(|e| io_err(e.to_string()))?;
+    fs::write(evidence_path(workspace, &evidence.run_id), json).map_err(io_err)
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -1901,7 +2239,6 @@ pub struct WorkspaceDomain {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceBootstrapOutcome {
     pub created: bool,
-    pub pipelines_installed: Vec<String>,
     pub intent_coder_installed: bool,
 }
 
@@ -1911,13 +2248,7 @@ fn init_next_step(
     outcome: &WorkspaceBootstrapOutcome,
     lang: crate::project_config::AgentLanguage,
 ) -> String {
-    let mut parts = Vec::new();
-    if !outcome.pipelines_installed.is_empty() {
-        parts.push(format!(
-            "pipelines installed ({})",
-            outcome.pipelines_installed.join(", ")
-        ));
-    }
+    let mut parts: Vec<String> = Vec::new();
     if outcome.intent_coder_installed {
         parts.push("intent-coder module installed".into());
     }
@@ -1942,7 +2273,6 @@ pub fn bootstrap_workspace_at(root: &Path) -> Result<WorkspaceBootstrapOutcome, 
     let workspace = Workspace::at(canon);
     let created = !workspace.popsicle_dir().is_dir();
     workspace.ensure_layout()?;
-    let installed = workspace.install_bundled_pipelines()?;
     let module = install_intent_coder_module(&workspace, false)?;
     ensure_project_config(&workspace.root)?;
     let mut store =
@@ -1950,7 +2280,6 @@ pub fn bootstrap_workspace_at(root: &Path) -> Result<WorkspaceBootstrapOutcome, 
     store.init()?;
     Ok(WorkspaceBootstrapOutcome {
         created,
-        pipelines_installed: installed,
         intent_coder_installed: module.installed,
     })
 }
@@ -2182,8 +2511,12 @@ impl crate::CliDomain for WorkspaceDomain {
         Ok(fields)
     }
 
-    fn close_issue(&mut self, key: &str) -> Result<BTreeMap<String, String>, crate::CliError> {
-        let issue = self.store.close_issue(key).map_err(ws_err)?;
+    fn close_issue(
+        &mut self,
+        key: &str,
+        no_run: Option<&str>,
+    ) -> Result<BTreeMap<String, String>, crate::CliError> {
+        let issue = self.store.close_issue(key, no_run).map_err(ws_err)?;
         Ok(BTreeMap::from([
             ("key".into(), issue.key),
             ("issue_status".into(), issue.status),
@@ -2305,16 +2638,20 @@ impl crate::CliDomain for WorkspaceDomain {
                 "checkboxes_checked".into(),
                 check.checkboxes_checked.to_string(),
             ),
+            (
+                "guard_failures".into(),
+                serde_json::to_string(&check.guard_failures).unwrap_or_default(),
+            ),
             ("passed".into(), check.passed.to_string()),
         ]);
         if check.passed {
             if let Some(run_id) =
                 crate::telemetry_bridge::run_id_from_artifact_path(&check.file_path)
             {
-                let (gen_ai, score) =
-                    crate::telemetry_bridge::stage_telemetry_hints(&run_id, &check.doc_id);
-                fields.insert("telemetry_gen_ai_hint".into(), gen_ai);
-                fields.insert("telemetry_hint".into(), score);
+                fields.insert(
+                    "telemetry_gen_ai_hint".into(),
+                    crate::telemetry_bridge::gen_ai_hint(&run_id, &check.doc_id),
+                );
             }
         }
         Ok(fields)
@@ -2336,6 +2673,12 @@ impl crate::CliDomain for WorkspaceDomain {
         if let Some(key) = self.store.issue_key_for_run(run_id) {
             fields.insert("issue_key".into(), key);
         }
+        let evidence = load_evidence(&self.store.workspace, run_id);
+        fields.insert("base_sha".into(), evidence.base_sha.clone());
+        fields.insert(
+            "checks".into(),
+            serde_json::to_string(&evidence.checks).unwrap_or_default(),
+        );
         for (idx, stage) in snap.stages.iter().enumerate() {
             if let Some(name) = stage.get("name") {
                 fields.insert(format!("stage_{idx}_name"), name.clone());
@@ -2349,6 +2692,13 @@ impl crate::CliDomain for WorkspaceDomain {
 
     fn pipeline_next(&self, run_id: &str) -> Result<String, crate::CliError> {
         self.store.pipeline_next(run_id).map_err(ws_err)
+    }
+
+    fn stage_work_package(
+        &self,
+        run_id: &str,
+    ) -> Result<BTreeMap<String, String>, crate::CliError> {
+        self.store.stage_work_package(run_id).map_err(ws_err)
     }
 
     fn complete_stage(
@@ -2401,6 +2751,17 @@ impl crate::CliDomain for WorkspaceDomain {
             (
                 "storage_backend".into(),
                 self.store.backend().describe(&self.store.workspace),
+            ),
+            (
+                "pipelines_ignored_local_copies".into(),
+                serde_json::to_string(&crate::intent_coder_resolve::ignored_local_pipelines(
+                    &self.store.workspace.root,
+                ))
+                .unwrap_or_default(),
+            ),
+            (
+                "checks_unbound".into(),
+                serde_json::to_string(&unbound_checks(&self.store.workspace)).unwrap_or_default(),
             ),
             (
                 "intent_coder_module".into(),

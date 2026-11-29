@@ -54,7 +54,7 @@ stages:
       facts 的 golden_candidate。登记已知 divergence。是行为等价闸。
     depends_on: [implement]
     gate:
-      - ref_resolvable: {product_intents: true, fields: [realized_by]}
+      - check: spec
 
   - name: cutover
     skill: cutover-author
@@ -64,12 +64,12 @@ stages:
     depends_on: [equivalence]
     requires_approval: true          # 人验轴：approval_mode 控制是否需 --confirm
     gate:                            # 机验轴（#18/#19/P3）：引擎实跑，auto 不可绕
-      - command_exit_zero: "cargo test"
+      - check: unit
       - assert: {file: "docs/baseline/**/baseline.yaml", field: summary.golden_pass, op: ">=", value: 5}
       - manifest_recomputes: {file: "docs/baseline/**/baseline.yaml", field: summary.golden_pass, equals_count_of: goldens, where: "status=pass"}
       - assert: {file: "docs/baseline/**/baseline.yaml", field: summary.equivalence_gate_pass, op: "==", value: true}
       - assert: {file: "docs/baseline/**/baseline.yaml", field: legacy_pin, op: "!=", value: "REPLACE_WITH_REAL_LEGACY_PIN"}
-      - ref_resolvable: {product_intents: true, fields: [realized_by]}
+      - check: spec
 
   - name: living-docs
     skill: living-doc-author

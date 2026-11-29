@@ -1,15 +1,24 @@
-//! Machine-enforced pipeline stage gates (feedback #18/#19/P3).
+//! Machine-enforced pipeline stage gates.
 //!
 //! Gates are the "machine" verification axis, evaluated at `stage complete`
 //! *before* the human approval axis. They are **fail-closed** and
-//! `approval_mode: auto` cannot bypass them (P4/H6): the whole point is that a
-//! run cannot advance past e.g. `cutover` unless `cargo test` really exits 0 and
-//! the golden numbers in `baseline.yaml` actually recompute.
+//! `approval_mode: auto` cannot bypass them.
+//!
+//! A `check:` gate names a check; the project binds the name to a command in
+//! `.popsicle/project.yaml` (`checks:`). The engine runs the command itself and
+//! writes a [`CheckRecord`] — command, exit code, times, commit, evidence
+//! digest — into the run's evidence file. Results never pass through an agent.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use skill_runtime::{AssertGate, GateSpec, ManifestRecomputesGate, RefResolvableGate};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use skill_runtime::{AssertGate, GateSpec, ManifestRecomputesGate};
+
+use crate::project_config::CheckBinding;
 
 /// One gate's verdict. `detail` carries recomputed evidence for the failure.
 #[derive(Debug, Clone)]
@@ -17,58 +26,260 @@ pub struct GateReport {
     pub name: String,
     pub passed: bool,
     pub detail: String,
+    /// Set for `check:` gates.
+    pub record: Option<CheckRecord>,
 }
 
-/// Evaluate every gate on a stage. Stops reporting nothing early — returns all
-/// verdicts so callers can log the full picture; the caller fails on the first
-/// `!passed`.
-pub fn evaluate_stage_gates(
-    workspace_root: &Path,
-    product: &str,
-    run_id: &str,
-    gates: &[GateSpec],
-) -> Vec<GateReport> {
-    gates
-        .iter()
-        .map(|g| evaluate_one(workspace_root, product, run_id, g))
-        .collect()
+/// What the engine observed when it ran a named check.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CheckRecord {
+    pub stage: String,
+    pub check: String,
+    /// `passed` | `failed` | `skipped` | `unbound`
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    pub started_at: u64,
+    pub finished_at: u64,
+    /// `HEAD` when the check ran; `dirty` when the worktree had changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    #[serde(default)]
+    pub dirty: bool,
+    /// Combined stdout/stderr, workspace-relative.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<EvidenceFile>,
+    pub detail: String,
 }
 
-fn evaluate_one(workspace_root: &Path, product: &str, run_id: &str, gate: &GateSpec) -> GateReport {
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EvidenceFile {
+    pub path: String,
+    pub sha256: String,
+}
+
+/// Everything a gate may refer to.
+pub struct GateContext<'a> {
+    pub root: &'a Path,
+    pub product: &'a str,
+    pub run_id: &'a str,
+    pub stage: &'a str,
+    /// Commit recorded at `issue start`; empty when unknown.
+    pub base_sha: &'a str,
+    pub checks: &'a BTreeMap<String, CheckBinding>,
+}
+
+impl GateContext<'_> {
+    fn evidence_dir(&self) -> String {
+        format!(
+            ".popsicle/artifacts/{}/evidence/{}",
+            self.run_id, self.stage
+        )
+    }
+
+    fn interpolate(&self, s: &str) -> String {
+        s.replace("{run_id}", self.run_id)
+            .replace("{product}", self.product)
+            .replace("{stage}", self.stage)
+            .replace("{base_sha}", self.base_sha)
+            .replace("{evidence_dir}", &self.evidence_dir())
+    }
+}
+
+/// Evaluate every gate on a stage. Returns all verdicts so callers can log
+/// the full picture; the caller fails on the first `!passed`.
+pub fn evaluate_stage_gates(ctx: &GateContext, gates: &[GateSpec]) -> Vec<GateReport> {
+    gates.iter().map(|g| evaluate_one(ctx, g)).collect()
+}
+
+fn evaluate_one(ctx: &GateContext, gate: &GateSpec) -> GateReport {
     match gate {
-        GateSpec::CommandExitZero(cmd) => eval_command_exit_zero(workspace_root, cmd),
-        GateSpec::Assert(a) => eval_assert(workspace_root, product, run_id, a),
+        GateSpec::Check(name) => eval_check(ctx, name),
+        GateSpec::Assert(a) => eval_assert(ctx.root, ctx.product, ctx.run_id, a),
         GateSpec::ManifestRecomputes(m) => {
-            eval_manifest_recomputes(workspace_root, product, run_id, m)
+            eval_manifest_recomputes(ctx.root, ctx.product, ctx.run_id, m)
         }
-        GateSpec::RefResolvable(r) => eval_ref_resolvable(workspace_root, product, r),
     }
 }
 
-fn eval_command_exit_zero(workspace_root: &Path, cmd: &str) -> GateReport {
-    let name = format!("command_exit_zero:{cmd}");
-    let result = Command::new("sh")
-        .arg("-c")
-        .arg(cmd)
-        .current_dir(workspace_root)
-        .status();
-    match result {
-        Ok(status) if status.success() => GateReport {
-            name,
-            passed: true,
-            detail: "exit 0".into(),
-        },
-        Ok(status) => GateReport {
-            name,
-            passed: false,
-            detail: format!("exit {}", status.code().unwrap_or(-1)),
-        },
-        Err(e) => GateReport {
-            name,
-            passed: false,
-            detail: format!("failed to run: {e}"),
-        },
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn git(root: &Path, args: &[&str]) -> Option<String> {
+    Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+}
+
+/// `HEAD` of the workspace and whether the worktree has changes.
+pub fn head_commit(root: &Path) -> (Option<String>, bool) {
+    let commit = git(root, &["rev-parse", "HEAD"]);
+    let dirty = git(root, &["status", "--porcelain"]).is_some_and(|s| !s.is_empty());
+    (commit, dirty)
+}
+
+fn sha256_file(path: &Path) -> Option<String> {
+    let bytes = std::fs::read(path).ok()?;
+    let digest = Sha256::digest(&bytes);
+    Some(digest.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn tail(s: &str, lines: usize) -> String {
+    let all: Vec<&str> = s.lines().collect();
+    all[all.len().saturating_sub(lines)..].join("\n")
+}
+
+fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
+    let started_at = now();
+    let (commit, dirty) = head_commit(ctx.root);
+    let mut record = CheckRecord {
+        stage: ctx.stage.to_string(),
+        check: name.to_string(),
+        status: "failed".into(),
+        command: None,
+        exit_code: None,
+        started_at,
+        finished_at: started_at,
+        commit,
+        dirty,
+        log: None,
+        evidence: None,
+        detail: String::new(),
+    };
+    let done = |mut record: CheckRecord, status: &str, detail: String| {
+        record.status = status.into();
+        record.detail = detail.clone();
+        record.finished_at = now();
+        GateReport {
+            name: format!("check:{name}"),
+            passed: status == "passed" || status == "skipped",
+            detail,
+            record: Some(record),
+        }
+    };
+
+    let Some(binding) = ctx.checks.get(name) else {
+        return done(
+            record,
+            "unbound",
+            format!(
+                "check `{name}` is not bound: add `checks.{name}` to .popsicle/project.yaml \
+                 (`run: <command>`, or `skip: <reason>` if this project does not run it)"
+            ),
+        );
+    };
+    if let Some(reason) = &binding.skip {
+        return done(
+            record,
+            "skipped",
+            format!("skipped by project config: {reason}"),
+        );
     }
+    let Some(run) = &binding.run else {
+        return done(
+            record,
+            "unbound",
+            format!("checks.{name} has neither `run` nor `skip`"),
+        );
+    };
+
+    let command = ctx.interpolate(run);
+    record.command = Some(command.clone());
+    let evidence_dir = ctx.root.join(ctx.evidence_dir());
+    if let Err(e) = std::fs::create_dir_all(&evidence_dir) {
+        return done(
+            record,
+            "failed",
+            format!("cannot create {}: {e}", evidence_dir.display()),
+        );
+    }
+    let output = Command::new("sh")
+        .arg("-c")
+        .arg(&command)
+        .current_dir(ctx.root)
+        .env("POPSICLE_RUN_ID", ctx.run_id)
+        .env("POPSICLE_STAGE", ctx.stage)
+        .env("POPSICLE_PRODUCT", ctx.product)
+        .env("POPSICLE_EVIDENCE_DIR", &evidence_dir)
+        .output();
+    let output = match output {
+        Ok(o) => o,
+        Err(e) => return done(record, "failed", format!("failed to run `{command}`: {e}")),
+    };
+    let log_rel = format!("{}/{name}.log", ctx.evidence_dir());
+    let mut log = String::from_utf8_lossy(&output.stdout).to_string();
+    log.push_str(&String::from_utf8_lossy(&output.stderr));
+    let _ = std::fs::write(ctx.root.join(&log_rel), &log);
+    record.log = Some(log_rel.clone());
+    record.exit_code = output.status.code();
+
+    if !output.status.success() {
+        let code = output.status.code().unwrap_or(-1);
+        return done(
+            record,
+            "failed",
+            format!(
+                "`{command}` exited {code} (log: {log_rel})\n{}",
+                tail(&log, 15)
+            ),
+        );
+    }
+
+    if let Some(spec) = &binding.evidence {
+        let rel = ctx.interpolate(spec);
+        let path = ctx.root.join(&rel);
+        let Some(sha256) = sha256_file(&path) else {
+            return done(
+                record,
+                "failed",
+                format!("exit 0 but evidence `{rel}` was not produced"),
+            );
+        };
+        record.evidence = Some(EvidenceFile {
+            path: rel.clone(),
+            sha256,
+        });
+        if let Some(a) = &binding.assert {
+            let doc = match load_yaml(&path) {
+                Ok(v) => v,
+                Err(e) => return done(record, "failed", e),
+            };
+            let Some(field) = lookup_path(&doc, &a.field) else {
+                return done(
+                    record,
+                    "failed",
+                    format!("field `{}` not found in {rel}", a.field),
+                );
+            };
+            match compare(field, &a.op, &a.value) {
+                Ok(true) => {}
+                Ok(false) => {
+                    return done(
+                        record,
+                        "failed",
+                        format!(
+                            "{rel}: {}={field:?} does not satisfy {} {:?}",
+                            a.field, a.op, a.value
+                        ),
+                    )
+                }
+                Err(e) => return done(record, "failed", e),
+            }
+        }
+    }
+    done(record, "passed", "exit 0".into())
 }
 
 fn eval_assert(workspace_root: &Path, product: &str, run_id: &str, a: &AssertGate) -> GateReport {
@@ -92,6 +303,7 @@ fn eval_assert(workspace_root: &Path, product: &str, run_id: &str, a: &AssertGat
             name,
             passed: true,
             detail: format!("{:?} {} {:?}", field, a.op, a.value),
+            record: None,
         },
         Ok(false) => fail(
             name,
@@ -153,6 +365,7 @@ fn eval_manifest_recomputes(
             name,
             passed: true,
             detail: format!("{}={count} matches recomputed count", m.field),
+            record: None,
         }
     } else {
         fail(
@@ -165,48 +378,12 @@ fn eval_manifest_recomputes(
     }
 }
 
-fn eval_ref_resolvable(workspace_root: &Path, product: &str, r: &RefResolvableGate) -> GateReport {
-    let name = format!("ref_resolvable:{:?}", r.fields);
-    if !r.product_intents {
-        return GateReport {
-            name,
-            passed: true,
-            detail: "no product_intents check requested".into(),
-        };
-    }
-    let path = if product.is_empty() {
-        "products".to_string()
-    } else {
-        format!("products/{product}/intents")
-    };
-    match crate::intent_goal_trace::check_products_goal_trace(workspace_root, &path) {
-        Ok(findings) if findings.is_empty() => GateReport {
-            name,
-            passed: true,
-            detail: "all goal realized_by references resolve".into(),
-        },
-        Ok(findings) => {
-            let first = &findings[0];
-            fail(
-                name,
-                format!(
-                    "{} unresolved reference(s); e.g. {} [{}] {}",
-                    findings.len(),
-                    first.product,
-                    first.code,
-                    first.message
-                ),
-            )
-        }
-        Err(e) => fail(name, format!("goal-trace error: {e}")),
-    }
-}
-
 fn fail(name: String, detail: impl Into<String>) -> GateReport {
     GateReport {
         name,
         passed: false,
         detail: detail.into(),
+        record: None,
     }
 }
 
@@ -353,14 +530,96 @@ mod tests {
         d
     }
 
+    fn ctx<'a>(root: &'a Path, checks: &'a BTreeMap<String, CheckBinding>) -> GateContext<'a> {
+        GateContext {
+            root,
+            product: "store",
+            run_id: "run1",
+            stage: "verify",
+            base_sha: "abc",
+            checks,
+        }
+    }
+
     #[test]
-    fn command_exit_zero_pass_and_fail() {
+    fn named_check_runs_the_bound_command_and_records_evidence() {
         let root = tmp();
-        let ok = eval_command_exit_zero(&root, "true");
+        let mut checks = BTreeMap::new();
+        checks.insert(
+            "accept".to_string(),
+            CheckBinding {
+                run: Some("mkdir -p {evidence_dir} && echo '{\"gate\": {\"verdict\": \"pass\"}}' > {evidence_dir}/report.json && echo {product}".into()),
+                evidence: Some("{evidence_dir}/report.json".into()),
+                assert: Some(crate::project_config::CheckAssert {
+                    field: "gate.verdict".into(),
+                    op: "!=".into(),
+                    value: serde_yaml::Value::String("fail".into()),
+                }),
+                skip: None,
+            },
+        );
+        checks.insert(
+            "unit".to_string(),
+            CheckBinding {
+                run: Some("exit 3".into()),
+                ..Default::default()
+            },
+        );
+        checks.insert(
+            "e2e".to_string(),
+            CheckBinding {
+                skip: Some("no env".into()),
+                ..Default::default()
+            },
+        );
+        let c = ctx(&root, &checks);
+
+        let ok = eval_check(&c, "accept");
         assert!(ok.passed, "{}", ok.detail);
-        let bad = eval_command_exit_zero(&root, "exit 3");
+        let rec = ok.record.unwrap();
+        assert_eq!(rec.status, "passed");
+        assert_eq!(rec.exit_code, Some(0));
+        assert_eq!(
+            rec.evidence.unwrap().path,
+            ".popsicle/artifacts/run1/evidence/verify/report.json"
+        );
+        let log = std::fs::read_to_string(root.join(rec.log.unwrap())).unwrap();
+        assert_eq!(log.trim(), "store");
+
+        let bad = eval_check(&c, "unit");
         assert!(!bad.passed);
-        assert!(bad.detail.contains('3'));
+        assert_eq!(bad.record.unwrap().exit_code, Some(3));
+
+        let skipped = eval_check(&c, "e2e");
+        assert!(skipped.passed);
+        assert_eq!(skipped.record.unwrap().status, "skipped");
+
+        let unbound = eval_check(&c, "spec");
+        assert!(!unbound.passed);
+        assert!(unbound.detail.contains("checks.spec"), "{}", unbound.detail);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn assert_on_evidence_fails_the_check() {
+        let root = tmp();
+        let mut checks = BTreeMap::new();
+        checks.insert(
+            "accept".to_string(),
+            CheckBinding {
+                run: Some("mkdir -p {evidence_dir} && echo 'gate: {verdict: fail}' > {evidence_dir}/r.yaml".into()),
+                evidence: Some("{evidence_dir}/r.yaml".into()),
+                assert: Some(crate::project_config::CheckAssert {
+                    field: "gate.verdict".into(),
+                    op: "!=".into(),
+                    value: serde_yaml::Value::String("fail".into()),
+                }),
+                skip: None,
+            },
+        );
+        let r = eval_check(&ctx(&root, &checks), "accept");
+        assert!(!r.passed);
+        assert!(r.detail.contains("does not satisfy"), "{}", r.detail);
         let _ = std::fs::remove_dir_all(root);
     }
 

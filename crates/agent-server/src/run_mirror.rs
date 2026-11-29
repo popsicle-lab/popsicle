@@ -53,7 +53,7 @@ impl RunMirrorStore {
 
     pub fn list(&self) -> Vec<RunMirror> {
         let mut runs: Vec<_> = self.runs.values().cloned().collect();
-        runs.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        runs.sort_by_key(|r| std::cmp::Reverse(r.updated_at));
         runs
     }
 }

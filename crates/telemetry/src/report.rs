@@ -34,7 +34,6 @@ pub struct DocChecksReport {
 #[derive(Debug, Clone, Serialize)]
 pub struct AgentCoverageReport {
     pub gen_ai_chat: bool,
-    pub run_score: bool,
     pub decision: bool,
     /// Passed doc checks with no matching Agent span on the same `doc_id`.
     pub gaps: Vec<AgentSpanGap>,
@@ -45,7 +44,7 @@ pub struct AgentSpanGap {
     pub doc_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skill: Option<String>,
-    /// Missing span names, e.g. `gen_ai.chat`, `popsicle.run.score`.
+    /// Missing span names, e.g. `gen_ai.chat`.
     pub missing: Vec<&'static str>,
 }
 
@@ -69,7 +68,6 @@ pub struct RecentReport {
     pub run_count: u32,
     pub doc_check_failures: u32,
     pub runs_with_gen_ai: u32,
-    pub runs_with_score: u32,
     pub runs_with_agent_gaps: u32,
     pub total_agent_gaps: u32,
     pub status: &'static str,
@@ -91,7 +89,6 @@ pub fn report_recent(workspace_root: &Path, limit: usize) -> RecentReport {
             run_count: 0,
             doc_check_failures: 0,
             runs_with_gen_ai: 0,
-            runs_with_score: 0,
             runs_with_agent_gaps: 0,
             total_agent_gaps: 0,
             status: "degraded",
@@ -100,7 +97,6 @@ pub fn report_recent(workspace_root: &Path, limit: usize) -> RecentReport {
     let mut runs = Vec::new();
     let mut doc_check_failures = 0u32;
     let mut runs_with_gen_ai = 0u32;
-    let mut runs_with_score = 0u32;
     let mut runs_with_agent_gaps = 0u32;
     let mut total_agent_gaps = 0u32;
     for id in &ids {
@@ -108,9 +104,6 @@ pub fn report_recent(workspace_root: &Path, limit: usize) -> RecentReport {
         doc_check_failures += report.doc_checks.failed;
         if report.agent_coverage.gen_ai_chat {
             runs_with_gen_ai += 1;
-        }
-        if report.agent_coverage.run_score {
-            runs_with_score += 1;
         }
         let gap_count = report.agent_coverage.gaps.len() as u32;
         if gap_count > 0 {
@@ -123,7 +116,6 @@ pub fn report_recent(workspace_root: &Path, limit: usize) -> RecentReport {
         run_count: runs.len() as u32,
         doc_check_failures,
         runs_with_gen_ai,
-        runs_with_score,
         runs_with_agent_gaps,
         total_agent_gaps,
         runs,
@@ -138,11 +130,10 @@ pub fn health_summary_line(workspace_root: &Path, limit: usize) -> String {
         return "最近无 WAL run（telemetry 旁路未写入或未配置）".into();
     }
     format!(
-        "最近 {} 个 run；doc_check 失败 {} 次；{} 个 run 含 gen_ai、{} 个含 score；{} 个 run 共 {} 处 stage-doc 缺 Agent span",
+        "最近 {} 个 run；doc_check 失败 {} 次；{} 个 run 含 gen_ai；{} 个 run 共 {} 处 stage-doc 缺 Agent span",
         recent.run_count,
         recent.doc_check_failures,
         recent.runs_with_gen_ai,
-        recent.runs_with_score,
         recent.runs_with_agent_gaps,
         recent.total_agent_gaps
     )
@@ -162,7 +153,6 @@ fn empty_run_report(run_id: &str, status: &'static str) -> RunReport {
         doc_checks: empty_doc_checks(),
         agent_coverage: AgentCoverageReport {
             gen_ai_chat: false,
-            run_score: false,
             decision: false,
             gaps: vec![],
         },
@@ -177,13 +167,11 @@ fn build_run_report(run_id: &str, lines: Vec<WalLine>, status: &'static str) -> 
     let mut doc_checks = empty_doc_checks();
     let mut agent = AgentCoverageReport {
         gen_ai_chat: false,
-        run_score: false,
         decision: false,
         gaps: vec![],
     };
     let mut passed_docs: Vec<(String, Option<String>)> = Vec::new();
     let mut gen_ai_docs = std::collections::BTreeSet::new();
-    let mut score_docs = std::collections::BTreeSet::new();
 
     for line in &lines {
         if issue_key.is_none() {
@@ -197,12 +185,6 @@ fn build_run_report(run_id: &str, lines: Vec<WalLine>, status: &'static str) -> 
                 agent.gen_ai_chat = true;
                 if let Some(doc) = doc_id_from_line(line) {
                     gen_ai_docs.insert(doc);
-                }
-            }
-            "popsicle.run.score" => {
-                agent.run_score = true;
-                if let Some(doc) = doc_id_from_line(line) {
-                    score_docs.insert(doc);
                 }
             }
             "popsicle.decision" => agent.decision = true,
@@ -258,7 +240,7 @@ fn build_run_report(run_id: &str, lines: Vec<WalLine>, status: &'static str) -> 
         }
     }
 
-    agent.gaps = build_agent_gaps(&passed_docs, &gen_ai_docs, &score_docs);
+    agent.gaps = build_agent_gaps(&passed_docs, &gen_ai_docs);
 
     RunReport {
         run_id: run_id.to_string(),
@@ -292,16 +274,12 @@ fn doc_id_from_line(line: &WalLine) -> Option<String> {
 fn build_agent_gaps(
     passed_docs: &[(String, Option<String>)],
     gen_ai_docs: &std::collections::BTreeSet<String>,
-    score_docs: &std::collections::BTreeSet<String>,
 ) -> Vec<AgentSpanGap> {
     let mut gaps = Vec::new();
     for (doc_id, skill) in passed_docs {
         let mut missing = Vec::new();
         if !gen_ai_docs.contains(doc_id) {
             missing.push("gen_ai.chat");
-        }
-        if !score_docs.contains(doc_id) {
-            missing.push("popsicle.run.score");
         }
         if !missing.is_empty() {
             gaps.push(AgentSpanGap {
@@ -328,7 +306,7 @@ fn list_run_ids(workspace_root: &Path, limit: usize) -> Vec<String> {
             Some((modified, name))
         })
         .collect();
-    dirs.sort_by(|a, b| b.0.cmp(&a.0));
+    dirs.sort_by_key(|d| std::cmp::Reverse(d.0));
     dirs.into_iter()
         .take(limit.max(1))
         .map(|(_, id)| id)
@@ -368,16 +346,14 @@ mod tests {
         check.insert("popsicle.doc_check.passed".into(), "true".into());
         append_span(&root, run, "popsicle.doc.check", &check).unwrap();
         append_span(&root, run, "gen_ai.chat", &base).unwrap();
-        append_span(&root, run, "popsicle.run.score", &base).unwrap();
 
         let r = report_run(&root, run);
         assert_eq!(r.status, "ok");
-        assert_eq!(r.span_count, 5);
+        assert_eq!(r.span_count, 4);
         assert_eq!(r.issue_key.as_deref(), Some("PROJ-1"));
         assert_eq!(r.doc_checks.total, 1);
         assert_eq!(r.doc_checks.passed, 1);
         assert!(r.agent_coverage.gen_ai_chat);
-        assert!(r.agent_coverage.run_score);
         assert!(r.agent_coverage.gaps.is_empty());
         assert!(r
             .stages
@@ -409,17 +385,10 @@ mod tests {
         gen_ai.insert("doc".into(), "doc-a".into());
         append_span(&root, run, "gen_ai.chat", &gen_ai).unwrap();
 
-        let mut score = base.clone();
-        score.insert("doc".into(), "doc-a".into());
-        append_span(&root, run, "popsicle.run.score", &score).unwrap();
-
         let r = report_run(&root, run);
         assert_eq!(r.agent_coverage.gaps.len(), 1);
         assert_eq!(r.agent_coverage.gaps[0].doc_id, "doc-b");
-        assert_eq!(
-            r.agent_coverage.gaps[0].missing,
-            vec!["gen_ai.chat", "popsicle.run.score"]
-        );
+        assert_eq!(r.agent_coverage.gaps[0].missing, vec!["gen_ai.chat"]);
     }
 
     #[test]

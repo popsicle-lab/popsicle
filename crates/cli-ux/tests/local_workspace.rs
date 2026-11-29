@@ -25,13 +25,21 @@ fn temp_workspace() -> PathBuf {
 description: one stage without approval
 stages:
   - name: implement
-    skill: shadow-implementer
     description: open stage
     requires_approval: false
 "#,
     );
     fs::create_dir_all(root.join("products/cli-ux")).expect("product dir");
     fs::create_dir_all(root.join("products/other-product")).expect("product dir");
+    let tasks = root.join("products/cli-ux/tasks/daily-ops");
+    fs::create_dir_all(&tasks).expect("task dir");
+    for id in ["T-CU-0001", "T-CU-0002", "T-CU-0003"] {
+        fs::write(
+            tasks.join(format!("{id}-fixture.md")),
+            format!("---\ntask_id: {id}\ntitle: \"fixture\"\njourney_stage: daily-ops\n---\n# fixture\n"),
+        )
+        .expect("task file");
+    }
     write_pipeline(
         &root,
         "test-gated",
@@ -39,7 +47,6 @@ stages:
 description: one stage with approval
 stages:
   - name: review
-    skill: shadow-implementer
     description: gated stage
     requires_approval: true
 "#,
@@ -254,13 +261,13 @@ fn tsv_issue_close_requires_completed_run() {
         .start_issue(&issue.key, "", "test-open")
         .expect("start issue");
 
-    let err = store.close_issue(&issue.key).unwrap_err();
+    let err = store.close_issue(&issue.key, None).unwrap_err();
     assert!(format!("{err}").contains("active-run"));
 
     store
         .complete_stage("implement", &run.run_id, false)
         .expect("complete stage");
-    let closed = store.close_issue(&issue.key).expect("close issue");
+    let closed = store.close_issue(&issue.key, None).expect("close issue");
     assert_eq!(closed.status, "done");
 
     drop(store);
@@ -517,7 +524,6 @@ fn delegate_dangerous_mode_splits_gated_and_cutover() {
 description: dangerous gated stage
 stages:
   - name: cutover
-    skill: cutover-author
     description: cutover gate
     requires_approval: true
 "#,
@@ -591,13 +597,17 @@ fn auto_mode_cannot_bypass_a_failing_machine_gate() {
 description: stage with a failing machine gate
 stages:
   - name: implement
-    skill: shadow-implementer
-    description: gated by a command that fails
+    description: gated by a check whose command fails
     requires_approval: false
     gate:
-      - command_exit_zero: "exit 7"
+      - check: unit
 "#,
     );
+    fs::write(
+        root.join(".popsicle/project.yaml"),
+        "workflow:\n  approval_mode: auto\nchecks:\n  unit: {run: \"exit 7\"}\n",
+    )
+    .expect("write project.yaml");
     let mut store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
     let issue = store
         .create_issue(
@@ -624,7 +634,16 @@ stages:
         .expect_err("auto mode must NOT bypass a failing gate");
     let msg = err.to_string();
     assert!(msg.contains("gate:"), "expected gate error, got: {msg}");
-    assert!(msg.contains("command_exit_zero"), "detail missing: {msg}");
+    assert!(
+        msg.contains("check:unit") && msg.contains("exited 7"),
+        "detail missing: {msg}"
+    );
+
+    // The failed attempt is on record, with the command and its exit code.
+    let evidence = cli_ux::load_evidence(&Workspace::at(root.clone()), &run.run_id);
+    assert_eq!(evidence.checks.len(), 1);
+    assert_eq!(evidence.checks[0].status, "failed");
+    assert_eq!(evidence.checks[0].exit_code, Some(7));
 
     let _ = fs::remove_dir_all(root);
 }
@@ -640,13 +659,18 @@ fn passing_machine_gate_allows_completion() {
 description: stage with a passing machine gate
 stages:
   - name: implement
-    skill: shadow-implementer
-    description: gated by a command that passes
+    description: gated by a check whose command passes
     requires_approval: false
     gate:
-      - command_exit_zero: "true"
+      - check: unit
+      - check: e2e
 "#,
     );
+    fs::write(
+        root.join(".popsicle/project.yaml"),
+        "workflow:\n  approval_mode: auto\nchecks:\n  unit: {run: \"true\"}\n  e2e: {skip: \"no environment\"}\n",
+    )
+    .expect("write project.yaml");
     let mut store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
     let issue = store
         .create_issue(
@@ -671,12 +695,15 @@ stages:
     store
         .complete_stage(&stage, &run.run_id, false)
         .expect("passing gate completes the stage");
+    let evidence = cli_ux::load_evidence(&Workspace::at(root.clone()), &run.run_id);
+    let statuses: Vec<&str> = evidence.checks.iter().map(|c| c.status.as_str()).collect();
+    assert_eq!(statuses, vec!["passed", "skipped"]);
 
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
-fn fresh_workspace_bootstrap_installs_pipelines_and_numbers_from_one() {
+fn fresh_workspace_uses_bundled_pipelines_and_numbers_from_one() {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("clock")
@@ -687,17 +714,11 @@ fn fresh_workspace_bootstrap_installs_pipelines_and_numbers_from_one() {
     let workspace = Workspace::at(root.clone());
     let mut store = LocalWorkspace::open_at(root.clone()).expect("open fresh workspace");
     store.init().expect("init fresh workspace");
-    let installed = workspace
-        .install_bundled_pipelines()
-        .expect("install bundled pipelines");
-    assert!(installed.iter().any(|n| n == "product-greenfield-spec"));
-    assert!(installed.iter().any(|n| n == "migration-bootstrap"));
-
-    // Second install is a no-op (existing files are preserved).
-    let second = workspace
-        .install_bundled_pipelines()
-        .expect("reinstall is idempotent");
-    assert!(second.is_empty());
+    let _ = &workspace;
+    // Bundled pipelines are read from the module / binary, never copied in.
+    assert!(!root
+        .join(".popsicle/pipelines/migration-bootstrap.pipeline.yaml")
+        .exists());
 
     let issue = store
         .create_issue(
@@ -1012,5 +1033,91 @@ fn admin_backfill_removes_deprecated_pipeline_installs() {
     run_command(&mut domain, command).expect("apply");
     assert!(!pipelines_dir.join("bugfix.pipeline.yaml").exists());
 
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn stage_with_a_skill_needs_a_passing_document() {
+    let root = temp_workspace();
+    write_approval_mode(&root, "auto");
+    write_pipeline(
+        &root,
+        "test-doc",
+        r#"name: test-doc
+description: a stage that produces a document
+stages:
+  - name: implement
+    skill: shadow-implementer
+    description: needs its document
+"#,
+    );
+    let mut store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
+    let issue = store
+        .create_issue(
+            "technical",
+            "doc",
+            "cli-ux",
+            Some("test-doc"),
+            "medium",
+            "",
+            None,
+            &[],
+            &[],
+        )
+        .expect("create issue");
+    let run = store
+        .start_issue(&issue.key, "", "test-doc")
+        .expect("start run");
+
+    let err = store
+        .complete_stage("implement", &run.run_id, false)
+        .unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("doc-required:implement:shadow-implementer"),
+        "{err}"
+    );
+
+    let doc = store
+        .create_doc("shadow-implementer", "impl", &run.run_id)
+        .expect("create doc");
+    let err = store
+        .complete_stage("implement", &run.run_id, false)
+        .unwrap_err();
+    assert!(err.to_string().contains("doc-check:implement"), "{err}");
+
+    let path = root.join(&doc.file_path);
+    let content = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{content}\n实现了产品更新接口。\n")).unwrap();
+    store
+        .complete_stage("implement", &run.run_id, false)
+        .expect("a filled document lets the stage complete");
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn closing_without_a_completed_run_needs_a_reason() {
+    let root = temp_workspace();
+    let mut store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
+    let issue = store
+        .create_issue(
+            "bug",
+            "dup",
+            "cli-ux",
+            Some("test-open"),
+            "medium",
+            "",
+            None,
+            &[],
+            &[],
+        )
+        .expect("create issue");
+    let err = store.close_issue(&issue.key, None).unwrap_err();
+    assert!(err.to_string().contains("no-completed-run"), "{err}");
+    let closed = store
+        .close_issue(&issue.key, Some("与 PROJ-9 重复"))
+        .expect("close with a reason");
+    assert_eq!(closed.status, "done");
+    assert!(closed.description.contains("与 PROJ-9 重复"));
     let _ = fs::remove_dir_all(root);
 }

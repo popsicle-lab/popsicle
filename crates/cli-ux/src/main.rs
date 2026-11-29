@@ -15,7 +15,11 @@ fn print_response(response: CommandResponse, format: OutputFormat) {
             obj.insert("next".into(), next.into());
         }
         for (k, v) in response.fields {
-            obj.insert(k, v.into());
+            // Structured fields travel as JSON text; emit them as JSON.
+            let structured = (v.starts_with('[') || v.starts_with('{'))
+                .then(|| serde_json::from_str::<serde_json::Value>(&v).ok())
+                .flatten();
+            obj.insert(k, structured.unwrap_or_else(|| v.into()));
         }
         let _ = writeln!(buf, "{}", serde_json::Value::Object(obj));
     } else {

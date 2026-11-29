@@ -129,7 +129,8 @@ fn touches_major_ui_capability(haystack: &str) -> bool {
         && !haystack.contains("fix")
 }
 
-/// Hard gate before starting a `slice-delivery` run (`issue start`).
+/// Hard gate before starting a delivery run (`migration-slice-delivery`,
+/// `feature-delivery`): the spec it implements must exist.
 pub fn validate_slice_delivery_start(
     workspace_root: &Path,
     product_id: &str,
@@ -139,7 +140,7 @@ pub fn validate_slice_delivery_start(
     let proposed: Vec<_> = task_links.iter().filter(|l| l.role == "proposed").collect();
     if !proposed.is_empty() {
         return Err(WorkspaceError::InvalidState(format!(
-            "migration-slice-delivery-gate:proposed-task:{}:Issue 含 proposed task，须改用 feature-spec / migration-slice-spec 或先晋升 task；见 issue-author/guide.md",
+            "delivery-gate:proposed-task:{}:Issue 含 proposed task，须改用 feature-spec / migration-slice-spec 或先晋升 task；见 issue-author/guide.md",
             proposed.len()
         )));
     }
@@ -152,14 +153,14 @@ pub fn validate_slice_delivery_start(
 
     if linked_ids.is_empty() {
         return Err(WorkspaceError::InvalidState(
-            "migration-slice-delivery-gate:no-tasks:须先执行 issue-author，create 时传 --tasks <id>；description 须引用每个 task_id".into(),
+            "delivery-gate:no-tasks:须先执行 issue-author，create 时传 --tasks <id>；description 须引用每个 task_id".into(),
         ));
     }
 
     for task_id in &linked_ids {
         if !description.contains(task_id) {
             return Err(WorkspaceError::InvalidState(format!(
-                "migration-slice-delivery-gate:description-missing-task:{task_id}:--description 须写明本 run 实现的 task_id；新能力用 --proposed-task + feature-spec"
+                "delivery-gate:description-missing-task:{task_id}:--description 须写明本 run 实现的 task_id；新能力用 --proposed-task + feature-spec"
             )));
         }
 
@@ -173,7 +174,7 @@ pub fn validate_slice_delivery_start(
 
         if related.is_empty() {
             return Err(WorkspaceError::InvalidState(format!(
-                "migration-slice-delivery-gate:no-related-intents:{task_id}:task frontmatter 缺少 related_intents"
+                "delivery-gate:no-related-intents:{task_id}:task frontmatter 缺少 related_intents"
             )));
         }
 
@@ -187,7 +188,7 @@ pub fn validate_slice_delivery_start(
         });
         if !intent_ok {
             return Err(WorkspaceError::InvalidState(format!(
-                "migration-slice-delivery-gate:intent-missing:{task_id}:related_intents 须在 products/{product_id}/intents/ 可解析"
+                "delivery-gate:intent-missing:{task_id}:related_intents 须在 products/{product_id}/intents/ 可解析"
             )));
         }
     }

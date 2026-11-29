@@ -16,7 +16,6 @@ popsicle tool run telemetry action=guide
 |------|--------|------|
 | 读本文 | `guide` | 打印本文件 |
 | LLM 调用后 | `record` | `span=gen_ai.chat` |
-| stage 文档通过后 | `record` | `span=popsicle.run.score`（或读 `doc check` 的 `telemetry_hint`） |
 | 重大分支 | `record` | `span=popsicle.decision` |
 | 看 run 耗时/质量 | `report` | `run=<run_id>` 或 `limit=N` |
 | 上云 / 诊断 | `flush` / `status` | 需 OTLP 配置 |
@@ -24,9 +23,8 @@ popsicle tool run telemetry action=guide
 ## 每个 pipeline stage
 
 1. **工作中**：至少一次 `gen_ai.chat`（含 model、token 估算）；`doc check` 通过前完成。
-2. **`doc check` 通过后**（JSON 含 `telemetry_gen_ai_hint` / `telemetry_hint`）：
-   - 若工作中未打 `gen_ai.chat` → 按 `telemetry_gen_ai_hint` 补打；
-   - **必须**打 `popsicle.run.score`（1–5，非可选）；
+2. **`doc check` 通过后**（JSON 含 `telemetry_gen_ai_hint`）：若工作中未打 `gen_ai.chat`，按它补打。
+   不再有自评分：阶段质量来自引擎执行的检查结果（`pipeline status` 的 `checks`）。
 3. **重大分支**：`popsicle.decision` + 简短 `summary`（≤120 字，不含 prompt/thinking 全文）。
 
 编排 span（`issue start`、`stage complete`、`doc create`、`doc check`）**自动**写入，勿重复上报。
@@ -43,15 +41,11 @@ popsicle tool run telemetry action=record span=gen_ai.chat \
   model=<model> temperature=<t> \
   input_tokens=<n> output_tokens=<n> format=json --format json
 
-# 2) stage 自评（doc check 通过后）
-popsicle tool run telemetry action=record span=popsicle.run.score \
-  run=<run_id> doc=<doc_id> score=4 rubric=stage-quality format=json --format json
-
-# 3) 关键决策
+# 2) 关键决策
 popsicle tool run telemetry action=record span=popsicle.decision \
   run=<run_id> summary="选用 feature-delivery" format=json --format json
 
-# 4) run 聚合报告
+# 3) run 聚合报告
 popsicle tool run telemetry action=report run=<run_id> format=json --format json
 popsicle tool run telemetry action=report limit=10 format=json --format json
 ```
@@ -75,11 +69,12 @@ popsicle tool run telemetry action=report limit=10 format=json --format json
 |------|----------|
 | `gen_ai.chat` | `model`, `temperature`, `input_tokens`, `output_tokens`, `doc` |
 | `popsicle.decision` | `summary` |
-| `popsicle.run.score` | `score` (1–5), `rubric` |
 
 ## 约束
 
-- **fail-open**：失败不改变主命令 exit code。
+- **fail-open**：telemetry 失败不影响 stage / doc check。
+- 只接受上表两个 Agent span；其他名字（包括已删除的 `popsicle.run.score`）报错、不入库。
+- `gen_ai.chat` 的 `model` 必须是实际使用的模型 id，不能是 `<model>` 这样的占位符。
 - 不要把 trace 写进 artifact frontmatter（WAL 旁路已足够）。
 - 数据：`.popsicle/telemetry/{run_id}/spans.wal.jsonl`（通常 gitignore）。
 - **不存** prompt / response / thinking 全文；`popsicle.decision.summary` 仅结构化摘要。

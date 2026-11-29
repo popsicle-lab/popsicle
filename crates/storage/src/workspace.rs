@@ -115,6 +115,8 @@ pub struct DocCheckRow {
     pub placeholder_count: u32,
     pub checkboxes_total: u32,
     pub checkboxes_checked: u32,
+    /// Guards declared by the document's skill that the document fails.
+    pub guard_failures: Vec<String>,
     pub passed: bool,
 }
 
@@ -152,7 +154,12 @@ pub trait WorkspaceStore {
     fn get_issue(&self, key: &str) -> Result<IssueRow, WorkspaceError>;
 
     /// Close an issue. Fails while the issue still has an active (incomplete) run.
-    fn close_issue(&mut self, key: &str) -> Result<IssueRow, WorkspaceError>;
+    /// Close an issue. Without a completed run, `no_run_reason` must say why.
+    fn close_issue(
+        &mut self,
+        key: &str,
+        no_run_reason: Option<&str>,
+    ) -> Result<IssueRow, WorkspaceError>;
 
     fn start_issue(
         &mut self,

@@ -149,23 +149,11 @@ pub fn run_id_from_artifact_path(file_path: &str) -> Option<String> {
     rest.split('/').next().map(str::to_string)
 }
 
-/// Suggested `tool run telemetry` for stage self-score after doc check passes.
-pub fn score_hint(run_id: &str, doc_id: &str) -> String {
-    format!(
-        "popsicle tool run telemetry action=record span=popsicle.run.score run={run_id} doc={doc_id} score=4 rubric=stage-quality format=json --format json"
-    )
-}
-
 /// Suggested `gen_ai.chat` record after LLM work in a stage.
 pub fn gen_ai_hint(run_id: &str, doc_id: &str) -> String {
     format!(
         "popsicle tool run telemetry action=record span=gen_ai.chat run={run_id} doc={doc_id} model=<model> input_tokens=<n> output_tokens=<n> format=json --format json"
     )
-}
-
-/// Combined hints for doc check JSON (`telemetry_hint` + `telemetry_gen_ai_hint`).
-pub fn stage_telemetry_hints(run_id: &str, doc_id: &str) -> (String, String) {
-    (gen_ai_hint(run_id, doc_id), score_hint(run_id, doc_id))
 }
 
 /// `.popsicle/artifacts/{run}/{doc_id}.{skill}.md` → skill segment.
@@ -224,10 +212,10 @@ mod tests {
     }
 
     #[test]
-    fn score_hint_includes_run_and_doc() {
-        let h = score_hint("run-1", "doc-99");
+    fn gen_ai_hint_includes_run_and_doc() {
+        let h = gen_ai_hint("run-1", "doc-99");
         assert!(h.contains("run=run-1"));
         assert!(h.contains("doc=doc-99"));
-        assert!(h.contains("popsicle.run.score"));
+        assert!(h.contains("span=gen_ai.chat"));
     }
 }

@@ -232,6 +232,62 @@ pub struct WorkflowConfig {
     pub inject_on_run: bool,
     #[serde(default)]
     pub approval_mode: ApprovalMode,
+    /// Bundled pipelines this project deliberately overrides with its own
+    /// copy in `.popsicle/pipelines/`. A copy there that is not listed is
+    /// ignored (and reported by `doctor`), so upgrading the module always
+    /// takes effect.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pipeline_overrides: Vec<String>,
+}
+
+/// How a named check (`gate: - check: <name>`) runs in this project.
+///
+/// ```yaml
+/// checks:
+///   unit:   {run: "dagger call unit"}
+///   accept:
+///     run: "dagger call accept --product {product} --out {evidence_dir}"
+///     evidence: "{evidence_dir}/acceptance-report.json"
+///     assert: {field: gate.verdict, op: "!=", value: fail}
+///   e2e:    {skip: "no e2e environment on this machine"}
+/// ```
+///
+/// Placeholders: `{run_id}`, `{product}`, `{stage}`, `{base_sha}`,
+/// `{evidence_dir}`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CheckBinding {
+    /// Shell command run in the workspace root; the check fails unless it exits 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// File the command must produce; its digest goes into the run record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<String>,
+    /// A field of the evidence file (JSON or YAML) that must satisfy `op value`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assert: Option<CheckAssert>,
+    /// The project deliberately does not run this check; the reason is recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CheckAssert {
+    pub field: String,
+    pub op: String,
+    pub value: serde_yaml::Value,
+}
+
+/// The requirements toolchain this project expects.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct IntentConfig {
+    /// Minimum `intent` CLI version (`major.minor`), checked by `doctor` and
+    /// `intent-validate`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Products whose requirements are checked with `--strict` and whose
+    /// acceptance gate is strict.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub strict_products: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -242,7 +298,7 @@ pub struct GitConfig {
     pub track_workspace: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectConfig {
     #[serde(default = "default_version")]
     pub version: u32,
@@ -254,6 +310,15 @@ pub struct ProjectConfig {
     pub workflow: WorkflowConfig,
     #[serde(default)]
     pub git: GitConfig,
+    #[serde(default, skip_serializing_if = "is_default_intent")]
+    pub intent: IntentConfig,
+    /// Named checks referenced by pipeline gates.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub checks: BTreeMap<String, CheckBinding>,
+}
+
+fn is_default_intent(c: &IntentConfig) -> bool {
+    *c == IntentConfig::default()
 }
 
 impl Default for ProjectConfig {
@@ -264,6 +329,8 @@ impl Default for ProjectConfig {
             paths: PathConfig::default(),
             workflow: WorkflowConfig::default(),
             git: GitConfig::default(),
+            intent: IntentConfig::default(),
+            checks: BTreeMap::new(),
         }
     }
 }
@@ -292,6 +359,7 @@ impl Default for WorkflowConfig {
             sync_agents_md: true,
             inject_on_run: true,
             approval_mode: ApprovalMode::default(),
+            pipeline_overrides: Vec::new(),
         }
     }
 }

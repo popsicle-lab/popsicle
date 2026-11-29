@@ -33,6 +33,11 @@ pub fn is_migration_slice_delivery(pipeline: &str) -> bool {
     canonical_pipeline_name(pipeline) == "migration-slice-delivery"
 }
 
+/// Spec-ready daily delivery pipeline.
+pub fn is_feature_delivery(pipeline: &str) -> bool {
+    canonical_pipeline_name(pipeline) == "feature-delivery"
+}
+
 /// Regression fix pipeline.
 pub fn is_fix_regression(pipeline: &str) -> bool {
     canonical_pipeline_name(pipeline) == "fix-regression"

@@ -18,7 +18,6 @@ fn temp_ws() -> Workspace {
 #[test]
 fn workflow_catalog_includes_pipelines_and_skills() {
     let ws = temp_ws();
-    ws.install_bundled_pipelines().unwrap();
     install_intent_coder_module(&ws, false).unwrap();
 
     let cat = build_workflow_catalog(&ws).unwrap();
@@ -35,7 +34,6 @@ fn workflow_catalog_includes_pipelines_and_skills() {
 #[test]
 fn skill_used_in_pipelines_is_populated() {
     let ws = temp_ws();
-    ws.install_bundled_pipelines().unwrap();
     install_intent_coder_module(&ws, false).unwrap();
 
     let cat = build_workflow_catalog(&ws).unwrap();

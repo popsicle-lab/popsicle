@@ -63,7 +63,13 @@ fn bootstrap_workspace_at_creates_popsicle_layout() {
     assert!(outcome.created);
     assert!(root.join(".popsicle").is_dir());
     assert!(root.join(".popsicle/project.yaml").is_file());
-    assert!(root.join(".popsicle/pipelines").is_dir());
+    // Bundled pipelines are not copied into the workspace.
+    assert!(!root
+        .join(".popsicle/pipelines/feature-delivery.pipeline.yaml")
+        .exists());
+    assert!(root
+        .join(".popsicle/modules/intent-coder/module.yaml")
+        .is_file());
     let _ = fs::remove_dir_all(root);
 }
 

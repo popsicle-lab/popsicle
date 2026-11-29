@@ -21,13 +21,13 @@ fn workflow_catalog_uses_live_intent_coder_pipelines_in_dogfood_layout() {
     )
     .unwrap();
     let ws = Workspace::at(root.clone());
-    ws.install_bundled_pipelines().unwrap();
     install_intent_coder_module(&ws, false).unwrap();
 
-    let live_fix =
-        std::fs::read_to_string(root.join(".popsicle/pipelines/fix-regression.pipeline.yaml"))
-            .unwrap()
-            .replace("单点回归", "LIVE FIX MARKER");
+    let bundled = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../intent-coder/pipelines/fix-regression.pipeline.yaml");
+    let live_fix = std::fs::read_to_string(bundled)
+        .unwrap()
+        .replace("单点回归", "LIVE FIX MARKER");
     std::fs::write(
         root.join("intent-coder/pipelines/fix-regression.pipeline.yaml"),
         live_fix,

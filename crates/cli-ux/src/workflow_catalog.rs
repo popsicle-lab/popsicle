@@ -274,7 +274,6 @@ mod tests {
     #[test]
     fn catalog_lists_bundled_pipelines_and_skills() {
         let ws = temp_ws();
-        ws.install_bundled_pipelines().unwrap();
         crate::install_intent_coder_module(&ws, false).unwrap();
         let cat = build_workflow_catalog(&ws).unwrap();
         assert!(cat.pipelines.iter().any(|p| p.name == "feature-delivery"));

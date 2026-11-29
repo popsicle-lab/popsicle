@@ -36,7 +36,23 @@ struct SkillYaml {
     name: String,
     #[serde(default = "default_pkg_version")]
     version: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    artifacts: Vec<SkillArtifact>,
     workflow: WorkflowYaml,
+}
+
+/// An artifact a skill produces (`artifacts:` in `skill.yaml`).
+#[derive(Debug, Clone, Deserialize, serde::Serialize, PartialEq, Eq)]
+pub struct SkillArtifact {
+    #[serde(rename = "type")]
+    pub artifact_type: String,
+    /// Template path relative to the skill directory.
+    #[serde(default)]
+    pub template: Option<String>,
+    #[serde(default)]
+    pub description: String,
 }
 
 fn default_pkg_version() -> String {
@@ -47,30 +63,73 @@ fn default_pkg_version() -> String {
 struct WorkflowYaml {
     initial: String,
     #[serde(default)]
-    _states: HashMap<String, serde_yaml::Value>,
+    states: HashMap<String, serde_yaml::Value>,
 }
 
-/// Machine-enforced gate predicate on a pipeline stage (feedback #18/#19/P3).
+impl WorkflowYaml {
+    /// Every `guard:` on any transition, in state-name order, deduplicated.
+    fn guards(&self) -> Vec<String> {
+        let mut names: Vec<&String> = self.states.keys().collect();
+        names.sort();
+        let mut out = Vec::new();
+        for name in names {
+            let Some(transitions) = self.states[name]
+                .get("transitions")
+                .and_then(|t| t.as_sequence())
+            else {
+                continue;
+            };
+            for t in transitions {
+                if let Some(g) = t.get("guard").and_then(|g| g.as_str()) {
+                    if !out.iter().any(|x: &String| x == g) {
+                        out.push(g.to_string());
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Machine-enforced gate predicate on a pipeline stage.
 ///
 /// Gates are the "machine" axis: evaluated by the engine at `stage complete`
 /// *before* the human `requires_approval` axis, and **`approval_mode: auto`
-/// cannot bypass them** (P4/H6). Authored in YAML as a list of single-key maps,
-/// e.g. `- command_exit_zero: "cargo test"` (see the custom `Deserialize`).
+/// cannot bypass them**. Authored in YAML as a list of single-key maps:
+///
+/// ```yaml
+/// gate:
+///   - check: unit          # a named check; the project binds it to a command
+///   - assert: {file: ..., field: ..., op: ">=", value: 1}
+/// ```
+///
+/// Pipelines ship with the module and are the same for every project, so they
+/// only *name* checks; `.popsicle/project.yaml` → `checks:` binds each name to
+/// the project's own command (a Dagger function, `make check`, ...). The engine
+/// runs the command and records the evidence — the agent never reports a result.
 #[derive(Debug, Clone)]
 pub enum GateSpec {
-    /// Run a shell command in the workspace root; pass iff exit code == 0.
-    CommandExitZero(String),
+    /// A named check, bound to a command in the project config.
+    Check(String),
     /// A numeric/string field in a manifest satisfies `op value`.
     Assert(AssertGate),
     /// A summary field equals a count re-derived from an itemized list
     /// (catches hand-edited/fabricated gate numbers).
     ManifestRecomputes(ManifestRecomputesGate),
-    /// References in artifacts/intents resolve (reuses goal-trace).
-    RefResolvable(RefResolvableGate),
+}
+
+impl GateSpec {
+    /// The check name, for `check:` gates.
+    pub fn check_name(&self) -> Option<&str> {
+        match self {
+            GateSpec::Check(n) => Some(n),
+            _ => None,
+        }
+    }
 }
 
 // serde_yaml 0.9 encodes externally-tagged enums as YAML `!tags`, but pipeline
-// authors want plain single-key maps (`- assert: {...}`). Deserialize via a
+// authors want plain single-key maps (`- check: unit`). Deserialize via a
 // flattened raw struct and require exactly one variant key.
 impl<'de> Deserialize<'de> for GateSpec {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
@@ -81,27 +140,19 @@ impl<'de> Deserialize<'de> for GateSpec {
         #[serde(deny_unknown_fields)]
         struct Raw {
             #[serde(default)]
-            command_exit_zero: Option<String>,
+            check: Option<String>,
             #[serde(default)]
             assert: Option<AssertGate>,
             #[serde(default)]
             manifest_recomputes: Option<ManifestRecomputesGate>,
-            #[serde(default)]
-            ref_resolvable: Option<RefResolvableGate>,
         }
         let raw = Raw::deserialize(deserializer)?;
-        match (
-            raw.command_exit_zero,
-            raw.assert,
-            raw.manifest_recomputes,
-            raw.ref_resolvable,
-        ) {
-            (Some(c), None, None, None) => Ok(GateSpec::CommandExitZero(c)),
-            (None, Some(a), None, None) => Ok(GateSpec::Assert(a)),
-            (None, None, Some(m), None) => Ok(GateSpec::ManifestRecomputes(m)),
-            (None, None, None, Some(r)) => Ok(GateSpec::RefResolvable(r)),
+        match (raw.check, raw.assert, raw.manifest_recomputes) {
+            (Some(c), None, None) if !c.trim().is_empty() => Ok(GateSpec::Check(c)),
+            (None, Some(a), None) => Ok(GateSpec::Assert(a)),
+            (None, None, Some(m)) => Ok(GateSpec::ManifestRecomputes(m)),
             _ => Err(serde::de::Error::custom(
-                "gate must have exactly one of: command_exit_zero | assert | manifest_recomputes | ref_resolvable",
+                "gate must have exactly one of: check | assert | manifest_recomputes",
             )),
         }
     }
@@ -128,15 +179,6 @@ pub struct ManifestRecomputesGate {
     pub where_clause: Option<String>,
 }
 
-/// `ref_resolvable: {product_intents, fields}` — validate cross-references.
-#[derive(Debug, Clone, Deserialize)]
-pub struct RefResolvableGate {
-    #[serde(default)]
-    pub product_intents: bool,
-    #[serde(default)]
-    pub fields: Vec<String>,
-}
-
 /// A pipeline stage from `.pipeline.yaml`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct PipelineStageDef {
@@ -150,7 +192,7 @@ pub struct PipelineStageDef {
     pub depends_on: Vec<String>,
     #[serde(default)]
     pub requires_approval: bool,
-    /// Machine-enforced gates (feedback #18/#19/P3). Empty = no gate.
+    /// Machine-enforced gates. Empty = no gate.
     #[serde(default)]
     pub gate: Vec<GateSpec>,
 }
@@ -185,8 +227,28 @@ impl PipelineDef {
     pub fn load(path: &Path) -> Result<Self, LoadError> {
         let content = std::fs::read_to_string(path)
             .map_err(|e| LoadError::Io(format!("{}: {e}", path.display())))?;
-        serde_yaml::from_str(&content)
-            .map_err(|e| LoadError::Parse(format!("{}: {e}", path.display())))
+        Self::parse(&content, &path.display().to_string())
+    }
+
+    /// Parse pipeline YAML; `origin` names the source in errors.
+    pub fn parse(content: &str, origin: &str) -> Result<Self, LoadError> {
+        serde_yaml::from_str(content).map_err(|e| LoadError::Parse(format!("{origin}: {e}")))
+    }
+
+    /// Every check name referenced by any stage gate, deduplicated.
+    pub fn check_names(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .stages
+            .iter()
+            .flat_map(|s| {
+                s.gate
+                    .iter()
+                    .filter_map(|g| g.check_name().map(str::to_string))
+            })
+            .collect();
+        out.sort();
+        out.dedup();
+        out
     }
 
     /// Topological sanity: every `depends_on` names an existing stage.
@@ -253,6 +315,11 @@ pub struct LoadedSkill {
     pub load_result: SkillLoadResult,
     pub source_dir: PathBuf,
     pub workflow_initial: String,
+    pub description: String,
+    /// Guards declared on the skill's workflow transitions. A finished
+    /// document must satisfy all of them (`doc check`).
+    pub guards: Vec<String>,
+    pub artifacts: Vec<SkillArtifact>,
 }
 
 /// Load `skill.yaml` at `path` into ADR-002 [`SkillLoadResult`].
@@ -285,7 +352,10 @@ pub fn load_skill(path: &Path) -> Result<LoadedSkill, LoadError> {
     };
 
     Ok(LoadedSkill {
+        guards: yaml.workflow.guards(),
         workflow_initial: yaml.workflow.initial,
+        description: yaml.description,
+        artifacts: yaml.artifacts,
         load_result,
         source_dir,
     })
