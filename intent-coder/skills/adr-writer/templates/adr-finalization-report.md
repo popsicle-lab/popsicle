@@ -16,7 +16,7 @@ query_anchors:
 
 # ADR 固化报告 — {slug}
 
-> 由 `adr-writer` 生成。adr-writer 是 contracts.intent 闭环里「解锁」这一棒——
+> 由 `adr-writer` 生成。adr-writer 是 <域>.intent 闭环里「解锁」这一棒——
 > **不发明 ADR 内容**（那是 rfc-writer），只做固化门 + 解锁 + 一致性核对。
 
 ## Summary
@@ -58,8 +58,8 @@ query_anchors:
 
 | 契约 goal | 可收紧为 | 目标文件 | 形态 | realized_by（合并后）|
 |---|---|---|---|---|
-| "{goal 名}" | {intent 名} | acceptance.intent | require/ensure | 含 {intent 名} |
-| "{goal 名}" | {safety 名} | invariants.intent | safety + primed | 含 {safety 名} |
+| "{goal 名}" | {intent 名} | <域>.intent | require/ensure | 含 {intent 名} |
+| "{goal 名}" | {safety 名} | <域>.intent | safety + primed | 含 {safety 名} |
 
 ## Intent Impact 核对
 
@@ -67,8 +67,8 @@ query_anchors:
 
 | Intent 层 | block | ADR 声明 | 实际解锁 | 一致？ |
 |---|---|---|---|---|
-| contracts.intent | {goal} | 解锁+收紧 | 已解锁 | ✅ |
-| invariants.intent | {safety} | 新增 | 移交 spec-writer | ✅ |
+| <域>.intent | {goal} | 解锁+收紧 | 已解锁 | ✅ |
+| <域>.intent | {safety} | 新增 | 移交 spec-writer | ✅ |
 
 ---
 

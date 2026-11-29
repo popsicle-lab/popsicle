@@ -147,9 +147,9 @@ PM 在 Phase 4 末尾产出的「核心声明 → intent 层」表：
 
 | # | 核心声明 | 目标 intent 层 | 后续 PDR/ADR |
 |---|---|---|---|
-| 1 | {声明 1} | `invariants.intent` | PDR-XXXX（待 prd-writer 分配）|
-| 2 | {声明 2} | `acceptance.intent` | PDR-XXXX |
-| 3 | {声明 3} | `contracts.intent` | **ADR-XXXX（建议先跑 arch-debate）** |
+| 1 | {声明 1} | 域文件 `<域>.intent` | PDR-XXXX（待 prd-writer 分配）|
+| 2 | {声明 2} | 域文件 `<域>.intent` | PDR-XXXX |
+| 3 | {声明 3} | 域文件 `<域>.intent` | **ADR-XXXX（建议先跑 arch-debate）** |
 | 4 | {声明 4} | —— 自然语言部分（PRODUCT.md）| PDR-XXXX |
 
 ---

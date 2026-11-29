@@ -14,11 +14,14 @@ keywords:
   - incremental
   - full-spec
 
+# 反勾结边界：引擎在每个阶段完成时对照 run 的起点提交检查
+boundary: spec
+
 stages:
   - name: prd
     skill: prd-writer
     description: >-
-      为单个大增量能力产出 PDR + task + acceptance.intent 种子 + PRODUCT 增量。
+      为单个大增量能力产出 PDR + task + <域>.intent 种子 + PRODUCT 增量。
       需求已在 issue 描述中收敛时可快速过（无 product-debate）。
     depends_on: []
     requires_approval: true
@@ -33,14 +36,14 @@ stages:
   - name: rfc
     skill: rfc-writer
     description: >-
-      RFC + ARCHITECTURE.md 增量 + contracts.intent 种子 + ADR 骨架。
+      RFC + ARCHITECTURE.md 增量 + <域>.intent 种子 + ADR 骨架。
     depends_on: [arch-debate]
     requires_approval: true
 
   - name: adr
     skill: adr-writer
     description: >-
-      固化 Accepted ADR，解锁 contracts.intent 收紧工单。
+      固化 Accepted ADR，解锁 <域>.intent 收紧工单。
     depends_on: [rfc]
     requires_approval: true
 
@@ -50,12 +53,16 @@ stages:
       收紧 acceptance 种子与 ADR 解锁的 contracts，合并到 products/<product>/intents/。
       须回填 contracts goal + realized_by（无 E_PRODUCT_MISSING_GOALS）。
     depends_on: [prd, adr]
+    gate:
+      - check: spec
 
   - name: intent-check
-    skill: intent-consistency-check
     description: >-
-      Z3 一致性验证（observe）。合并 goal 追溯闸须 PASS。通过后解锁 feature-delivery。
+      纯门禁阶段：引擎执行 spec（intent check 整目录）与 contract（概念层与代码的映射检查），不产文档。
     depends_on: [intent-spec]
+    gate:
+      - check: spec
+      - check: contract
 
   - name: living-docs
     skill: living-doc-author

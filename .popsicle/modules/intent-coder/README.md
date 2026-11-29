@@ -4,7 +4,7 @@
 
 本模块站在 IDD 工作流的最前端，连接「我有一坨老代码」和「我准备好按 spec-and-verify 工作了」之间的鸿沟——先**抽取事实**（这份代码今天到底在干什么）、再**用形式化 intent 把闸**（拦住不一致的下游 spec）、再**持续保活产品/技术文档**（让它们随代码演进而不腐烂）。
 
-本模块**自带** `.intent` DSL 与 Z3 验证能力，**自带**从产品讨论 → PRD 起草 → 架构辩论 → RFC/ADR → intent 收紧 → 一致性验证 → 活文档保活的完整主链（产品侧 + 技术侧 10 个 skill 全内置，含 PDR/ADR + acceptance/contracts.intent 种子产出与正式化）。留在模块边界外的只有代码实现 / 单测生成，以及 charter 本身的修订（走 CADR）。任何符合 charter 的第三方 writer 仍可替换内置 skill。
+本模块**自带** `.intent` DSL 与 Z3 验证能力，**自带**从产品讨论 → PRD 起草 → 架构辩论 → RFC/ADR → intent 收紧 → 一致性验证 → 活文档保活的完整主链（产品侧 + 技术侧 10 个 skill 全内置，含 PDR/ADR + acceptance/<域>.intent 种子产出与正式化）。留在模块边界外的只有代码实现 / 单测生成，以及 charter 本身的修订（走 CADR）。任何符合 charter 的第三方 writer 仍可替换内置 skill。
 
 ## v0.3 范式升级：从功能树到任务图
 
@@ -21,12 +21,12 @@
 | **project-init** | ✅ 已交付 | 给新仓库铺骨架：把 legacy pin 成 git submodule、为每个 product 铺 4 件套目录（`PRODUCT.md` / `ARCHITECTURE.md` / `intents/` / `decisions/` + `proposals/`）、把 doc-architecture charter 落地到 `docs/CHARTER.md` |
 | **fact-extractor** | ✅ 已交付 | 读遗留代码，输出结构化事实基（dependency graph、public-API contracts、unsafe/risk 清单、tech-debt 清单）——下游所有 writer 都消费这份事实 |
 | **product-debate** | ✅ 已交付 | 多角色产品辩论模拟器：用 4-6 个角色（PM / UXR / GROWTH / ENGLD / BIZ）就一个 product slice 充分辩论方案空间。支持 `legacy-fact-baseline`（fact-extractor + project-init）和 `greenfield-product-brief`（产品简报 + 显式 target_product）。**v0.3：Phase 4 PM 强制做 task 识别 + intent 层归类 + User Intents Catalog 起草**。产出 task-centric PRD 草稿 + 决策矩阵 + 辩论纪要，喂给 prd-writer |
-| **prd-writer** | ✅ 已交付（v0.2 任务图） | 把辩论产出（或直接需求）打磨成 IDD 任务图五件套：**PRD overview**（PRODUCT.md 顶层增量）+ **N 份 task 文件**（按 5 个旅程阶段归类）+ **tasks/README.md**（索引）+ **acceptance.intent 种子**（单文件多 block，与 task_id 双射）+ **PDR 骨架**（Consequences 精确到文件级）。强制贯彻 charter 四条铁律 + AI 时代任务图范式，质量评分（5 维度 100 分）≥ 90 才放行 |
-| **arch-debate** | ✅ 已交付 | 多角色**技术架构**辩论模拟器（ARCH / SEC / PERF / OPS / DATA / DEV），是 product-debate 的技术侧对称体。消费 PRD 里标了 `contracts.intent` / [ADR 候选] 的条目 + 事实基，产出 RFC 草稿 + 技术决策矩阵 + 辩论纪要。**Phase 3 起内置**。无跨模块契约的 PRD 可整段跳过技术侧支线 |
-| **rfc-writer** | ✅ 已交付 | prd-writer 的技术侧对称体：把 RFC 草稿打磨成正式 RFC + ARCHITECTURE.md 增量 + `contracts.intent` 种子（Awaiting ADR）+ ADR 骨架（Proposed），质量评分（4 维度 100 分）≥ 90 才放行 |
-| **adr-writer** | ✅ 已交付 | 技术决策审批闸：把 ADR 骨架固化为 Accepted（此后不可变），并**解锁** `contracts.intent` 种子的 `[Awaiting ADR]`、列出收紧工单交 intent-spec-writer。保持薄——不发明 ADR 内容，只做固化门 + 解锁 |
+| **prd-writer** | ✅ 已交付（v0.2 任务图） | 把辩论产出（或直接需求）打磨成 IDD 任务图五件套：**PRD overview**（PRODUCT.md 顶层增量）+ **N 份 task 文件**（按 5 个旅程阶段归类）+ **tasks/README.md**（索引）+ **<域>.intent 种子**（单文件多 block，与 task_id 双射）+ **PDR 骨架**（Consequences 精确到文件级）。强制贯彻 charter 四条铁律 + AI 时代任务图范式，质量评分（5 维度 100 分）≥ 90 才放行 |
+| **arch-debate** | ✅ 已交付 | 多角色**技术架构**辩论模拟器（ARCH / SEC / PERF / OPS / DATA / DEV），是 product-debate 的技术侧对称体。消费 PRD 里标了 域文件 `<域>.intent` / [ADR 候选] 的条目 + 事实基，产出 RFC 草稿 + 技术决策矩阵 + 辩论纪要。**Phase 3 起内置**。无跨模块契约的 PRD 可整段跳过技术侧支线 |
+| **rfc-writer** | ✅ 已交付 | prd-writer 的技术侧对称体：把 RFC 草稿打磨成正式 RFC + ARCHITECTURE.md 增量 + 域文件 `<域>.intent` 种子（Awaiting ADR）+ ADR 骨架（Proposed），质量评分（4 维度 100 分）≥ 90 才放行 |
+| **adr-writer** | ✅ 已交付 | 技术决策审批闸：把 ADR 骨架固化为 Accepted（此后不可变），并**解锁** 域文件 `<域>.intent` 种子的 `[Awaiting ADR]`、列出收紧工单交 intent-spec-writer。保持薄——不发明 ADR 内容，只做固化门 + 解锁 |
 | **intent-spec-writer** | ✅ 已交付 | 把 `prd-writer` 的 acceptance 种子 + `adr-writer` 解锁的 contracts 收紧成合法 intent-lang：分层归位（acceptance/invariants/contracts）、剥离时间/性能约束（D2）、四规则审查、去重查冲突，`intent check` 自验后合并到 `intents/*.intent`。**Phase 1 起内置** |
-| **intent-consistency-check** | ✅ 已交付（observe） | intent-coder 自带的 Z3 闸：对全量 `.intent` 跑 `intent check`，汇总 verified/failed/skipped 出报告。skill 始终 observe（不阻断）；硬闸由 CI 用 `intent-validate` tool 的 exit code 实现，附量化的 observe→gate 退出判据 |
+| **`intent-check` 门禁阶段**（引擎执行 `spec` 检查） | ✅ 已交付（observe） | intent-coder 自带的 Z3 闸：对全量 `.intent` 跑 `intent check`，汇总 verified/failed/skipped 出报告。skill 始终 observe（不阻断）；硬闸由 CI 用 `intent-validate` tool 的 exit code 实现，附量化的 observe→gate 退出判据 |
 | **living-doc-author** | ✅ 已交付 | 活文档保活/对账：扫 doc-code drift（过期/断链/孤儿/未验证），刷新 `tasks/README.md` 健康度、task 反向引用、frontmatter `last_verified`。v0.4 增 `implementation-status` / `architecture-manifest` / `product-header` target。只对账不创作正文（正文改动走 prd-writer + PDR）|
 | **shadow-implementer** | ✅ 已交付（v0.4） | 按 intents + ADR File Manifest 实现/补齐 `crates/<slice>/` in-shadow 代码；产出 intent→fn/test 覆盖表。`migration-slice-delivery` / `feature-delivery` 第一棒 |
 | **equivalence-baseline** | ✅ 已交付（v0.4） | legacy vs new golden 对账、`docs/baseline/`、traceability 草稿、divergence 登记。切流门禁 ≥5 golden pass |
@@ -42,7 +42,7 @@
 6. `rfc-writer` —— 把架构辩论打磨成 RFC + contracts 种子 + ADR 骨架。
 7. `adr-writer` —— 固化 ADR（Accepted）+ 解锁 contracts 种子。
 8. `intent-spec-writer` —— 把 acceptance 种子 + 解锁的 contracts 收紧成合法 `.intent`，合并。
-9. `intent-consistency-check` —— 在 intent 合并后跑 Z3 一致性验证（observe）。
+9. `intent-check` 门禁阶段 —— 在 intent 合并后跑 Z3 一致性验证（observe）。
 10. `living-doc-author` —— spec 完成后或 delivery pipeline 末尾保活文档。
 
 **Delivery 侧**（v0.4，`migration-slice-delivery` / `feature-delivery` pipeline）：
@@ -141,10 +141,10 @@ delivery 末尾的 living-doc 保活由 `living-docs` stage 承担（`migration-
 - `ARCHITECTURE.md` 的**内容**由内置的 `rfc-writer` 产出（基于 `arch-debate` 辩论摘要）。
 - `decisions/pdr/*.md` 的**内容**由 `prd-writer` 产出（PDR 骨架），用户审批后落地。
 - `decisions/adr/*.md` 的**内容**由 `rfc-writer` 产骨架、`adr-writer` 固化为 Accepted。
-- `intents/acceptance.intent` 的**种子**由 `prd-writer` 产出，由 `intent-spec-writer` 收紧合并。
-- `intents/contracts.intent` 的**种子**由 `rfc-writer` 产出（Awaiting ADR），`adr-writer` 解锁后由 `intent-spec-writer` 收紧。
-- `intents/invariants.intent` 由 `intent-spec-writer` 分层填入（safety + primed）。
-- 所有 intent 的**一致性校验**由 `intent-consistency-check`（Z3，observe + CI gate）负责。
+- `intents/<域>.intent` 的**种子**由 `prd-writer` 产出，由 `intent-spec-writer` 收紧合并。
+- `intents/<域>.intent` 的**种子**由 `rfc-writer` 产出（Awaiting ADR），`adr-writer` 解锁后由 `intent-spec-writer` 收紧。
+- `intents/<域>.intent` 由 `intent-spec-writer` 分层填入（safety + primed）。
+- 所有 intent 的**一致性校验**由 `intent-check` 门禁阶段（Z3，observe + CI gate）负责。
 
 第三方替换：任何符合 charter「四条铁律」（活文档每次 edit 带 Decision-Ref）的外部 writer
 都可替换对应内置 skill 接入 pipeline。charter 本身的修订走 **CADR**，不在任何 writer skill 内。

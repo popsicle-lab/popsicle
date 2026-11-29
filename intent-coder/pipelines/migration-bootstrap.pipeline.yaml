@@ -17,6 +17,9 @@ keywords:
   - verify
   - living-docs
 
+# 反勾结边界：引擎在每个阶段完成时对照 run 的起点提交检查
+boundary: spec
+
 stages:
   - name: init
     skill: project-init
@@ -46,7 +49,7 @@ stages:
     skill: prd-writer
     description: >-
       把辩论草稿打磨成任务图五件套：PRD overview + N 份 task（按 5 个旅程阶段归类）
-      + tasks/README + acceptance.intent 种子 + PDR 骨架。质量评分（含 AI 可消化度）
+      + tasks/README + <域>.intent 种子 + PDR 骨架。质量评分（含 AI 可消化度）
       ≥ 90 才放行。
     depends_on: [debate]
     requires_approval: true
@@ -63,7 +66,7 @@ stages:
   - name: rfc
     skill: rfc-writer
     description: >-
-      把 RFC 草稿打磨成正式 RFC + ARCHITECTURE.md 增量 + contracts.intent 种子
+      把 RFC 草稿打磨成正式 RFC + ARCHITECTURE.md 增量 + <域>.intent 种子
       （Awaiting ADR）+ ADR 骨架（Proposed）。质量评分 ≥ 90 才放行。
     depends_on: [arch-debate]
     requires_approval: true
@@ -83,14 +86,16 @@ stages:
       intent-lang（分层归位 / 剥离时间性能 D2 / 四规则审查 / 去重查冲突），
       intent check 自验后合并到 products/*/intents/*.intent。
     depends_on: [prd, adr]
+    gate:
+      - check: spec
 
   - name: intent-check
-    skill: intent-consistency-check
     description: >-
-      对全量 .intent 跑 intent-lang + Z3 一致性验证，汇总 verified/failed/skipped
-      并出报告。observe 模式：报告但不阻断（硬闸由 CI 用 intent-validate tool 的
-      exit code 实现，见 skill 的 Gate Readiness 判据）。
+      纯门禁阶段：引擎执行 spec（intent check 整目录）与 contract（概念层与代码的映射检查），不产文档。
     depends_on: [intent-spec]
+    gate:
+      - check: spec
+      - check: contract
 
   - name: living-docs
     skill: living-doc-author

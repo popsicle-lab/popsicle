@@ -1,5 +1,7 @@
 # intent-coder 到生产路线图
 
+> **0.8.0 起**：`intent-consistency-check` 技能已删除，`intent-check` 阶段改为纯门禁（`spec`、`contract` 命名检查）；本文其余部分是历史记录。
+
 > 本文件是**活文档**（现状 + 计划），随进展更新；不写历史叙事，过期内容就地修正。
 > 方向性决策固化在 §2，后续如需更严格可抽成独立 ADR。
 >
@@ -38,7 +40,7 @@
 | 时间/性能约束 | **不支持** | 大量使用（`5秒内`、`P95<200ms`、`within()`）|
 | 能否被 `intent check` 解析 | ✅ | ❌ **一行都过不了** |
 
-**能力边界错位**：intent-lang 擅长「逻辑一致性 / 不变量」；而 saas-demo 的 `acceptance.intent` 塞满了 intent-lang 明确拒绝的「时间性能约束」。
+**能力边界错位**：intent-lang 擅长「逻辑一致性 / 不变量」；而 saas-demo 的 域文件 `<域>.intent` 塞满了 intent-lang 明确拒绝的「时间性能约束」。
 
 ---
 
@@ -51,7 +53,7 @@
 | **D3** | `intent-spec-writer`（种子 → 正式 intent）**从外部契约位收回内置** | intent-lang 已进仓库，这一步直接决定能否喂给 Z3，是闭环必经环节，不该外包 | 保持外部：闭环断在仓库外，无法 dogfood |
 | **D4** | **放弃通用平台定位**：popsicle 降级为 intent-coder 私有引擎，**不再做 RFC D2 拆分**（`ContentProvider` / `popsicle-doc-helpers` 全部取消）；废除「core 不准知道 PDR/ADR/task」边界铁律，允许 popsicle 直接长出 intent-coder 语义 | 通用平台养不起、无精力维护；只有一个 module 时泛化抽象是纯过度设计（YAGNI）；贵的是那条规则不是 crate | RFC D2 渐进拆分（旧 D4）：为不存在的第二个 module 交泛化税 |
 
-> 闭环的第一刀切在 **invariants 层**，不是 acceptance 层——因为 `invariants.intent` 正好是 intent-lang 的主场。
+> 闭环的第一刀切在 **invariants 层**，不是 acceptance 层——因为 域文件 `<域>.intent` 正好是 intent-lang 的主场。
 
 ---
 
@@ -59,12 +61,12 @@
 
 | IDD 三层（intent-coder）| 映射到 intent-lang | 能否进 Z3 |
 |---|---|---|
-| `invariants.intent` | `safety` / `invariant` | ✅ 完美契合 |
-| `contracts.intent` | `intent`（`require` / `ensure` 模块操作契约）| ✅ 契合 |
-| `acceptance.intent`（逻辑类，如「2FA 启用后不可关闭」「recovery code 一次性」）| `intent` / `theorem` | ✅ 可映射 |
-| `acceptance.intent`（时间/性能类，如「P95<200ms」「90 秒内」）| —— | ❌ 不进 Z3，降级为测试断言（D2）|
+| 域文件 `<域>.intent` | `safety` / `invariant` | ✅ 完美契合 |
+| 域文件 `<域>.intent` | `intent`（`require` / `ensure` 模块操作契约）| ✅ 契合 |
+| 域文件 `<域>.intent`（逻辑类，如「2FA 启用后不可关闭」「recovery code 一次性」）| `intent` / `theorem` | ✅ 可映射 |
+| 域文件 `<域>.intent`（时间/性能类，如「P95<200ms」「90 秒内」）| —— | ❌ 不进 Z3，降级为测试断言（D2）|
 
-**路线甲对 saas-demo 的直接后果**——`acceptance.intent` 会「瘦身 + 分流」。以 auth 为例：
+**路线甲对 saas-demo 的直接后果**——域文件 `<域>.intent` 会「瘦身 + 分流」。以 auth 为例：
 
 | 原 acceptance block | 处理 |
 |---|---|
@@ -73,7 +75,7 @@
 | `T-0021 recovery code 一次性` | 保留 → intent-lang `intent` |
 | `T-0010 错误信息不区分用户/密码` | 保留 → intent-lang `intent` |
 
-结果：`acceptance.intent` 从「一堆伪形式化时间约束」收敛成「少量逻辑契约」，**invariants.intent 成为 Z3 验证主力**。
+结果：域文件 `<域>.intent` 从「一堆伪形式化时间约束」收敛成「少量逻辑契约」，**<域>.intent 成为 Z3 验证主力**。
 
 ---
 
@@ -85,11 +87,11 @@
 |---|---|---|
 | 0.1 | 把 intent-lang 封装成 popsicle tool | `tools/intent-validate/tool.yaml`（`command: intent check --format json {{path}}`）|
 | 0.2 | 新建最小 `intent-consistency-check` skill，调用 0.1 的 tool、解析 JSON、**先观察不阻塞** | `skills/intent-consistency-check/` |
-| 0.3 | 用 intent-lang 真实语法重写 `auth/invariants.intent`，跑出第一个真实 PASS | 改写后的 `.intent` |
+| 0.3 | 用 intent-lang 真实语法重写 `auth/<域>.intent`，跑出第一个真实 PASS | 改写后的 `.intent` |
 | 0.4 | 改 `prd-writer` 种子模板，今后产出 intent-lang 合法语法（invariants/contracts 层）；时间约束写进 task 备注 | `skills/prd-writer/templates/acceptance-intent-seed.intent` |
 
 **验收**：
-- `intent check` 在 `auth/invariants.intent` 上输出真实 PASS；
+- `intent check` 在 `auth/<域>.intent` 上输出真实 PASS；
 - 故意注入矛盾（如同时要求 `no-self-revoke` 和一条允许自我吊销的规则）→ 输出 FAIL + 反例；
 - `prd-writer` 不再产出无法解析的伪形式化文本。
 
@@ -99,14 +101,14 @@
 |---|---|---|
 | 0.1 | `tools/intent-validate/{tool.yaml,guide.md}` | 封装 `intent check`；PATH 无 `intent` 时回退仓库内 `intent-lang/target/release/intent-cli`，并校验 z3。渲染命令实跑通过 |
 | 0.2 | `skills/intent-consistency-check/`（skill.yaml + guide + report 模板）| observe 模式：枚举 `.intent` → 调 tool → 解析 JSON → 出报告，不阻塞；guard 已对照 popsicle 源码核对 |
-| 0.3 | 重写 `auth/invariants.intent` | `EnableTwoFactor` / `ResetVia2FARecovery` **verified**，`EmailUniqueness` theorem skipped，`exit 0` |
+| 0.3 | 重写 `auth/<域>.intent` | `EnableTwoFactor` / `ResetVia2FARecovery` **verified**，`EmailUniqueness` theorem skipped，`exit 0` |
 | 0.4 | 重写 `acceptance-intent-seed.intent` + 同步 quality-rubric | 实测 2 个 intent verified、exit 0；rubric 去掉 `within()` 等伪算子 |
 | 验证 | 注入矛盾（2FA 启用却 `totpEnabled=false`）| **FAILED + Z3 反例** `u.totpEnabledAt=0, u.totpEnabled=false` |
 
 **关键 dogfood 发现（已写进各 guide，后续 Phase 必须遵守）**：
 
 1. **后态须 primed**：`safety`/`invariant` 子句写 unprimed 只验「旧态」→ 假通过。约束操作**结果**必须用 `x'`（见 `vcgen.rs`：`ensure` 进 assumes，safety goal 直接取用户写的表达式）。
-2. **一文件 = 一验证作用域**：vcgen 把每条 `safety` **无条件注入**文件内所有 intent，且靠**参数名**绑定。不相关操作放各自文件，否则自由变量会误判 FAIL。→ 约定：`acceptance.intent` 只放操作 intent，保持型不变量进 `invariants.intent`。
+2. **一文件 = 一验证作用域**：vcgen 把每条 `safety` **无条件注入**文件内所有 intent，且靠**参数名**绑定。不相关操作放各自文件，否则自由变量会误判 FAIL。→ 约定：域文件 `<域>.intent` 只放操作 intent，保持型不变量进 域文件 `<域>.intent`。
 3. **struct-typed `forall` theorem 当前 skipped**（未实现）：email/session 唯一性这类「双实体关系」暂只能**声明**不能**验证**，记入 intent-lang 待补清单。
 4. **工具链坑**：tool 需 `popsicle tool install ./tools/intent-validate` 装到 `.popsicle/tools/`；`tool run --format json` 会**双层包裹**（intent JSON 在内层 `stdout`）；FAIL 时 `exit 1` 会让 `tool run` 报错，observe 模式须当数据处理。
 
@@ -122,7 +124,7 @@
 
 - **1.1 `intent-spec-writer`**（skill.yaml + guide + 2 模板）：承接 prd-writer 种子，做
   五件事——分层归位（acceptance/invariants/contracts）、剥离 D2 约束（登记到 task）、
-  四规则审查、与现有 `.intent` 去重查冲突、交付前 `intent check` 自验。`formal-acceptance.intent`
+  四规则审查、与现有 `.intent` 去重查冲突、交付前 `intent check` 自验。`formal-<域>.intent`
   模板实跑 **verified、exit 0**。定位刻意保持薄：只做语法收紧与冲突检查，不发明语义。
 - **1.2 `intent-consistency-check` 收紧**：明确 **observe = skill 行为 / gate = CI 行为**
   （gate 不是 skill 状态，而是 CI 跑 `intent-validate` tool 靠 exit code 拦合并）。
@@ -132,9 +134,9 @@
 
 **✅ Phase 1.3 已完成（2026-05-13）**：saas-demo 9 份 `.intent` 全部真实语法、`intent check` 全绿——**17 intent verified，4 theorem skipped，0 failed**。分层落地：
 
-- `acceptance.intent` = **操作后置规约**（require/ensure，trivial verified）：auth 9 + billing 3 + admin 1。
-- `invariants.intent` = **Z3 真验证的安全不变量**（safety + primed + 完整 ensure）：auth「2FA 保持」、billing「降级清零 seats」、admin「跨账户查询必审计」各 1 条 verified。
-- `contracts.intent` = **契约位**（`goal` 块声明意图 + 注释登记 `[Awaiting ADR]`，0 VC）。
+- 域文件 `<域>.intent` = **操作后置规约**（require/ensure，trivial verified）：auth 9 + billing 3 + admin 1。
+- 域文件 `<域>.intent` = **Z3 真验证的安全不变量**（safety + primed + 完整 ensure）：auth「2FA 保持」、billing「降级清零 seats」、admin「跨账户查询必审计」各 1 条 verified。
+- 域文件 `<域>.intent` = **契约位**（`goal` 块声明意图 + 注释登记 `[Awaiting ADR]`，0 VC）。
 - 聚合类（`single-active` / `no-double-charge` 的 `count`）与双实体关系（`prorate-symmetric` / 唯一性）→ struct-forall theorem，当前 **skipped**（intent-lang 待补）。
 - 时间 / 性能 / 运行时事实（p95、retry 间隔、卡号不入库、明文密码不入日志）→ 全部剥离到 task「可观察的成功标志」（D2）。
 
@@ -171,13 +173,13 @@
   `init → facts → debate → prd → intent-spec → intent-check → living-docs`，
   4 个审批点（init/debate/prd/living-docs）。已校验：字段合法、依赖指向存在的 stage/skill、
   拓扑无环。**关键变化**：`intent-spec-writer` Phase 1 起内置，不再是 bootstrap.md 里
-  的外部契约位【】；只剩架构 ADR / `contracts.intent` 最终形式留给 Phase 3 外部 writer。
+  的外部契约位【】；只剩架构 ADR / 域文件 `<域>.intent` 最终形式留给 Phase 3 外部 writer。
 
 ### Phase 3 — 技术侧 writer（已决定：内置）
 
 | # | 任务 |
 |---|---|
-| 3.1 ✅ | `arch-debate` / `rfc-writer` / `adr-writer`：决定 `contracts.intent` 的最终形式 |
+| 3.1 ✅ | `arch-debate` / `rfc-writer` / `adr-writer`：决定 域文件 `<域>.intent` 的最终形式 |
 
 **✅ Phase 3 已完成（2026-05-13，决策：全内置）**：技术侧三件套与产品侧完全对称落地——
 
@@ -186,7 +188,7 @@
   setup→debating→concluding 四 Phase + 强制暂停机制。消费 PRD § Intent Mapping 标
   `contracts` / [ADR 候选] 的行，产 rfc-draft + tech-decision-matrix + 辩论纪要。
 - **`rfc-writer`**（skill.yaml + guide + 3 模板）：prd-writer 的对称体。产 RFC（含
-  ARCHITECTURE.md 增量 File Manifest）+ contracts.intent 种子（`[Awaiting ADR]`，
+  ARCHITECTURE.md 增量 File Manifest）+ <域>.intent 种子（`[Awaiting ADR]`，
   goal 块，实跑 `intent check` 0 VC exit 0）+ ADR 骨架（Proposed）。质量门 ≥ 90。
 - **`adr-writer`**（skill.yaml + guide + 2 模板）：技术决策审批闸。固化 ADR
   Proposed→Accepted（不可变），解锁 contracts 种子的 `[Awaiting ADR]`，列收紧工单交
@@ -259,7 +261,7 @@ git 集成——泛化成本低且已在用，拆它才是过早优化。`markdo
 |---|---|
 | intent-lang 是 Alpha，表达力可能撑不起真实 invariant（如 billing `prorate-symmetric`「增减对称」）| Phase 0 用 saas-demo 真实约束做压力测试；表达不了的暴露出来 = intent-lang 的待补清单 |
 | `intent check` 依赖系统 PATH 上有 `z3` | tool/skill 启动时检查 z3 可用性，缺失给明确报错 |
-| 路线甲会让 acceptance.intent 大幅瘦身，部分「可验证性」转移到测试侧而测试侧暂无 skill | 接受现状；测试生成在边界外，靠 task「可观察的成功标志」+ 人工/CI 守 |
+| 路线甲会让 <域>.intent 大幅瘦身，部分「可验证性」转移到测试侧而测试侧暂无 skill | 接受现状；测试生成在边界外，靠 task「可观察的成功标志」+ 人工/CI 守 |
 | `intent-spec-writer` 内置化增加 intent-coder 重量 | 保持薄：只做「种子语法收紧 + 冲突检查」，不做语义发明 |
 | 通用遗产瘦身与闭环并行可能分散精力 | D4 已锁定：popsicle 降级为私有引擎，瘦身先核实再删、闭环优先；不做 RFC D2 拆分 |
 | 废除边界铁律后 popsicle 与 intent-coder 语义耦合加深，未来若真要第二个 module 需补做抽象 | 接受：YAGNI——只有一个 module 时耦合是正确取舍；真出现第二个 module 再当一次性重构处理 |

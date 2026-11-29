@@ -22,8 +22,8 @@ prerequisites:
 limits:
   - "免费额度 5 次 / 月"
 related_intents:
-  - "acceptance.intent#T-CU-0001-response-under-5s"
-  - "invariants.intent#no-concurrent-verification"
+  - "`<产品>/<域>#T`-CU-0001-response-under-5s"
+  - "<产品>/<域>#no-concurrent-verification"
 related_next_tasks:
   - T-CU-0002
   - T-CU-0010
@@ -97,7 +97,7 @@ last_verified: ~                      # 由 living-doc-author / CI 填；未验�
    - 看到 **`✓ PASS`** → 你的 spec 通过了所有 invariants 和 acceptance
    - 看到 **`✗ FAIL: <invariant-name>`** → 进入 [T-0002](../onboarding/T-0002-handle-fail-counterexample.md) 看反例
 
-> 5 秒上限是硬约束，由 `acceptance.intent#T-0001-response-under-5s` 形式化。
+> 5 秒上限是硬约束，由 `<产品>/<域>#T`-0001-response-under-5s` 形式化。
 
 ---
 
@@ -126,7 +126,7 @@ flowchart TD
 
 用户在终端看到 `✓ PASS` 字样，**且**该输出在 5 秒内出现。
 
-形式化定义：见 [`acceptance.intent#T-0001-response-under-5s`](../../intents/acceptance.intent)
+形式化定义：见 [`<产品>/<域>#T`-0001-response-under-5s`](../../intents/<域>.intent)
 
 ---
 

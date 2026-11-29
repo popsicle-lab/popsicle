@@ -21,7 +21,7 @@ stages:
   - name: rfc
     skill: rfc-writer
     description: >-
-      正式 RFC + ARCHITECTURE.md 增量 + contracts.intent 种子（如需）+ ADR 骨架。
+      正式 RFC + ARCHITECTURE.md 增量 + <域>.intent 种子（如需）+ ADR 骨架。
     depends_on: [arch-debate]
     requires_approval: true
 

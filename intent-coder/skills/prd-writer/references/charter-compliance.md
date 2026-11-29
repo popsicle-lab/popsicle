@@ -98,8 +98,8 @@ Multi-Paxos 跨 3 个区域，单分区主节点故障切换 < 30 秒。
 
 ### Intent Updates (required by this PDR)
 
-- [ ] `products/<name>/intents/acceptance.intent` 新增 block: `replication_failover_under_30s`
-- [ ] `products/<name>/intents/invariants.intent` 新增 block: `single_active_primary_per_region`
+- [ ] `products/<name>/intents/<域>.intent` 新增 block: `replication_failover_under_30s`
+- [ ] `products/<name>/intents/<域>.intent` 新增 block: `single_active_primary_per_region`
 ```
 
 **检查方式**：
@@ -126,7 +126,7 @@ Multi-Paxos 跨 3 个区域，单分区主节点故障切换 < 30 秒。
 4. **铁律 4（Consequences 列举）**
    - [ ] PDR Consequences 列出**所有**被强制更新的活文档段落
    - [ ] PRD 主稿已覆盖 Consequences 列出的所有段落
-   - [ ] acceptance.intent 种子已覆盖 Consequences 的 Intent Updates 部分
+   - [ ] <域>.intent 种子已覆盖 Consequences 的 Intent Updates 部分
 
 任一项不满足 → 退回 drafting。
 

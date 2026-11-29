@@ -40,7 +40,7 @@ S5 新增的 `golden-capture` / `traceability-gen` / `verifier` / `drift-detecto
 |---|---|---|
 | fact-extractor | scanning→drafting→review→completed | scope→produce→review→done |
 | prd-writer | ingesting→drafting→scoring→review→completed | scope→produce→gate→review→done |
-| intent-consistency-check | checking→reporting→review→completed | produce→gate→review→done |
+| intent-check 门禁 | checking→reporting→review→completed | produce→gate→review→done |
 | equivalence-baseline | inventory→running→reporting→review→completed | scope→produce→gate→review→done |
 | shadow-implementer | scoping→implementing→verifying→review→completed | scope→produce→gate→review→done |
 | verifier (S5) | scope→verify→review→completed | scope→gate→review→done |

@@ -5,12 +5,6 @@ version: "0.1.0"
 # 主要消费**文件系统现状**（现有 tasks/*.md、intents/*.intent、PRODUCT.md、PDR），
 # 以下 skill artifact 作为对账参照，全部可选。
 inputs:
-  - from_skill: intent-consistency-check
-    artifact_type: intent-consistency-report
-    required: false
-    relevance: high
-    # 用最近一次验证结果回填 task frontmatter 的 last_verified。
-
   - from_skill: prd-writer
     artifact_type: tasks-index
     required: false
@@ -109,7 +103,7 @@ prompts:
          - task `related_next_tasks` 指向不存在的 task_id
          - tasks/README 链接指向不存在的文件
       3. **孤儿 orphan**：
-         - acceptance.intent 有 block 但无对应 task（task_id 双射断裂，双向都查）
+         - <域>.intent 有 block 但无对应 task（task_id 双射断裂，双向都查）
          - task 无任何反向引用（> 90 天则标「归档评审」候选）
       4. **未验证 unverified**：task `last_verified: ~` 但最近 intent-consistency-report
          里对应 intent 已 `verified` → 可回填。

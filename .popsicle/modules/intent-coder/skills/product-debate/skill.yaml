@@ -185,9 +185,9 @@ prompts:
        - 普通产品决策走 PDR；架构决策走 ADR
 
     3. **方案的每个核心声明必须能落进某个 intent 层**
-       - 形如「永远 X」「绝不 Y」的不变式 → 落进 `intents/invariants.intent`
-       - 形如「用户做 X 后必须看到 Y」的用户可见行为 → 落进 `intents/acceptance.intent`
-       - 形如「模块 A 必须对模块 B 提供接口 X」的契约 → 落进 `intents/contracts.intent`
+       - 形如「永远 X」「绝不 Y」的不变式 → 落进 `intents/<域>.intent`
+       - 形如「用户做 X 后必须看到 Y」的用户可见行为 → 落进 `intents/<域>.intent`
+       - 形如「模块 A 必须对模块 B 提供接口 X」的契约 → 落进 `intents/<域>.intent`
        - PM 在 Phase 4 收敛时**必须**显式标注每个核心声明的目标 intent 层
 
     4. **用「现在时」收敛，不用「将来时」**
@@ -262,7 +262,7 @@ hooks:
         ✅ 辩论结束，三份 artifact 已产出。建议下一步：
 
         1. 把 `{slug}.prd-draft.md` 交给 **prd-writer** skill，做质量评分迭代到
-           可发布水准，并产出配套的 `acceptance.intent` 种子和 PDR 骨架。
+           可发布水准，并产出配套的 域文件 `<域>.intent` 种子和 PDR 骨架。
 
         2. 如果辩论涉及重大技术选型或架构变更（debate-record 中已标注「需要 ADR」
            或「需要 CADR」），先跑你自带的 **arch-debate** / **rfc-writer**，

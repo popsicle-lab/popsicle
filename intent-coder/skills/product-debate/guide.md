@@ -85,13 +85,13 @@ legacy 模式对应 `project-init-plan.md` 的 Product Inventory 中的一项；
 
 | 声明形态 | 目标 intent 层 | 例 |
 |---|---|---|
-| 不变式（永远成立的领域规律）| `intents/invariants.intent` | 「同一个 verification 任务不能被并发跑两次」|
-| 用户可见行为（acceptance）| `intents/acceptance.intent` | 「用户提交 .intent 文件后 5 秒内必须收到 PASS / FAIL」|
-| 模块间契约 | `intents/contracts.intent` | 「verifier 对 cli 暴露 `Verify(spec) -> Result` 接口」|
+| 不变式（永远成立的领域规律）| `intents/<域>.intent` | 「同一个 verification 任务不能被并发跑两次」|
+| 用户可见行为（acceptance）| `intents/<域>.intent` | 「用户提交 .intent 文件后 5 秒内必须收到 PASS / FAIL」|
+| 模块间契约 | `intents/<域>.intent` | 「verifier 对 cli 暴露 `Verify(spec) -> Result` 接口」|
 | 商业/UX 决策（**非** intent 层）| 留在 PRODUCT.md 自然语言部分 | 「定价：免费 5 次 / 月，付费无限」|
 
-**为什么这么做**：下游 prd-writer 需要这个分类才能产 `acceptance.intent` 种子；
-intent-consistency-check 需要这个分类才知道哪些声明要进 Z3 验证。把这一步**前置
+**为什么这么做**：下游 prd-writer 需要这个分类才能产 域文件 `<域>.intent` 种子；
+intent-check 门禁 需要这个分类才知道哪些声明要进 Z3 验证。把这一步**前置
 到辩论里**，是因为「PM 在场，能现场答疑」——延到 prd-writer 阶段，PM 已经走人，
 agent 只能瞎猜。
 
@@ -176,7 +176,7 @@ agent 只能瞎猜。
 | 多角色冲突暴露 | ✅ 主要工作 | ❌ |
 | PRD 质量评分（90+）| ❌ | ✅ 主要工作 |
 | 验收标准结构化 | 草稿级 | ✅ 主要工作 |
-| 提取 acceptance.intent 种子 | 标注 intent 层 | ✅ 实际生成 |
+| 提取 <域>.intent 种子 | 标注 intent 层 | ✅ 实际生成 |
 | 配套 PDR 骨架 | ❌ | ✅ 主要工作 |
 | Decision-Ref 链接 | 标注「需要 PDR」 | ✅ 实际分配 PDR ID |
 

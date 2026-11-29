@@ -15,10 +15,10 @@ popsicle tool run mermaid-diagram action=scaffold type=architecture title="<辩�
 ```
 prd-writer →（PRD § Intent Mapping 标 [ADR 候选] 的行）→
 arch-debate →（rfc-draft）→ rfc-writer →（ADR 骨架 + contracts 种子）→
-adr-writer →（Accepted ADR + 解锁 contracts 种子）→ intent-spec-writer →（收紧合并）→ intent-consistency-check
+adr-writer →（Accepted ADR + 解锁 contracts 种子）→ intent-spec-writer →（收紧合并）→ intent-check 门禁
 ```
 
-arch-debate 只解决「产品侧留下的技术待决问题」——即 PRD 里标了 `contracts.intent` /
+arch-debate 只解决「产品侧留下的技术待决问题」——即 PRD 里标了 域文件 `<域>.intent` /
 `[ADR 候选]` 的条目。它**不写 ARCHITECTURE.md**（那是 rfc-writer 的活），只产辩论摘要。
 
 ## 输入模式
@@ -52,7 +52,7 @@ greenfield 模式没有 legacy API / risk hotspots 是正常状态。不要把�
    或 api-contracts；greenfield 模式 cite PRD/Product Brief，超出 brief 的判断标
    `[待验证]`。
 2. **每个核心技术声明在 Phase 4 由 ARCH 归类到 intent 层**——本链主产物是
-   `contracts.intent`（模块间契约）；跨切面不变量进 `invariants.intent`。
+   域文件 `<域>.intent`（模块间契约）；跨切面不变量进 域文件 `<域>.intent`。
 3. **性能/时延/容量不进 `.intent`**（intent-lang 不验时间，D2）——写进 RFC「质量
    属性目标」，由压测/SLO 守护。触及 charter 铁律/Layer Map 的方案标「需要 CADR」。
 

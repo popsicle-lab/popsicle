@@ -29,11 +29,11 @@ goal "{一句话：本契约为什么存在}" {
 // ADR-{id} 已 Accepted，以下契约的逻辑前后置现在可以收紧：
 //
 //   契约 "{goal 名}"
-//     → acceptance.intent: intent {名}(...) { require ... ensure ...' }
-//     → invariants.intent:  safety {名}(...) { invariant ...' }   // 若有跨操作不变量
-//     → contracts.intent:   goal.realized_by: [{名}, ...]         // 合并后回填
+//     → <域>.intent: intent {名}(...) { require ... ensure ...' }
+//     → <域>.intent:  safety {名}(...) { invariant ...' }   // 若有跨操作不变量
+//     → <域>.intent:   goal.realized_by: [{名}, ...]         // 合并后回填
 //
-// 收紧后由 intent-consistency-check 过 Z3 闸。
+// 收紧后由 intent-check 门禁 过 Z3 闸。
 //
 // ============================================================
 // 自检：

@@ -463,6 +463,9 @@ impl LocalWorkspace {
                     }))
                 }).collect::<Vec<_>>()).unwrap_or_default(),
                 "guards": loaded.as_ref().map(|l| l.guards.clone()).unwrap_or_default(),
+                "method": loaded.as_ref().and_then(|l| l.method_upstream.clone()).map(|m| {
+                    rel(&skills_dir.parent().unwrap_or(&skills_dir).join(m))
+                }),
                 "documents": docs,
             }));
         }

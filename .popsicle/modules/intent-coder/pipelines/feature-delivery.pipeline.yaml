@@ -9,18 +9,25 @@ keywords:
   - delivery
   - implementation
 
+# 反勾结边界：引擎在每个阶段完成时对照 run 的起点提交检查
+boundary: delivery
+
 stages:
   - name: implement
     skill: shadow-implementer
     description: >-
-      按 ADR File Manifest + acceptance.intent 实现/补齐代码；登记 coverage。
+      按 ADR File Manifest + <域>.intent 实现/补齐代码；登记 coverage。
     depends_on: []
+    gate:
+      - check: unit
 
   - name: verify
-    skill: equivalence-baseline
+    skill: acceptance-verifier
     description: >-
-      以 make check /  targeted tests 为证（equivalence mode=tests，无 legacy golden）。
+      可执行验收：按改动涉及的 intent 起草 / 更新绑定，引擎执行 accept 检查（intent.acceptance_report），按子句处理失败、阻塞与人工项。
     depends_on: [implement]
+    gate:
+      - check: accept
 
   - name: doc-sync
     skill: living-doc-author

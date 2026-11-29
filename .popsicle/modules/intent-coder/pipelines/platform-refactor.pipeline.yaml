@@ -9,18 +9,26 @@ keywords:
   - infra
   - internal
 
+# 反勾结边界：引擎在每个阶段完成时对照 run 的起点提交检查
+boundary: delivery
+
 stages:
   - name: implement
     skill: shadow-implementer
     description: >-
       按 ADR File Manifest 实施重构；声明行为不变或登记 divergence。
     depends_on: []
+    gate:
+      - check: unit
+      - check: contract
 
   - name: verify
-    skill: equivalence-baseline
+    skill: acceptance-verifier
     description: >-
-      make check +  targeted tests（equivalence mode=tests）。
+      可执行验收：按改动涉及的 intent 起草 / 更新绑定，引擎执行 accept 检查（intent.acceptance_report），按子句处理失败、阻塞与人工项。
     depends_on: [implement]
+    gate:
+      - check: accept
 
   - name: adr-close
     skill: adr-writer

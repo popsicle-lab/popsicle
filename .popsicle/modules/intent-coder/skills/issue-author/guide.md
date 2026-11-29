@@ -20,7 +20,9 @@
 
 ```text
 新工作项
-├─ 【先问一句】spec 是否已具备？（acceptance.intent 有对应 block 且 intent check 通过）  ← P1 显式分叉
+├─ 【再问两句】涉及哪些业务域（products/<产品>/intents/<域>.intent）？需要新的领域概念吗（本体 / 概念模块）？
+│     → 写进 issue 描述；需要新概念时走规约类流水线，先改本体再写意图
+├─ 【先问一句】spec 是否已具备？（相关域文件里有对应 intent 且 `intent check products/<产品>/intents` 通过）  ← P1 显式分叉
 │   否 → 走「spec 未具备」分支（下面前半段），先补 spec，别直接 delivery
 │   是 → 跳到最底「spec 已定」分支选交付快车道
 │
@@ -37,7 +39,7 @@
 │  └─ yes → fix-regression
 ├─ 代码已合并，只补 PDR/task/intent？
 │  └─ yes → doc-retro-spec
-└─ spec 已定（acceptance.intent 有对应 block 且 intent check 通过）？
+└─ spec 已定（相关域文件里有对应 intent 且 `intent check products/<产品>/intents` 通过）？
    ├─ 迁移 slice：以**保留 legacy 行为**为主、bootstrap 已跑过 spec 链、无重设计？
    │      → migration-preserve（快车道：facts→@asis→intent-check→implement→equivalence→cutover→living-docs）
    ├─ 迁移 slice：有重设计（新 ADR）+ golden/cutover → migration-slice-delivery
@@ -101,7 +103,7 @@ pipeline 是单向阶段链，但迁移/探索中常在 **delivery 才发现 spe
 1. **停下**，在当前 run 的 coverage / equivalence-report 里如实记录「发现的 spec 缺口」。
 2. 选其一回流：
    - 缺口是**新能力/新旅程** → 另开 `feature-spec` / `migration-slice-spec` Issue（`--proposed-task`），补 spec 后再回来交付。
-   - 缺口是**有意分叉**（保留 legacy 怪癖 vs 改进）→ 在 cutover ADR 的 Divergence 表登记 + Accepted ADR，intent 用 `@asis`/`@tobe` 显式化（见 intent-consistency-check 的「@asis↔@tobe 分叉」）。
+   - 缺口是**有意分叉**（保留 legacy 怪癖 vs 改进）→ 在 cutover ADR 的 Divergence 表登记 + Accepted ADR，intent 用 `@asis`/`@tobe` 显式化（见 intent-check 门禁 的「@asis↔@tobe 分叉」）。
    - 缺口是**spec 本身写错** → `doc-retro-spec` 或直接修 `.intent` + 记 PDR，并重跑 `intent-validate`。
 3. 回流产生的 spec 变更须让下游门禁重算（equivalence/cutover gate 会拦不一致）。
 
@@ -169,7 +171,7 @@ popsicle issue create --type technical \
 |---|---|---|
 | 直接 `--pipeline feature-delivery` / `migration-slice-delivery` 写 UI 功能 | 无 PRD/intent 前置，事后补 ADR | 先补 intent/task，或 `feature-spec` / `migration-slice-spec` |
 | 把增量增强当成 `product` greenfield | 重复 debate/PRD，过重 | 见下方「已交付能力补 spec」 |
-| 已交付能力 retro spec 却开 `migration-slice-spec` | 误跑 facts/debate 全链 | **`doc-retro-spec`** 或直接写 PDR + task + `acceptance.intent` |
+| 已交付能力 retro spec 却开 `migration-slice-spec` | 误跑 facts/debate 全链 | **`doc-retro-spec`** 或直接写 PDR + task + 域文件 `<域>.intent` |
 | 未安装 intent-coder module 就指望 skill 模板 | `doc create` 只有空壳 | `popsicle init` + `admin sync-intent-coder` |
 | 只 linked 邻近 task 却交付新能力 | 错开 delivery，spec 后置 | 新能力用 `--proposed-task` + `feature-spec` |
 | **`--pipeline fix-regression` 滥用**（PROJ-49～51 教训） | spec/技能链绕过审批与 traceability | 见下方「fix-regression 硬门禁」 |
@@ -194,7 +196,7 @@ popsicle issue create --type technical \
 代码已合并（如 PROJ-29/30/34），只需补 living docs 时：
 
 1. **不要** `issue start` + `migration-slice-spec`（`facts` 面向 legacy 迁移，不是 retro）。
-2. 优先 **`doc-retro-spec`** pipeline，或**直接**在 `products/<product>/` 写：PDR → task → `acceptance.intent` block。
+2. 优先 **`doc-retro-spec`** pipeline，或**直接**在 `products/<product>/` 写：PDR → task → 域文件 `<域>.intent` block。
 3. 跑 `popsicle tool run intent-validate path=products/<product>/intents`。
 4. 在相关 ADR 或 cutover 记 Divergence（若实现先于 spec）。
 5. 可选：建 Issue 仅追踪，**不启动 pipeline**；或交付完成后 `issue close`。

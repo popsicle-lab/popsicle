@@ -18,7 +18,7 @@ meta:
   extracted_at: "{YYYY-MM-DD}"
   extractor_version: "0.2.0"
 
-# ---- API 契约事实（按签名抽取，同一份喂 contracts.intent 与 golden 骨架）----
+# ---- API 契约事实（按签名抽取，同一份喂 <域>.intent 与 golden 骨架）----
 # kind: api —— 解析 .proto / trait / pub fn，结构化记录每个 rpc / 函数签名。
 api:
   - fact_id: F-ST-API-001

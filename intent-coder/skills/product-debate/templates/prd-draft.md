@@ -131,14 +131,14 @@
 ## 6. Intent Mapping（核心声明 → intent 层）*(IDD 专属，必填)*
 
 > 本表来自 debate-record §Intent 层归类。`task` 列把声明绑到具体 task。下游
-> `prd-writer` 用这张表生成 acceptance.intent 种子和 PDR 骨架。
+> `prd-writer` 用这张表生成 <域>.intent 种子和 PDR 骨架。
 
 | # | 核心声明 | 目标 intent 层 | 关联 Task | 候选 block 名 | 备注 |
 |---|---|---|---|---|---|
-| 1 | 「用户提交 .intent 后 5 秒内必须收到 PASS/FAIL」 | `acceptance.intent` | TBD-1 | `T-XXXX-response-under-5s` | block 名 XXXX 由 prd-writer 分配 |
-| 2 | 「拿到 FAIL 时必须包含可读最短反例」 | `acceptance.intent` | TBD-2 | `T-XXXX-counterexample-minimal` | |
-| 3 | 「同一个验证任务不能被并发跑两次」 | `invariants.intent` | —— (跨 task) | `no-concurrent-verification` | 由项目自带 spec writer 处理 |
-| 4 | 「verifier 对 cli 暴露 `Verify(spec) -> Result` 接口」 | `contracts.intent` | TBD-1 / TBD-3 | `verifier-api-v1` | **待 ADR-XXXX** |
+| 1 | 「用户提交 .intent 后 5 秒内必须收到 PASS/FAIL」 | 域文件 `<域>.intent` | TBD-1 | `T-XXXX-response-under-5s` | block 名 XXXX 由 prd-writer 分配 |
+| 2 | 「拿到 FAIL 时必须包含可读最短反例」 | 域文件 `<域>.intent` | TBD-2 | `T-XXXX-counterexample-minimal` | |
+| 3 | 「同一个验证任务不能被并发跑两次」 | 域文件 `<域>.intent` | —— (跨 task) | `no-concurrent-verification` | 由项目自带 spec writer 处理 |
+| 4 | 「verifier 对 cli 暴露 `Verify(spec) -> Result` 接口」 | 域文件 `<域>.intent` | TBD-1 / TBD-3 | `verifier-api-v1` | **待 ADR-XXXX** |
 | 5 | 「免费用户每月 5 次验证额度」 | —— 自然语言（task frontmatter `limits` 字段）| TBD-1 等 | —— | 商业策略可调 |
 
 ---
@@ -197,9 +197,9 @@ legacy 模式未引用条目用 `[未经事实基验证]` 标记；greenfield �
 - [ ] **下一步**: 把本草稿喂给 `prd-writer` skill：
   - 替换 TBD-N 为正式 task_id（T-XXXX）
   - 按本草稿 §4 起草 N 份 task 文件（落到对应 journey_stage 目录）
-  - 起草 prd-overview / PDR / acceptance.intent 种子 / tasks/README.md
+  - 起草 prd-overview / PDR / <域>.intent 种子 / tasks/README.md
   - 跑质量评分，迭代到 ≥ 90
-- [ ] **若涉及架构**（Intent Mapping 中含 `contracts.intent` 行）：先跑
+- [ ] **若涉及架构**（Intent Mapping 中含 域文件 `<域>.intent` 行）：先跑
       `arch-debate` / `rfc-writer` 落地 ADR，再回 prd-writer 关联 ADR ID
 - [ ] **完成后**: 按 PDR Consequences 把 N 份 task 文件落到
       `products/<target_product>/tasks/{journey_stage}/T-XXXX-<slug>.md`

@@ -1,8 +1,8 @@
 name: adr-writer
-description: 把 rfc-writer 产出的 ADR 骨架（Status 为 Proposed）固化为正式 ADR（Accepted，此后不可变），并**解锁** contracts.intent 种子的 `[Awaiting ADR-XXXX]` 状态——交 intent-spec-writer 收紧合并。是产品侧「PDR 审批落地」在技术侧的对称把关者。**不重新发明 ADR 内容**（那是 rfc-writer），只做固化门 + 解锁 + 一致性核对。
+description: 把 rfc-writer 产出的 ADR 骨架（Status 为 Proposed）固化为正式 ADR（Accepted，此后不可变），并**解锁** <域>.intent 种子的 `[Awaiting ADR-XXXX]` 状态——交 intent-spec-writer 收紧合并。是产品侧「PDR 审批落地」在技术侧的对称把关者。**不重新发明 ADR 内容**（那是 rfc-writer），只做固化门 + 解锁 + 一致性核对。
 version: "0.1.0"
 
-# adr-writer 是「技术契约位」的第三个 skill（Phase 3 内置），是 contracts.intent
+# adr-writer 是「技术契约位」的第三个 skill（Phase 3 内置），是 <域>.intent
 # 闭环里「解锁」这一棒：ADR 一旦 Accepted，被它阻塞的 contracts 契约就能从「意图
 # 登记」收紧成「可验证逻辑」。它像 intent-spec-writer 一样保持薄——审查、固化、解锁。
 inputs:
@@ -34,7 +34,7 @@ artifacts:
     description: "固化检查（决策完整性 / Consequences 文件落地性 / Intent Impact 一致 / CADR 合规 / 审批记录）+ 解锁动作清单。固化本身是副作用——直接把 ADR 骨架文件 Status 改 Accepted。"
 
   - type: unlocked-contracts-intent
-    template: templates/unlocked-contracts.intent
+    template: templates/unlocked-<域>.intent
     file_pattern: "{slug}.contracts-unlocked.intent"
     description: "解锁后的 contracts 种子：goal 注释从 `[Awaiting ADR-XXXX]` 更新为 ADR Accepted，并列出现在可由 intent-spec-writer 收紧进 acceptance/invariants 的逻辑保证。"
 
@@ -102,8 +102,8 @@ prompts:
       - 把每个被本 ADR 阻塞的 goal 的注释从 `[Awaiting ADR-{id}]` 改为
         `[ADR-{id} Accepted {date}]`。
       - goal 块本身保留（contracts 层 0 VC，是意图登记）。
-      - 列出现在可收紧的**逻辑保证**：哪些契约的前后置可以进 acceptance.intent（intent）
-        或 invariants.intent（safety + primed）。这是给 intent-spec-writer 的工单。
+      - 列出现在可收紧的**逻辑保证**：哪些契约的前后置可以进 <域>.intent（intent）
+        或 <域>.intent（safety + primed）。这是给 intent-spec-writer 的工单。
       - **不自己收紧**——收紧是 intent-spec-writer 的活（保持职责单一）。
 
     Step 3 —— 填 report：固化了哪个 ADR、解锁了哪些 goal、移交 intent-spec-writer 的清单。
@@ -119,7 +119,7 @@ prompts:
   review: |
     把固化后的 ADR（Accepted）+ `{slug}.contracts-unlocked.intent` + 报告呈给用户。
     说明下一步：交 **intent-spec-writer** 按解锁清单把契约逻辑收紧进
-    acceptance/invariants，再跑 **intent-consistency-check** 过 Z3 闸。
+    acceptance/invariants，再跑 **`intent-check` 门禁阶段**（引擎执行 `spec` 检查） 过 Z3 闸。
 
 hooks:
   post_complete:
@@ -128,5 +128,5 @@ hooks:
         ✅ ADR 已固化为 Accepted，contracts 种子已解锁。建议下一步：
         1. 把 `{slug}.contracts-unlocked.intent` 的「可收紧逻辑保证」清单交给
            **intent-spec-writer**，收紧进 products/{p}/intents/{acceptance,invariants}.intent。
-        2. 收紧合并后跑 **intent-consistency-check** 过 Z3 闸。
+        2. 收紧合并后跑 **`intent-check` 门禁阶段**（引擎执行 `spec` 检查） 过 Z3 闸。
         3. 跑 **living-doc-author --target all** 刷新 ARCHITECTURE.md 现状与反向引用。

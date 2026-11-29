@@ -107,12 +107,12 @@ sequenceDiagram
 ## Intent & Decision Mapping
 
 > 本 RFC 对下游最关键的一段：每个核心技术声明 → intent 层 + 决策载体。
-> 每个 contracts 行对应 `{slug}.contracts.intent` 里的一个 goal 块。
+> 每个 contracts 行对应 `{slug}.<域>.intent` 里的一个 goal 块。
 
 | 核心技术声明 | 目标 intent 层 | 决策载体 | contracts goal | 备注 |
 |---|---|---|---|---|
-| 模块 A 对 B 暴露接口 X、保证 Y | `contracts.intent` | ADR-{id} | "A 对外提供 X" | 等 ADR Accepted 后收紧 |
-| 绝不跨账户读数据 | `invariants.intent` | ADR-{id} | —— | safety + primed |
+| 模块 A 对 B 暴露接口 X、保证 Y | 域文件 `<域>.intent` | ADR-{id} | "A 对外提供 X" | 等 ADR Accepted 后收紧 |
+| 绝不跨账户读数据 | 域文件 `<域>.intent` | ADR-{id} | —— | safety + primed |
 | p95 ≤ N ms | （不进 intent）| RFC § NFR | —— | D2：测试守护 |
 
 ## Risks & Mitigations
@@ -133,7 +133,7 @@ sequenceDiagram
 - [ ] `products/{target_product}/ARCHITECTURE.md` § {章节} — {增量内容摘要}
 
 ### Intent 文件
-- [ ] `products/{target_product}/intents/contracts.intent` 追加 goal：`{goal 名}`（待 ADR-{id} 解锁后由 intent-spec-writer 收紧）
+- [ ] `products/{target_product}/intents/<域>.intent` 追加 goal：`{goal 名}`（待 ADR-{id} 解锁后由 intent-spec-writer 收紧）
 
 ### 决策记录
 - [ ] `products/{target_product}/decisions/adr/ADR-{id}-{slug}.md`（Status: Proposed → adr-writer 固化）
@@ -141,7 +141,7 @@ sequenceDiagram
 ## Quality Checklist
 
 - [ ] 四维度已评分，总分 ≥ 90（或 bypass 理由已记录）
-- [ ] `{slug}.contracts.intent` 能 `intent check`（goal 块合法、0 VC）
+- [ ] `{slug}.<域>.intent` 能 `intent check`（goal 块合法、0 VC）
 - [ ] 无性能/时延误塞进 contracts（D2）
 - [ ] File Manifest 与 ADR Consequences 镜像一致
 - [ ] Intent & Decision Mapping 每行都有决策载体（ADR / CADR / NFR）

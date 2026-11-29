@@ -78,7 +78,7 @@
 **「首切片」具体意味着什么**：
 - 推进期间，只有 `products/verifier/` 被填进非骨架内容
 - 其它 product 仍有完整目录树，但每个文件都停在 `[TBD: needs archaeology]`，等轮到它们
-- verifier 的完整周期（PRFC → PDR → PRODUCT.md → contracts.intent → `crates/verifier/` 的首批代码）成为 playbook
+- verifier 的完整周期（PRFC → PDR → PRODUCT.md → <域>.intent → `crates/verifier/` 的首批代码）成为 playbook
 
 ---
 
@@ -145,9 +145,9 @@ products/<name>/
 │   ├── admin/.gitkeep                      # 管理类（配额 / 权限 / 审计）
 │   └── lifecycle/.gitkeep                  # 终止 / 迁出 / 续费
 ├── intents/
-│   ├── invariants.intent                   # 空 —— 只含头部注释
-│   ├── contracts.intent                    # 空
-│   └── acceptance.intent                   # 空（v0.2：单文件，所有 acceptance block 共住）
+│   ├── <域>.intent                   # 空 —— 只含头部注释
+│   ├── <域>.intent                    # 空
+│   └── <域>.intent                   # 空（v0.2：单文件，所有 acceptance block 共住）
 ├── decisions/
 │   ├── adr/.gitkeep
 │   └── pdr/.gitkeep

@@ -7,7 +7,7 @@
 
 - [ ] 在 `products/<product>/decisions/pdr/` 写 PDR，含 **Intent Mapping** 表
 - [ ] 在 `products/<product>/tasks/<journey>/` 新增或更新 task 文件
-- [ ] 在 `products/<product>/intents/acceptance.intent` 增加 acceptance block（`task_id` 双射）
+- [ ] 在 `products/<product>/intents/<域>.intent` 增加 acceptance block（`task_id` 双射）
 - [ ] `popsicle tool run intent-validate path=products/<product>/intents` 通过
 - [ ] 若实现先于 spec，在 cutover ADR 或 Divergence 表登记
 - [ ] `living-doc-author --target implementation-status,product-header`（可选）

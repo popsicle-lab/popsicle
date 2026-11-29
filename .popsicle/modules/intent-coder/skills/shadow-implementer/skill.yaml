@@ -22,12 +22,6 @@ inputs:
     relevance: medium
     consumes: "rfc.decision, rfc.file_manifest[]"
 
-  - from_skill: intent-consistency-check
-    artifact_type: intent-consistency-report
-    required: false
-    relevance: high
-    consumes: "intents.acceptance[].goal"   # 每个 acceptance goal → 一条 property test
-
   - from_skill: fact-extractor
     artifact_type: facts-index
     required: false
@@ -51,19 +45,19 @@ workflow:
           guard: "checklist_complete:Scope Checklist"
 
     implementing:
-      description: "写/改 crates/<slice>/ 与 tests/intent_properties.rs。"
+      description: "按 intent 与 ADR 的文件清单写 / 改代码与测试；不改 .intent（交付边界）。"
       transitions:
         - to: verifying
           action: implemented
 
     verifying:
-      description: "cargo test -p <slice>；更新 coverage 表。"
+      description: "跑项目的单元测试（与 unit 检查相同的命令）；写实现记录。"
       transitions:
         - to: implementing
           action: fix
         - to: review
           action: verified
-          guard: "has_sections:Summary,Intent 覆盖表,File Manifest 对账,cargo test,待办;checklist_complete:检查清单"
+          guard: "has_sections:结论,改了什么,依据,未覆盖与风险,交接;checklist_complete:检查清单"
 
     review:
       transitions:
@@ -85,7 +79,7 @@ prompts:
       - products/<slice>/ARCHITECTURE.md § File Manifest
       - crates/<slice>/（若已存在）
 
-    Step 2 —— 从 acceptance.intent 枚举每个 `intent` block（含 task / query_anchors 注释），
+    Step 2 —— 从 <域>.intent 枚举每个 `intent` block（含 task / query_anchors 注释），
       对照现有 crates/ 标状态：✅ 已实现 / ⚠️ 部分 / ❌ 缺失。
 
     Step 3 —— 从 ADR § Consequences / RFC § File Manifest 列出允许创建/修改的路径。

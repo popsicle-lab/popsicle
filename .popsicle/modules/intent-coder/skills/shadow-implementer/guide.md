@@ -1,7 +1,7 @@
 # shadow-implementer 使用指南
 
 把 **spec（intent + ADR）** 落到 **`crates/<slice>/` in-shadow 实现**。这是
-`slice-delivery` pipeline 的第一棒，衔接 `intent-consistency-check` 与
+`slice-delivery` pipeline 的第一棒，衔接 `intent-check` 门禁阶段 与
 `equivalence-baseline`。
 
 ```

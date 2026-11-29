@@ -9,6 +9,9 @@ keywords:
   - regression
   - hotfix
 
+# 反勾结边界：引擎在每个阶段完成时对照 run 的起点提交检查
+boundary: delivery
+
 stages:
   - name: implement
     skill: shadow-implementer
@@ -17,11 +20,14 @@ stages:
       fails before the fix and passes after.
     depends_on: []
     requires_approval: false
+    gate:
+      - check: unit
 
   - name: verify
-    skill: equivalence-baseline
+    skill: acceptance-verifier
     description: >-
-      Record verification evidence (make check / targeted tests). No legacy
-      golden required for pure UI regressions — see equivalence mode=tests.
+      可执行验收：按改动涉及的 intent 起草 / 更新绑定，引擎执行 accept 检查（intent.acceptance_report），按子句处理失败、阻塞与人工项。
     depends_on: [implement]
     requires_approval: false
+    gate:
+      - check: accept

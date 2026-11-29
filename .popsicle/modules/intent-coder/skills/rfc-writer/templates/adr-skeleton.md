@@ -74,9 +74,9 @@ flowchart TD
 - [ ] `products/{target_product}/ARCHITECTURE.md` § {章节} — {增量}
 
 ### Intent Updates
-- [ ] `products/{target_product}/intents/contracts.intent` 解锁并收紧 goal：`{goal 名}`
+- [ ] `products/{target_product}/intents/<域>.intent` 解锁并收紧 goal：`{goal 名}`
       （`[Awaiting ADR-{id}]` → 由 intent-spec-writer 收紧为可验证形态）
-- [ ] `products/{target_product}/intents/invariants.intent` 新增 safety：`{block}`（如适用）
+- [ ] `products/{target_product}/intents/<域>.intent` 新增 safety：`{block}`（如适用）
 
 ### Code Updates (informational, not enforced)
 - 模块 `crates/{mod}/`：实现 {接口}
@@ -94,8 +94,8 @@ flowchart TD
 
 | Intent 层 | 修改类型 | 涉及 block | 备注 |
 |-----------|---------|----------|------|
-| `intents/contracts.intent` | 解锁+收紧 | `{goal/intent 名}` | 本 ADR 落地后由 intent-spec-writer 收紧 |
-| `intents/invariants.intent` | 新增 | `{safety 名}` | 如适用 |
+| `intents/<域>.intent` | 解锁+收紧 | `{goal/intent 名}` | 本 ADR 落地后由 intent-spec-writer 收紧 |
+| `intents/<域>.intent` | 新增 | `{safety 名}` | 如适用 |
 | `docs/invariants/*.intent` (全局) | 无影响 | —— | 涉及则需升级 CADR |
 
 > ⚠️ 若本决策触及 charter「四条铁律」/「Layer Map」，它本身需升级为 **CADR**。
@@ -105,7 +105,7 @@ flowchart TD
 ## Validation Plan
 
 ### Contracts 验证（ADR Accepted 后）
-- 跑 `intent check products/{target_product}/intents/contracts.intent`：goal 块解析通过；
+- 跑 `intent check products/{target_product}/intents/<域>.intent`：goal 块解析通过；
   收紧后的 contracts intent/safety 与既有 acceptance/invariants 无矛盾。
 
 ### 质量属性验证（NFR）
@@ -130,7 +130,7 @@ flowchart TD
 - **Source RFC**: `{slug}.rfc.md`
 - **Source Debate**: `{slug}.arch-debate.md`
 - **Decision Matrix**: `{slug}.tech-decision-matrix.md`
-- **Contracts Seed**: `{slug}.contracts.intent`
+- **Contracts Seed**: `{slug}.<域>.intent`
 
 ---
 

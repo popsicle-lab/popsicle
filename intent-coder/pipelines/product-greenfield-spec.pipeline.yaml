@@ -11,6 +11,9 @@ keywords:
   - intent
   - spec
 
+# 反勾结边界：引擎在每个阶段完成时对照 run 的起点提交检查
+boundary: spec
+
 stages:
   - name: debate
     skill: product-debate
@@ -23,7 +26,7 @@ stages:
   - name: prd
     skill: prd-writer
     description: >-
-      Produce PRD overview, task graph, tasks/README, acceptance.intent seed,
+      Produce PRD overview, task graph, tasks/README, <域>.intent seed,
       and PDR skeleton for the new product/module.
     depends_on: [debate]
     requires_approval: true
@@ -39,7 +42,7 @@ stages:
   - name: rfc
     skill: rfc-writer
     description: >-
-      Write RFC, ARCHITECTURE.md increment, contracts.intent seed, and ADR
+      Write RFC, ARCHITECTURE.md increment, <域>.intent seed, and ADR
       skeleton when the architecture branch is needed.
     depends_on: [arch-debate]
     requires_approval: true
@@ -47,7 +50,7 @@ stages:
   - name: adr
     skill: adr-writer
     description: >-
-      Finalize accepted ADR and unlock contracts.intent tightening work.
+      Finalize accepted ADR and unlock <域>.intent tightening work.
     depends_on: [rfc]
     requires_approval: true
 
@@ -57,13 +60,16 @@ stages:
       Tighten acceptance and unlocked contracts into valid intent-lang files.
       Backfill contracts goal + realized_by; no E_PRODUCT_MISSING_GOALS on validate.
     depends_on: [prd, adr]
+    gate:
+      - check: spec
 
   - name: intent-check
-    skill: intent-consistency-check
     description: >-
-      Run intent-lang/Z3 consistency checks in observe mode.
-      Merged goal trace must PASS (incl. E_PRODUCT_MISSING_GOALS).
+      纯门禁阶段：引擎执行 spec（intent check 整目录）与 contract（概念层与代码的映射检查），不产文档。
     depends_on: [intent-spec]
+    gate:
+      - check: spec
+      - check: contract
 
   - name: living-docs
     skill: living-doc-author

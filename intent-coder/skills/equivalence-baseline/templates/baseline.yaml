@@ -22,7 +22,7 @@ goldens:
     status: pending
     diff_summary: ""
     traces_to:
-      - "acceptance.intent#IntentName"
+      - "`<产品>/<域>#IntentName`"
 divergences:
   - id: D-001
     behavior: ""

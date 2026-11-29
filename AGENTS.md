@@ -79,7 +79,8 @@ the products), or pass the planned first-slice name as a placeholder.
 Read `intent-coder/skills/issue-author/guide.md`（Issue 创建唯一入口，含 pipeline
 决策树与门禁）。按 guide 填 `issue-create-report` 或同等检查项：
 
-1. Scan `products/<product>/intents/acceptance.intent` — does this capability
+1. Search the product's requirements with `intent symbols products/<product>/intents`
+   (every `.intent` file under it; one file per business domain) — does this capability
    already have a block?
 2. Apply the pipeline decision tree (below) — **do not** default to
    `slice-delivery` for new UI/CLI features.
@@ -202,7 +203,7 @@ removed (see below).
 - `popsicle issue list`
 - `popsicle issue show <key>`
 - `popsicle issue start <key> [--spec <spec-id>] [--pipeline <name>]`
-- `popsicle issue close <key>` — close after the run completes (fails actionably while a run is active)
+- `popsicle issue close <key> [--no-run "<reason>"]` — close after the run completes (fails while a run is active; with no completed run, `--no-run` must say why)
 - `popsicle issue link <key> --tasks T1,T2 [--replace] [--drop-proposed]` — add/replace linked tasks after create (proposed→linked promotion)
 
 ### Pipeline
@@ -220,7 +221,7 @@ removed (see below).
 
 ### Tool & Admin
 
-- `popsicle tool run intent-validate path=<dir> [format=<text|json>]` — Z3 intent check
+- `popsicle tool run intent-validate [path=products] [format=<text|json>] [include_asis=true]` — `intent check <products/<p>/intents>` per product (needs intent >= 0.3; `--strict` for `intent.strict_products`)
 - `popsicle tool run telemetry action=<guide|record|flush|status|report> run=<run_id> [span=…] [format=<text|json>]` — Agent 观测旁路（fail-open）；`action=guide` 打印 `intent-coder/tools/telemetry/guide.md`
 - `popsicle tool run mermaid-diagram action=<guide|scaffold|validate> [type=…] [path=…] [title=…] [format=<text|json>]` — Mermaid 画图技能（PRD/task/RFC/ADR）；`action=guide` 打印 `intent-coder/tools/mermaid-diagram/guide.md`
 - `popsicle admin migrate [--workspace <path>]` — migrate legacy TSV state to the SQLite backend (`.popsicle/state.db`); idempotent, keeps `state.tsv.migrated` for rollback
@@ -232,6 +233,27 @@ removed (see below).
 Storage (ADR-013, ADR-032): fresh workspaces use SQLite at `.popsicle/state.db`;
 legacy TSV is import-only (`admin migrate` or open-time auto-import). `doctor` reports the
 active backend in `storage_backend`. Do NOT use `.popsicle/popsicle.db` — legacy binary only.
+
+### Named checks (gates)
+
+Pipeline stages gate on named checks (`gate: - check: unit`). The project binds each name in
+`.popsicle/project.yaml`; the engine runs the command at `stage complete` (every approval mode)
+and records command, exit code, commit and evidence in `.popsicle/runs/<run>.evidence.json`
+(`pipeline status` shows them under `checks`):
+
+```yaml
+checks:
+  spec:     {run: "popsicle tool run intent-validate path=products"}
+  unit:     {run: "make test"}
+  accept:   {run: "<acceptance command>", evidence: "{evidence_dir}/report.json",
+             assert: {field: gate.verdict, op: "!=", value: fail}}
+  contract: {skip: "<reason this project has no concept layer yet>"}
+```
+
+An unbound name fails the gate; `popsicle doctor` lists unbound names. Delivery pipelines may not
+change `products/**/*.intent`, spec pipelines may not change `*.intent.bind.toml` (checked against
+the run's base commit). A stage with a skill completes only when its document passes `doc check`
+(including the skill's guards).
 
 ## Deferred & Removed Commands
 

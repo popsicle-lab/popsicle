@@ -14,6 +14,9 @@ keywords:
   - strangler-fig
   - shadow
 
+# 反勾结边界：引擎在每个阶段完成时对照 run 的起点提交检查
+boundary: delivery
+
 stages:
   - name: implement
     skill: shadow-implementer

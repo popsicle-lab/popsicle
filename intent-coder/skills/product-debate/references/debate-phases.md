@@ -240,10 +240,10 @@
 
    | 核心声明 | 目标 intent 层 | 关联 Task | 后续 PDR/ADR |
    |---|---|---|---|
-   | 「用户提交 .intent 后 5 秒内必须收到 PASS/FAIL」| `acceptance.intent` | TBD-1 | PDR-XXXX |
-   | 「拿到 FAIL 时必须含可读最短反例」| `acceptance.intent` | TBD-2 | PDR-XXXX |
-   | 「同一个验证任务不能被并发跑两次」| `invariants.intent` | —— (跨 task) | PDR-XXXX |
-   | 「verifier 暴露 `Verify(spec) -> Result` 接口」| `contracts.intent` | TBD-1 / TBD-3 | **ADR-XXXX（建议跑 arch-debate）** |
+   | 「用户提交 .intent 后 5 秒内必须收到 PASS/FAIL」| 域文件 `<域>.intent` | TBD-1 | PDR-XXXX |
+   | 「拿到 FAIL 时必须含可读最短反例」| 域文件 `<域>.intent` | TBD-2 | PDR-XXXX |
+   | 「同一个验证任务不能被并发跑两次」| 域文件 `<域>.intent` | —— (跨 task) | PDR-XXXX |
+   | 「verifier 暴露 `Verify(spec) -> Result` 接口」| 域文件 `<域>.intent` | TBD-1 / TBD-3 | **ADR-XXXX（建议跑 arch-debate）** |
    | 「定价：免费 5 次 / 月」| —— 留在 task frontmatter `limits` 字段 | TBD-1 等 | PDR-XXXX |
 
    声明里凡是含「永远 / 不可 / 必须 / 至多 / 至少 / 5 秒内 / 100%」之类**可形
@@ -275,10 +275,10 @@
    TBD-4 [troubleshooting] 「验证超时怎么办」
 
 📋 Intent 层归类（待你确认）：
-   - 声明 1（5 秒响应）→ acceptance.intent → TBD-1
-   - 声明 2（最短反例）→ acceptance.intent → TBD-2
-   - 声明 3（无并发）→ invariants.intent → 跨 task
-   - 声明 4（Verifier 接口）→ contracts.intent（先跑 arch-debate）→ TBD-1/3
+   - 声明 1（5 秒响应）→ <域>.intent → TBD-1
+   - 声明 2（最短反例）→ <域>.intent → TBD-2
+   - 声明 3（无并发）→ <域>.intent → 跨 task
+   - 声明 4（Verifier 接口）→ <域>.intent（先跑 arch-debate）→ TBD-1/3
 
 ❓ 你同意 task 划分和 intent 归类吗？需要合并/拆分 task 吗？
 ```

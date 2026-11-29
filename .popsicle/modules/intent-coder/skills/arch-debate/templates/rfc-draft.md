@@ -67,8 +67,8 @@ flowchart TD
 
 | 核心技术声明 | 目标 intent 层 | 决策载体 | 备注 |
 |---|---|---|---|
-| 模块 A 对 B 暴露接口 X、保证 Y | `contracts.intent` | ADR-候选-1 | 等 ADR Accepted 后由 intent-spec-writer 收紧 |
-| 绝不跨账户读数据 | `invariants.intent` | ADR-候选-1 | safety + primed |
+| 模块 A 对 B 暴露接口 X、保证 Y | 域文件 `<域>.intent` | ADR-候选-1 | 等 ADR Accepted 后由 intent-spec-writer 收紧 |
+| 绝不跨账户读数据 | 域文件 `<域>.intent` | ADR-候选-1 | safety + primed |
 | p95 ≤ N ms | （不进 intent）| RFC 质量属性 | D2：测试守护 |
 
 **ADR 候选清单**：ADR-候选-1（{决策点}）……

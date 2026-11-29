@@ -12,6 +12,9 @@ keywords:
   - spec
   - legacy
 
+# 反勾结边界：引擎在每个阶段完成时对照 run 的起点提交检查
+boundary: spec
+
 stages:
   - name: facts
     skill: fact-extractor
@@ -32,7 +35,7 @@ stages:
   - name: prd
     skill: prd-writer
     description: >-
-      任务图五件套：PRD overview + N 份 task + tasks/README + acceptance.intent
+      任务图五件套：PRD overview + N 份 task + tasks/README + <域>.intent
       种子 + PDR 骨架。质量评分 ≥ 90 才放行。
     depends_on: [debate]
     requires_approval: true
@@ -47,7 +50,7 @@ stages:
   - name: rfc
     skill: rfc-writer
     description: >-
-      RFC + ARCHITECTURE.md 增量 + contracts.intent 种子 + ADR 骨架（Proposed）。
+      RFC + ARCHITECTURE.md 增量 + <域>.intent 种子 + ADR 骨架（Proposed）。
     depends_on: [arch-debate]
     requires_approval: true
 
@@ -64,9 +67,13 @@ stages:
       把 acceptance 种子 + 解锁的 contracts 收紧成合法 intent-lang，合并到
       products/<slice>/intents/*.intent。
     depends_on: [prd, adr]
+    gate:
+      - check: spec
 
   - name: intent-check
-    skill: intent-consistency-check
     description: >-
-      对全量/增量 .intent 跑 Z3 一致性验证（observe）。通过后解锁 migration-slice-delivery。
+      纯门禁阶段：引擎执行 spec（intent check 整目录）与 contract（概念层与代码的映射检查），不产文档。
     depends_on: [intent-spec]
+    gate:
+      - check: spec
+      - check: contract

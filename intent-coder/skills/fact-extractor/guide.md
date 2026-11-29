@@ -1,3 +1,6 @@
+> **方法**：事实的原子化、代码锚点、状态与评审流程以 `vendor/intent-lang/extract-facts/SKILL.md` 为准，产出 `<业务域>.facts.md`。
+> 本指南只补充 popsicle 的约定；与上游冲突时以上游为准。迁移流水线在“事实 → intent”之后用 `intent trace` 作门禁。
+
 # fact-extractor —— 编写指南
 
 > 读者：负责产出 fact-extractor 五个 artifact 的 AI agent（也就是你）。开工写任何 artifact 前先读完本指南，以及
@@ -40,7 +43,7 @@
 
 - 每条事实必带 `fact_id`（`F-<ABBREV>-<KIND>-NNN`）、`kind`（api/dep/risk/debt/behavior）、
   `source`（`legacy@<pinned-sha>:<路径>#L<n>` 可复验溯源）、`evidence`。缺 `source` 就删该条。
-- **API 契约按签名结构化**（解析 `.proto`/trait/`pub fn`），同一份既喂 `contracts.intent`
+- **API 契约按签名结构化**（解析 `.proto`/trait/`pub fn`），同一份既喂 域文件 `<域>.intent`
   也喂 golden 骨架——不要只写文字表。
 - **必须收割行为事实（`kind: behavior`）**：从 legacy 现有测试 / 可观测 I/O / 可推时序抽取，
   尽量标 `golden_candidate`。静态结构（依赖 / LoC / unwrap 计数）不够——缺行为事实，

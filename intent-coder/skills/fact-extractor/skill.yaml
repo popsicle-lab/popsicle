@@ -1,5 +1,7 @@
 name: fact-extractor
 description: 对一份遗留代码库做逆向工程，产出机器可消费的结构化事实基 facts.yaml（每条带 fact_id + file:line 溯源 + evidence，含 behavior 事实/legacy 测试收割）+ 其人类渲染的 5 份 markdown（dependency graph、public-API contracts、unsafe/risk 清单、tech-debt 清单、汇总）——下游所有 IDD skill 都把 fact_id 当作 ground truth 来引用
+method:
+  upstream: vendor/intent-lang/extract-facts/SKILL.md
 version: "0.2.0"
 
 # fact-extractor 没有上游——它是 IDD 适配旅程的入口点。它直接在遗留代码树
@@ -136,7 +138,7 @@ prompts:
     - 每条事实必带 `fact_id`（`F-<ABBREV>-<KIND>-NNN`）、`kind`、`source`
       （`legacy@<pinned-sha>:<相对路径>#L<n>` —— 可复验溯源，缺 source 就删该条）、`evidence`。
     - **API 契约按签名抽取**：解析 `.proto` / trait / `pub fn` 成结构化 rpc/函数记录，
-      同一份 `api:` 既喂 contracts.intent 也喂 golden 用例骨架——**不要**只写文字表。
+      同一份 `api:` 既喂 <域>.intent 也喂 golden 用例骨架——**不要**只写文字表。
     - **必须收割行为事实（`kind: behavior`）**：从 legacy 现有测试 / 可观测 I/O /
       可推时序抽取，每条尽量标 `golden_candidate`（与 task 的 `equivalence.golden_id`
       呼应）。静态结构（依赖 / LoC / unwrap 计数）**不够**——缺行为事实，@asis intent

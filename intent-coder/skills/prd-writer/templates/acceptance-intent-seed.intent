@@ -9,9 +9,9 @@
 // Generation Date: {YYYY-MM-DD}
 //
 // 本文件是 **种子**：用 intent-lang **真实合法语法**写的骨架，可直接
-//   $ intent check products/{target_product}/intents/acceptance.intent
-// 跑 Z3。后续由项目自带 intent-spec-writer 补全字段、由 intent-consistency-check
-// 做闸门。合并目标是**单文件** acceptance.intent（同一验证作用域，便于跨块求解）。
+//   $ intent check products/{target_product}/intents/<域>.intent
+// 跑 Z3。后续由项目自带 intent-spec-writer 补全字段、由 intent-check 门禁
+// 做闸门。合并目标是**单文件** <域>.intent（同一验证作用域，便于跨块求解）。
 //
 // ⚠️ 能力边界（决策 D2 / ROADMAP）：intent-lang 是 Hoare 逻辑 + SMT，
 //   **只验证逻辑一致性**，不处理时间 / 性能 / 时序 / 概率 / 运行时事实。
@@ -26,9 +26,9 @@
 //
 //   规则 0（关键字，别写错）：不变量**子句**的关键字是 `invariant`，**不是**
 //     `safety`。`safety` 是**顶层声明**：`safety 名(参) { invariant <expr> }`，
-//     只出现在 invariants.intent，不能写进 intent {} 内当子句。
+//     只出现在 <域>.intent，不能写进 intent {} 内当子句。
 //       - intent {} 内合法子句：`require` / `ensure` / `invariant`
-//       - invariants.intent 顶层：`safety 名(参) { invariant ... }`
+//       - <域>.intent 顶层：`safety 名(参) { invariant ... }`
 //     （把 `safety` 当子句写进 intent 会被解析器拒绝：expected require/ensure/invariant）
 //
 //   规则 1（后态用 primed）：要约束操作**之后**的状态，必须写 primed 变量 `x'`。
@@ -38,8 +38,8 @@
 //
 //   规则 2（一文件 = 一作用域）：每条 `safety` 声明会被**无条件合并进本文件所有
 //     intent** 的验证条件，且靠**参数名**绑定。所以：
-//       - acceptance.intent 里**只放操作 intent**（require/ensure），
-//         尽量不放 safety 声明；保持型不变量请放 invariants.intent。
+//       - <域>.intent 里**只放操作 intent**（require/ensure），
+//         尽量不放 safety 声明；保持型不变量请放 <域>.intent。
 //       - 真要放 safety，确保本文件每个 intent 都能满足它的后态，否则无关
 //         intent 会因自由变量被误判 FAIL。
 //
@@ -110,7 +110,7 @@ intent EnableTwoFactorCompletes(u: User) {
 // 一致性自检（prd-writer 在 review 状态前必跑）
 // ============================================================
 //
-//   1. 本文件 intent 数  ==  PRD § Intent Mapping 表中标 `acceptance.intent` 的行数
+//   1. 本文件 intent 数  ==  PRD § Intent Mapping 表中标 域文件 `<域>.intent` 的行数
 //   2. 每个 intent 元数据注释的 `task:` 都对应一个存在的 task 文件
 //      （products/{target_product}/tasks/{journey_stage}/T-XXXX-*.md）
 //   3. 每个 intent 的 `journey_stage` 与对应 task 文件 frontmatter 一致
@@ -122,11 +122,11 @@ intent EnableTwoFactorCompletes(u: User) {
 // 任一项失败 → 退回 drafting。
 //
 // ============================================================
-// 合并到 products/{target_product}/intents/acceptance.intent（单文件）
+// 合并到 products/{target_product}/intents/<域>.intent（单文件）
 // ============================================================
 //
 //   1. intent-spec-writer 规范字段、与已有 intent 去重（同名/矛盾后置条件）
-//   2. 追加到 acceptance.intent；保证类型区不重复声明
-//   3. 跑 intent-consistency-check（observe → 后续 gate）做 Z3 闸
+//   2. 追加到 <域>.intent；保证类型区不重复声明
+//   3. 跑 intent-check 门禁（observe → 后续 gate）做 Z3 闸
 //
 // ============================================================

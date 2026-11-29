@@ -4,11 +4,6 @@ version: "0.1.0"
 
 # 上游同 shadow-implementer；额外强依赖 fact-extractor 的结构化事实定位要平移的 legacy 段。
 inputs:
-  - from_skill: intent-consistency-check
-    artifact_type: intent-consistency-report
-    required: false
-    relevance: high
-    consumes: "intents.asis[]"                 # @asis 刻画的 legacy 实然行为，平移后须保持
   - from_skill: fact-extractor
     artifact_type: facts-index
     required: true

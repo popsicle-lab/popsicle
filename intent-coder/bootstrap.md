@@ -41,14 +41,14 @@ IDD 适配旅程（intent-coder 负责实心方框、外部 writer 负责虚线�
 │ prd-writer       │  ← intent-coder (v0.2 任务图范式)
 │  打任务图五件套   │     产出 PRD overview + N 份 task 文件
 │                  │     （按 5 个旅程阶段归类）+ tasks/README +
-│                  │     acceptance.intent 种子 + PDR 骨架
+│                  │     <域>.intent 种子 + PDR 骨架
 └────────┬─────────┘     质量评分 ≥ 90 才放行
          │
          ▼
 ┌──────────────────┐
 │ arch-debate      │  ← intent-coder（Phase 3 内置）
 │ → rfc-writer     │     消费 PRD Intent Mapping 标 contracts / [ADR 候选] 的条目
-│ → adr-writer     │     辩论 → RFC → 固化 ADR(Accepted) → 解锁 contracts.intent
+│ → adr-writer     │     辩论 → RFC → 固化 ADR(Accepted) → 解锁 <域>.intent
 └────────┬─────────┘     （无跨模块契约 / ADR 候选时整段可跳过）
          │
          ▼
@@ -95,12 +95,12 @@ IDD 适配旅程（intent-coder 负责实心方框、外部 writer 负责虚线�
 | **project-init** | 在任何一次 IDD 迁移**最开头跑一次**。决定 product 命名、挑首个迁移切片、把 legacy pin 成 git submodule、铺出每个 product 的 4 件套目录、落地 doc-architecture charter。之后所有 skill 都写进这一步铺好的目录里。|
 | **fact-extractor** | 紧跟 project-init，跑在 pinned 的 legacy submodule 上。产出 dependency-graph、public-API contracts、unsafe/risk 清单、tech-debt 清单。**所有下游 writer 都消费它的输出。** |
 | **product-debate** | 对**每个**要走 IDD 流程的 product slice 跑一次（每个新功能 / 重要决策也跑一次）。迁移场景消费 fact-extraction-report；greenfield 场景消费 product brief + 显式 target_product。产出 PRD 草稿、辩论纪要、决策矩阵。|
-| **prd-writer** | 紧跟 product-debate。把辩论草稿打磨成可落地的 IDD **任务图五件套**（PRD overview + N 份 task 文件按 5 个旅程阶段归类 + tasks/README + acceptance.intent 种子 + PDR 骨架）。质量评分（含 AI 可消化度维度）≥ 90 才放行。支持 legacy Product Inventory，也支持 greenfield target_product 声明并在 File Manifest 中创建 / 声明目录骨架。|
-| **arch-debate** | 当 PRD 的 Intent Mapping 标了 `contracts.intent` / [ADR 候选]、需要定跨模块契约或架构选型时跑。多角色技术辩论（ARCH/SEC/PERF/OPS/DATA/DEV），产 RFC 草稿 + 技术决策矩阵 + 辩论纪要。**无跨模块契约的 PRD 可整条跳过技术侧支线**。|
-| **rfc-writer** | 紧跟 arch-debate。把 RFC 草稿打磨成正式 RFC + ARCHITECTURE.md 增量 + contracts.intent 种子（Awaiting ADR）+ ADR 骨架（Proposed），质量评分 ≥ 90 才放行。|
+| **prd-writer** | 紧跟 product-debate。把辩论草稿打磨成可落地的 IDD **任务图五件套**（PRD overview + N 份 task 文件按 5 个旅程阶段归类 + tasks/README + <域>.intent 种子 + PDR 骨架）。质量评分（含 AI 可消化度维度）≥ 90 才放行。支持 legacy Product Inventory，也支持 greenfield target_product 声明并在 File Manifest 中创建 / 声明目录骨架。|
+| **arch-debate** | 当 PRD 的 Intent Mapping 标了 域文件 `<域>.intent` / [ADR 候选]、需要定跨模块契约或架构选型时跑。多角色技术辩论（ARCH/SEC/PERF/OPS/DATA/DEV），产 RFC 草稿 + 技术决策矩阵 + 辩论纪要。**无跨模块契约的 PRD 可整条跳过技术侧支线**。|
+| **rfc-writer** | 紧跟 arch-debate。把 RFC 草稿打磨成正式 RFC + ARCHITECTURE.md 增量 + <域>.intent 种子（Awaiting ADR）+ ADR 骨架（Proposed），质量评分 ≥ 90 才放行。|
 | **adr-writer** | 紧跟 rfc-writer。把 ADR 骨架固化为 Accepted（此后不可变），解锁 contracts 种子的 Awaiting 状态、列出收紧工单交 intent-spec-writer。技术决策的审批闸。|
 | **intent-spec-writer** | 在 acceptance 种子（prd-writer）或 contracts 解锁（adr-writer）产出后跑。把种子收紧成合法 `.intent` 并合并到 `intents/*.intent`，自验 `intent check` 通过。|
-| **intent-consistency-check** | 任何一次 pipeline 阶段产生或修改了 `.intent` 文件之后。它是 Z3 闸——observe 出报告；CI 用 `intent-validate` tool 的非 0 退出码阻塞下游阶段。|
+| **`intent-check` 门禁阶段**（引擎执行 `spec` 检查） | 任何一次 pipeline 阶段产生或修改了 `.intent` 文件之后。它是 Z3 闸——observe 出报告；CI 用 `intent-validate` tool 的非 0 退出码阻塞下游阶段。|
 | **living-doc-author** | spec 完成后或 slice-delivery 末尾。代码或 intent 变化时重跑。slice-delivery 建议 `--target implementation-status,architecture-manifest,product-header`。|
 | **shadow-implementer** | slice spec（intent-check）通过后，`slice-delivery` 第一棒。按 ADR File Manifest 写 `crates/<slice>/`。|
 | **equivalence-baseline** | shadow-implementer 之后。建 golden、写 traceability 草稿、登记 divergence。|
@@ -167,12 +167,12 @@ stage 依赖顺序（由 `pipeline next` 逐个提示）：
 init (project-init)                （一次性、交互式）
   → facts (fact-extractor)         （基线）
   → debate (product-debate)        （首切片产品辩论）
-  → prd (prd-writer)               （PRD + acceptance.intent 种子 + PDR 骨架）
+  → prd (prd-writer)               （PRD + <域>.intent 种子 + PDR 骨架）
   → arch-debate                    （技术侧支线起点，无 contracts 候选可 skip 本段）
   → rfc (rfc-writer)               （RFC + contracts 种子 + ADR 骨架）
   → adr (adr-writer)               （固化 ADR，解锁 contracts）
   → intent-spec (intent-spec-writer)（收紧 acceptance + contracts → 合并）
-  → intent-check (intent-consistency-check)（Z3 闸，observe）
+  → intent-check (intent-check 门禁)（Z3 闸，observe）
   → living-docs (living-doc-author)（活文档保活）
 ```
 
@@ -185,7 +185,7 @@ rfc → adr）在 PRD 不含跨模块契约时可整段 skip（popsicle 把 skip
 > 也可传首切片的**预期 product 名**占位，`init` 阶段再把该目录落地。其它 pipeline 仍要求
 > `--product` 指向已存在的 `products/<name>/`。
 
-如果用户手上已有 PRD/ADR/intent 三件套、只想跑 Z3 闸，创建一个 `intent-consistency-check`
+如果用户手上已有 PRD/ADR/intent 三件套、只想跑 Z3 闸，创建一个 `intent-check` 门禁阶段
 起步的 spec issue（或直接 `popsicle tool run intent-validate path=products`）即可。
 
 当用户开始一个新产品 / 新模块，没有 legacy fact baseline 时，用

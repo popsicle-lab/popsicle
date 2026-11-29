@@ -7,7 +7,7 @@
 //
 // ⚠️ 状态：每个 goal 标 `[Awaiting ADR-XXXX]`。在对应 ADR 由 adr-writer 固化为
 //    Accepted 前，**不收紧**成可验证的 intent/safety。解锁后交 intent-spec-writer
-//    收紧并合并到 products/{target_product}/intents/contracts.intent。
+//    收紧并合并到 products/{target_product}/intents/<域>.intent。
 //
 // ⚠️ 能力边界（D2）：性能契约（p95 / QPS / 时延）**不进** goal 字段——它们是 SLO，
 //    由压测/监控守护（见 RFC § Quality Attributes）。本文件只承载「意图 + 接口形状（注释）」。

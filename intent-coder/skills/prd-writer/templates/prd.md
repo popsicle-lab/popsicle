@@ -99,11 +99,11 @@ flowchart LR
 - [ ] Problem Statement 段（见本文件 §2）
 - [ ] Success Metrics 段（见本文件 §3）
 - [ ] User Intents Catalog 表新增 {N} 行（见本文件 §5）
-- [ ] Intents Catalog 表新增 acceptance.intent 关联（见本文件 §6）
+- [ ] Intents Catalog 表新增 <域>.intent 关联（见本文件 §6）
 
 ### Acceptance Intent 种子
 
-- `{slug}.acceptance.intent` —— 新增 {N} 个 acceptance block（见 PDR Intent Impact）
+- `{slug}.<域>.intent` —— 新增 {N} 个 acceptance block（见 PDR Intent Impact）
 
 ### PDR
 
@@ -127,18 +127,18 @@ flowchart LR
 
 ## 6. Intent Mapping（核心声明 → intent 层）
 
-> 本表从 `prd-draft.md` 继承。它驱动 acceptance.intent 种子的生成，**也驱动 PDR
+> 本表从 `prd-draft.md` 继承。它驱动 <域>.intent 种子的生成，**也驱动 PDR
 > 的 Intent Impact 章节**——三者必须一致。
 
 | # | 核心声明（PRD 原文摘录）| 目标 intent 层 | 关联 Task | acceptance block 名 |
 |---|---|---|---|---|
-| 1 | 「用户提交 .intent 后 5 秒内必须收到 PASS/FAIL」 | `acceptance.intent` | T-0001 | `T-0001-response-under-5s` |
-| 2 | 「拿到 FAIL 时必须包含可读的最短反例」 | `acceptance.intent` | T-0002 | `T-0002-counterexample-minimal` |
-| 3 | 「同一个验证任务不能被并发跑两次」 | `invariants.intent` | —— (跨 task) | `no-concurrent-verification` |
-| 4 | 「verifier 对 cli 暴露 `Verify(spec) -> Result` 接口」 | `contracts.intent` | T-0001 / T-0010 | `verifier-api-v1` *(待 ADR-XXXX)* |
+| 1 | 「用户提交 .intent 后 5 秒内必须收到 PASS/FAIL」 | 域文件 `<域>.intent` | T-0001 | `T-0001-response-under-5s` |
+| 2 | 「拿到 FAIL 时必须包含可读的最短反例」 | 域文件 `<域>.intent` | T-0002 | `T-0002-counterexample-minimal` |
+| 3 | 「同一个验证任务不能被并发跑两次」 | 域文件 `<域>.intent` | —— (跨 task) | `no-concurrent-verification` |
+| 4 | 「verifier 对 cli 暴露 `Verify(spec) -> Result` 接口」 | 域文件 `<域>.intent` | T-0001 / T-0010 | `verifier-api-v1` *(待 ADR-XXXX)* |
 | 5 | 「免费用户每月 5 次验证额度」 | —— 自然语言（task frontmatter `limits` 字段）| T-0001 等多个 | —— |
 
-> 标 `contracts.intent` 的条目本 PRD **不**实际产出 intent 内容——它们等待
+> 标 域文件 `<域>.intent` 的条目本 PRD **不**实际产出 intent 内容——它们等待
 > arch-debate / rfc-writer 落地 ADR 后再回填。
 
 ---
@@ -177,8 +177,8 @@ flowchart LR
 **External-Writer Dependencies**（IDD 专属）:
 - [ ] `arch-debate` / `rfc-writer` 落地 ADR-XXXX，定义 `Verifier API v1` 契约
        → 阻塞 task T-0001 / T-0010 进入 Accepted
-- [ ] 项目自带 intent spec writer 把 `{slug}.acceptance.intent` 种子收紧后合并
-       到 `products/{target_product}/intents/acceptance.intent`
+- [ ] 项目自带 intent spec writer 把 `{slug}.<域>.intent` 种子收紧后合并
+       到 `products/{target_product}/intents/<域>.intent`
 
 ---
 
@@ -210,7 +210,7 @@ flowchart LR
 - [ ] 文件清单（§4）与 PDR Consequences 完全一致
 - [ ] 每个新增 task 文件单独存在且符合 `templates/task.md` 结构
 - [ ] User Intents Catalog 包含每个新增 task 的至少 3 个 query 锚点
-- [ ] Intent Mapping 与 acceptance.intent 种子 block 一一对应
+- [ ] Intent Mapping 与 <域>.intent 种子 block 一一对应
 - [ ] 无历史/未来叙事短语（grep 通过）
 - [ ] 所有「数字 / LoC / 模块名 / 风险条目」cite fact-ext（或标 `[未经事实基验证]`）
 - [ ] `Decision-Ref: PDR-{id}` 在 §2 / §3 / §5 / §7 / §8 各出现一次
@@ -222,10 +222,10 @@ flowchart LR
 1. PDR Accepted（Status 从 Proposed 改 Accepted，写入 `products/{target_product}/decisions/pdr/`）
 2. 把 §2 / §3 / §5 / §6 内容合并到 `products/{target_product}/PRODUCT.md` 对应段落
 3. 把每个新增 task 文件放到对应 `products/{target_product}/tasks/{journey_stage}/` 目录
-4. 把 `{slug}.acceptance.intent` 种子交给项目自带 intent spec writer 收紧后合并
+4. 把 `{slug}.<域>.intent` 种子交给项目自带 intent spec writer 收紧后合并
 5. 用 living-doc-author 阶段刷新 `tasks/README.md`（`doc-sync-weekly` pipeline 或
    `*-delivery` 的 `living-docs` 阶段，经 issue→run 承载）
-6. 跑 `intent-consistency-check`（上线后）—— Z3 闸放行
+6. 跑 `intent-check` 门禁阶段（上线后）—— Z3 闸放行
 7. PR 评审：CI 会强制检查每个修改文件都有 `Decision-Ref: PDR-{id}`
 
 ---

@@ -10,7 +10,7 @@ inputs:
     artifact_type: prd-overview
     required: false
     relevance: high
-    # 取 § Intent Mapping 里标了 contracts.intent / [ADR 候选] 的行——这就是本场
+    # 取 § Intent Mapping 里标了 <域>.intent / [ADR 候选] 的行——这就是本场
     # 架构辩论要解决的技术问题清单。
 
   - from_skill: fact-extractor
@@ -40,7 +40,7 @@ artifacts:
   - type: rfc-draft
     template: templates/rfc-draft.md
     file_pattern: "{slug}.rfc-draft.md"
-    description: "辩论收敛产出的 RFC 草稿——尚未通过 rfc-writer 的质量评分，仅作下游输入。含 contracts.intent 候选 + ADR 候选清单。"
+    description: "辩论收敛产出的 RFC 草稿——尚未通过 rfc-writer 的质量评分，仅作下游输入。含 <域>.intent 候选 + ADR 候选清单。"
 
   - type: tech-decision-matrix
     template: templates/tech-decision-matrix.md
@@ -88,7 +88,7 @@ prompts:
 
     1. **技术议题**（一句话）：要解决的架构问题——「同步 RPC vs 异步队列」「单库
        vs 分库」「这个跨模块契约怎么定」。讲不清就请用户先收敛。
-       - **优先从 prd-overview § Intent Mapping 取**标了 `contracts.intent` /
+       - **优先从 prd-overview § Intent Mapping 取**标了 域文件 `<域>.intent` /
          `[ADR 候选]` 的行——那是产品侧留给本场辩论的待决技术问题。
 
     2. **边界绑定**：目标 product / 模块。跨模块议题通常拆成多场；确需跨则显式记录。
@@ -141,8 +141,8 @@ prompts:
        api-contracts；greenfield 模式 cite PRD/Product Brief，超出 brief 的判断标
        `[待验证]`。
     2. **每个核心技术声明必须能落进某个 intent 层**，ARCH 在 Phase 4 显式标注：
-       - 「模块 A 对模块 B 暴露接口 X / 保证 Y」→ `intents/contracts.intent`（本链主产物）
-       - 「永远 X / 绝不 Y」式跨切面不变量 → `intents/invariants.intent`
+       - 「模块 A 对模块 B 暴露接口 X / 保证 Y」→ `intents/<域>.intent`（本链主产物）
+       - 「永远 X / 绝不 Y」式跨切面不变量 → `intents/<域>.intent`
        - 用户可见行为不在这里（那是 acceptance，product-debate 已处理）
     3. **触及 charter「四条铁律」/「Layer Map」的方案 → 标「需要 CADR」**；
        普通架构决策走 **ADR**。Phase 4 必须把每个决策标成 ADR 候选或 CADR 候选。
@@ -199,8 +199,8 @@ hooks:
         ✅ 架构辩论结束，三份 artifact 已产出。建议下一步：
 
         1. 把 `{slug}.rfc-draft.md` 交给 **rfc-writer**，打磨成正式 RFC +
-           ARCHITECTURE.md 增量 + contracts.intent 种子 + ADR 骨架。
+           ARCHITECTURE.md 增量 + <域>.intent 种子 + ADR 骨架。
         2. 若标了「需要 CADR」（触及 charter 铁律 / Layer Map），先走 charter 修订
            流程（CADR），再继续 rfc-writer。
         3. 收敛产出的 ADR 候选会在 rfc-writer 产出骨架、由 **adr-writer** 固化为
-           Accepted 后，才解锁 contracts.intent 种子的收紧。
+           Accepted 后，才解锁 <域>.intent 种子的收紧。

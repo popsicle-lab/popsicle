@@ -40,7 +40,16 @@ struct SkillYaml {
     description: String,
     #[serde(default)]
     artifacts: Vec<SkillArtifact>,
+    #[serde(default)]
+    method: Option<SkillMethod>,
     workflow: WorkflowYaml,
+}
+
+/// Where a skill's method comes from (`method.upstream`): a vendored
+/// upstream `SKILL.md`, relative to the module root.
+#[derive(Debug, Clone, Deserialize)]
+struct SkillMethod {
+    upstream: String,
 }
 
 /// An artifact a skill produces (`artifacts:` in `skill.yaml`).
@@ -333,6 +342,8 @@ pub struct LoadedSkill {
     /// document must satisfy all of them (`doc check`).
     pub guards: Vec<String>,
     pub artifacts: Vec<SkillArtifact>,
+    /// Vendored upstream method (`vendor/.../SKILL.md`), module-relative.
+    pub method_upstream: Option<String>,
 }
 
 /// Load `skill.yaml` at `path` into ADR-002 [`SkillLoadResult`].
@@ -369,6 +380,7 @@ pub fn load_skill(path: &Path) -> Result<LoadedSkill, LoadError> {
         workflow_initial: yaml.workflow.initial,
         description: yaml.description,
         artifacts: yaml.artifacts,
+        method_upstream: yaml.method.map(|m| m.upstream),
         load_result,
         source_dir,
     })

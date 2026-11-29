@@ -1,10 +1,10 @@
 name: rfc-writer
-description: 把 arch-debate 的 rfc-draft 打磨成可落地的技术设计三件套——正式 RFC（含 ARCHITECTURE.md 顶层增量清单）+ contracts.intent 种子（`[Awaiting ADR]` 状态）+ ADR 骨架（Status 为 Proposed）。支持 legacy-fact-baseline（fact-extractor/api-contracts）和 greenfield-architecture-brief（PRD/Product Brief + 待验证假设）。是产品侧 `prd-writer` 的技术侧对称体。质量评分 ≥ 90 才放行。
+description: 把 arch-debate 的 rfc-draft 打磨成可落地的技术设计三件套——正式 RFC（含 ARCHITECTURE.md 顶层增量清单）+ <域>.intent 种子（`[Awaiting ADR]` 状态）+ ADR 骨架（Status 为 Proposed）。支持 legacy-fact-baseline（fact-extractor/api-contracts）和 greenfield-architecture-brief（PRD/Product Brief + 待验证假设）。是产品侧 `prd-writer` 的技术侧对称体。质量评分 ≥ 90 才放行。
 version: "0.1.0"
 
 # rfc-writer 是「技术契约位」的第二个 skill（Phase 3 内置）。在 arch-debate 把架构
 # 方案空间收敛之后，把 rfc-draft 升级为正式 RFC + 可被 adr-writer 固化的 ADR 骨架
-# + 待解锁的 contracts.intent 种子。它**不固化决策**（那是 adr-writer），只产骨架。
+# + 待解锁的 <域>.intent 种子。它**不固化决策**（那是 adr-writer），只产骨架。
 inputs:
   - from_skill: arch-debate
     artifact_type: rfc-draft
@@ -20,7 +20,7 @@ inputs:
     artifact_type: prd-overview
     required: false
     relevance: medium
-    # § Intent Mapping 标 contracts.intent 的行——本 RFC 要落地的契约清单。
+    # § Intent Mapping 标 <域>.intent 的行——本 RFC 要落地的契约清单。
 
   - from_skill: fact-extractor
     artifact_type: api-contracts
@@ -35,8 +35,8 @@ artifacts:
 
   - type: contracts-intent-seed
     template: templates/contracts-intent-seed.intent
-    file_pattern: "{slug}.contracts.intent"
-    description: "contracts.intent 种子，goal 块 + `[Awaiting ADR-XXXX]` 注释。adr-writer 把对应 ADR 固化为 Accepted 后解锁，再交 intent-spec-writer 收紧合并。"
+    file_pattern: "{slug}.<域>.intent"
+    description: "<域>.intent 种子，goal 块 + `[Awaiting ADR-XXXX]` 注释。adr-writer 把对应 ADR 固化为 Accepted 后解锁，再交 intent-spec-writer 收紧合并。"
 
   - type: adr-skeleton
     template: templates/adr-skeleton.md
@@ -137,7 +137,7 @@ prompts:
     ## ADR 骨架起草纪律（对称 PDR）
     - 一份 ADR = 一个核心技术决策。Status: Proposed。
     - Decision Context 引用 arch-debate-record；Decision 现在时、不解释理由。
-    - Consequences 精确到文件（ARCHITECTURE.md 段落 / contracts.intent block / 代码模块）。
+    - Consequences 精确到文件（ARCHITECTURE.md 段落 / <域>.intent block / 代码模块）。
     - Intent Impact 表声明本 ADR 影响哪些 contracts/invariants block。
 
   scoring: |
@@ -187,10 +187,10 @@ hooks:
         1. **ADR 固化**：把 `ADR-{id}-{slug}.md` 交给 **adr-writer**，审批后 Status
            改 Accepted、移到 `products/{p}/decisions/adr/`——此后永不修改（charter 铁律）。
            ADR 的 `Related RFC` 指向上一步的持久 `RFC-NNNN` 相对路径（非 doc-N）。
-        2. **解锁 contracts 种子**：ADR Accepted 后，adr-writer 把 `{slug}.contracts.intent`
+        2. **解锁 contracts 种子**：ADR Accepted 后，adr-writer 把 `{slug}.<域>.intent`
            的 `[Awaiting ADR-XXXX]` 解锁，交 **intent-spec-writer** 收紧成可验证 intent。
         3. **ARCHITECTURE.md 合并**：按 RFC § File Manifest 把增量合并进
            `products/{p}/ARCHITECTURE.md`，PR 必须 cite `ADR-{id}`。
         4. **跨产品决策**：若本决策是仓库级（共享 crate 归属 / gRPC 契约约定 /
            包结构沿用），落 `docs/decisions/{adr,pdr}/ADR-G-NNNN`（而非塞进某 product，#16）。
-        5. **跑 intent-consistency-check**：contracts 收紧合并后过 Z3 闸。
+        5. **跑 intent-check 门禁**：contracts 收紧合并后过 Z3 闸。

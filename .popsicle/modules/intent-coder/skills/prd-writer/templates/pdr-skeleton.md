@@ -82,7 +82,7 @@
 - [ ] `products/{target_product}/PRODUCT.md` § Problem Statement — 替换为本 PDR § Decision Context
 - [ ] `products/{target_product}/PRODUCT.md` § Success Metrics — 新增 {N} 个 KPI
 - [ ] `products/{target_product}/PRODUCT.md` § User Intents Catalog — 新增 {N} 行问句→task 映射
-- [ ] `products/{target_product}/PRODUCT.md` § Intents Catalog — 新增 acceptance.intent 关联
+- [ ] `products/{target_product}/PRODUCT.md` § Intents Catalog — 新增 <域>.intent 关联
 
 ### Tasks Index Updates
 
@@ -95,11 +95,11 @@
 
 ### Intent Updates
 
-- [ ] `products/{target_product}/intents/acceptance.intent` 追加 block:
+- [ ] `products/{target_product}/intents/<域>.intent` 追加 block:
       `T-0001-response-under-5s`, `T-0002-counterexample-minimal`, `T-0010-batch-mode-no-partial-fail`
-- [ ] `products/{target_product}/intents/invariants.intent` 新增 block:
+- [ ] `products/{target_product}/intents/<域>.intent` 新增 block:
       `no-concurrent-verification`（**非本 skill 输出**——由项目自带 spec writer 落地）
-- [ ] `products/{target_product}/intents/contracts.intent` 新增 block:
+- [ ] `products/{target_product}/intents/<域>.intent` 新增 block:
       `verifier-api-v1`（**等 ADR-XXXX 落地后**才能填）
 
 ### Cross-Product Journey Updates
@@ -130,11 +130,11 @@
 
 | Intent 层 | 修改类型 | 涉及 block | 关联 Task | 备注 |
 |-----------|---------|----------|----------|------|
-| `intents/acceptance.intent` | 新增 | `T-0001-response-under-5s` | T-0001 | 本 skill 产种子 |
-| `intents/acceptance.intent` | 新增 | `T-0002-counterexample-minimal` | T-0002 | 本 skill 产种子 |
-| `intents/acceptance.intent` | 新增 | `T-0010-batch-mode-no-partial-fail` | T-0010 | 本 skill 产种子 |
-| `intents/invariants.intent` | 新增 | `no-concurrent-verification` | —— (跨 task) | 项目自带 spec writer 收紧 |
-| `intents/contracts.intent` | 待新增 | `verifier-api-v1` | T-0001 / T-0010 | **等 ADR-XXXX** |
+| `intents/<域>.intent` | 新增 | `T-0001-response-under-5s` | T-0001 | 本 skill 产种子 |
+| `intents/<域>.intent` | 新增 | `T-0002-counterexample-minimal` | T-0002 | 本 skill 产种子 |
+| `intents/<域>.intent` | 新增 | `T-0010-batch-mode-no-partial-fail` | T-0010 | 本 skill 产种子 |
+| `intents/<域>.intent` | 新增 | `no-concurrent-verification` | —— (跨 task) | 项目自带 spec writer 收紧 |
+| `intents/<域>.intent` | 待新增 | `verifier-api-v1` | T-0001 / T-0010 | **等 ADR-XXXX** |
 | `docs/invariants/*.intent` (全局) | 无影响 | —— | —— | 不涉及全局，无需 CADR |
 
 > ⚠️ 如果本 PDR 影响 `docs/invariants/*.intent`（全局 invariant），它本身可能需
@@ -148,7 +148,7 @@
 
 ### Acceptance 验证（T+1 周）
 
-- 跑 `intent check products/{target_product}/intents/acceptance.intent`
+- 跑 `intent check products/{target_product}/intents/<域>.intent`
 - 新增 3 个 block 通过 Z3 验证，与已有 invariants / contracts 无矛盾
 
 ### 用户行为指标（T+30 天）
@@ -189,7 +189,7 @@
 - **Source PRD Overview**: `{slug}.prd.md`
 - **Source Debate**: `{slug}.product-debate.md`
 - **Source Decision Matrix**: `{slug}.decision-matrix.md`
-- **Acceptance Intent Seed**: `{slug}.acceptance.intent`
+- **Acceptance Intent Seed**: `{slug}.<域>.intent`
 - **Fact Basis**: `{slug}.fact-extraction-report.md`
 - **Affected Task Files**:
   - `products/{target_product}/tasks/onboarding/T-0001-first-time-verify.md`

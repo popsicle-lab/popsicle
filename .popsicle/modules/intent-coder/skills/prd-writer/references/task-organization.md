@@ -154,8 +154,8 @@ last_updated: 2026-05-13
 
 ## Cross-Cutting Constraints
 
-- 整个 journey 必须在 30 分钟内完成（acceptance.intent#J-0001-completes-in-30min）
-- 任一 stage 失败必须能回滚前序 stage（intents/invariants.intent#journey-atomicity）
+- 整个 journey 必须在 30 分钟内完成（`<产品>/<域>#J`-0001-completes-in-30min）
+- 任一 stage 失败必须能回滚前序 stage（intents/<产品>/<域>#journey-atomicity）
 ```
 
 ### Journey ID 命名

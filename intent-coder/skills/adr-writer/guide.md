@@ -1,8 +1,8 @@
 # adr-writer 使用指南
 
 把 `rfc-writer` 的 ADR 骨架（Status: Proposed）**固化**为正式 ADR（Accepted，此后
-不可变），并**解锁** `contracts.intent` 种子的 `[Awaiting ADR-XXXX]` 状态。是
-contracts.intent 闭环里「解锁」这一棒。
+不可变），并**解锁** 域文件 `<域>.intent` 种子的 `[Awaiting ADR-XXXX]` 状态。是
+<域>.intent 闭环里「解锁」这一棒。
 
 它像 `intent-spec-writer` 一样**刻意保持薄**：不发明 ADR 内容（那是 rfc-writer），
 只做三件事——固化门审查、Status 固化、解锁 contracts 交下游。
@@ -21,7 +21,7 @@ popsicle tool run mermaid-diagram action=validate path=products/<product>/decisi
 ```
 rfc-writer →（ADR 骨架 Proposed + contracts 种子 [Awaiting ADR]）→
 adr-writer →（ADR Accepted + contracts 解锁 + 收紧工单）→
-intent-spec-writer →（收紧进 acceptance/invariants）→ intent-consistency-check（Z3 闸）
+intent-spec-writer →（收紧进 acceptance/invariants）→ intent-check 门禁（Z3 闸）
 ```
 
 ## 固化门（五项，任一不过就退回 rfc-writer）

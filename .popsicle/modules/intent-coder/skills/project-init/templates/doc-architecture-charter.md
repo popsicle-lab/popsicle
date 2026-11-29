@@ -23,10 +23,10 @@
 | Layer | 文档 | 约束对象 | 变更频率 | Owner | intent-lang |
 |---|---|---|---|---|---|
 | L0 | `docs/CHARTER.md` | 产品存在的理由；绝对底线 | 一年级 | 创始人 / 架构委员会 | 仅自然语言 |
-| L1 | `docs/invariants/*.intent`, `products/*/intents/invariants.intent` | 领域自然律 | 一季度 | PM + 架构师 | ✅ 核心 |
-| L2 | `products/*/PRODUCT.md` + `acceptance.intent` | 用户可见行为 | 一月 | PM | ✅ acceptance 片段 |
+| L1 | `docs/invariants/*.intent`, `products/*/intents/<域>.intent` | 领域自然律 | 一季度 | PM + 架构师 | ✅ 核心 |
+| L2 | `products/*/PRODUCT.md` + 域文件 `<域>.intent` | 用户可见行为 | 一月 | PM | ✅ acceptance 片段 |
 | L3 | `products/*/decisions/{adr,pdr}/*.md` | 为什么这么选 | 决策时定，永不修改 | 架构师 / PM | ❌ |
-| L4 | `products/*/ARCHITECTURE.md` + `contracts.intent` | 模块如何实现 | 提案期可变，落地即冻结 | 技术 lead | ✅ contracts 片段 |
+| L4 | `products/*/ARCHITECTURE.md` + 域文件 `<域>.intent` | 模块如何实现 | 提案期可变，落地即冻结 | 技术 lead | ✅ contracts 片段 |
 | L5 | `migration/slices/*.md`、变更 PR | 一次具体变更 | 一次性 | 开发者 | ✅ 以 diff 形式 |
 | L6 | `crates/`、`src/`、`tests/` | 机器行为 | 持续 | AI + 人 | — |
 
@@ -52,9 +52,9 @@
 | 作用域 | 路径 | Owner | 触发 |
 |---|---|---|---|
 | **跨 product（全局）** | `docs/invariants/*.intent` | charter 级别的决定 | "宪法级" PDR（罕见）|
-| **单个 product** | `products/<name>/intents/invariants.intent` | product team | product 内部的 PDR |
-| **单个 feature / acceptance** | `products/<name>/intents/acceptance.intent` | product team | product 内部的 PDR |
-| **单个 contract / 模块 API** | `products/<name>/intents/contracts.intent` | 架构师 | product 内部的 ADR |
+| **单个 product** | `products/<name>/intents/<域>.intent` | product team | product 内部的 PDR |
+| **单个 feature / acceptance** | `products/<name>/intents/<域>.intent` | product team | product 内部的 PDR |
+| **单个 contract / 模块 API** | `products/<name>/intents/<域>.intent` | 架构师 | product 内部的 ADR |
 
 > 规则：每份 PDR/ADR 的 `Intent Impact` 章节必须指出它修改的是哪一层 intent。CI 拒绝缺这一项的决策。
 

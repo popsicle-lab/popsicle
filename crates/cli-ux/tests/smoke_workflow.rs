@@ -147,6 +147,11 @@ fn workspace_workflow_smoke_passes() {
     let home = isolated_home();
     let ws = temp_workspace();
     ok_in(&ws, &home, &["init"]);
+    // The bug pipeline gates on `unit` and `accept`; bind them for this workspace.
+    let config = ws.join(".popsicle/project.yaml");
+    let mut yaml = std::fs::read_to_string(&config).expect("project.yaml");
+    yaml.push_str("checks:\n  unit: {run: \"true\"}\n  accept: {skip: \"smoke workspace has no system under test\"}\n");
+    std::fs::write(&config, yaml).expect("write project.yaml");
 
     let doctor = ok_in(&ws, &home, &["doctor", "--format", "json"]);
     // Binary-match only holds when the test binary IS the workspace binary;
@@ -224,7 +229,7 @@ fn workspace_workflow_smoke_passes() {
     let mut content = {
         let filled = fill_template(&content);
         // Keep the guard check below meaningful: drop one required section.
-        filled.replace("## Summary", "## Overview")
+        filled.replace("## 结论", "## 概述")
     };
     content.push_str(
         "\n## Fix\n\nReproduced, fixed, regression test added.\n\n- [x] regression test\n",
@@ -254,7 +259,7 @@ fn workspace_workflow_smoke_passes() {
             &run_id,
         ],
     );
-    create_filled_doc(&ws, &home, "equivalence-baseline", &run_id);
+    create_filled_doc(&ws, &home, "acceptance-verifier", &run_id);
     ok_in(
         &ws,
         &home,

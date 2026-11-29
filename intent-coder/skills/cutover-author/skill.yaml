@@ -11,11 +11,6 @@ inputs:
     required: true
     relevance: high
 
-  - from_skill: intent-consistency-check
-    artifact_type: intent-consistency-report
-    required: false
-    relevance: high
-
   - from_skill: shadow-implementer
     artifact_type: implementation-coverage
     required: false

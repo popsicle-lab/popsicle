@@ -42,7 +42,7 @@ query_anchors:
 
 | 受影响对象 | 引用的 fact | 建议动作 |
 |---|---|---|
-| `acceptance.intent#…` | F-ST-API-003 | 失效并移除 / 改指新 fact |
+| `<域>.intent#…` | F-ST-API-003 | 失效并移除 / 改指新 fact |
 | T-ST-0004 (`migrates_from`) | F-ST-API-003 | 关闭或改绑 |
 | G-ST-API-001 | F-ST-BEH-001 | rewrite：重录 fixture；verbatim：重确认 characterization |
 | （新增覆盖）| F-ST-API-012 | 起一个新 task + golden 覆盖新 rpc |

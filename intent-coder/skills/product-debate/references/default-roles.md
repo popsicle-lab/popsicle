@@ -108,9 +108,9 @@ intent-coder 跑在 IDD 工作流里，所有角色都被附加以下三条**纪
 1. **凡是「数字」陈述，必须 cite 事实基** —— 例：「我们用户 10 万」要么 cite
    一份数据源，要么标 `[未经事实基验证]`。
 2. **凡是「永远 X」「绝不 Y」式表述，PM 在 Phase 4 必须显式归类** —— 这是 invariant
-   候选，会落进 `intents/invariants.intent`。
+   候选，会落进 `intents/<域>.intent`。
 3. **凡是「用户做 X 后必须看到 Y」式表述，PM 在 Phase 4 必须显式归类** —— 这是
-   acceptance 候选，会落进 `intents/acceptance.intent`。
+   acceptance 候选，会落进 `intents/<域>.intent`。
 
 PM 角色在 Phase 4 末尾**强制**输出一张「核心声明 → intent 层」的归类表，参见
 `references/output-templates.md`。

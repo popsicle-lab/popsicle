@@ -73,7 +73,7 @@ prompts:
       - `LEGACY_PIN.md`（pinned SHA）
       - `docs/baseline/*/api-contracts.md`（或最近 fact-extraction-report 伴生 baseline）
       - 上游 `*.implementation-coverage.md`
-      - `products/<slice>/intents/acceptance.intent`（可对账的行为）
+      - `products/<slice>/intents/<域>.intent`（可对账的行为）
 
     Step 2 —— 为当前 slice 列 ≥5 条候选 golden（每条须可自动化）：
       - 输入：固定 fixture 或 CLI 命令 + 参数

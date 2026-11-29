@@ -9,18 +9,23 @@ keywords:
   - spec
   - backfill
 
+# 反勾结边界：引擎在每个阶段完成时对照 run 的起点提交检查
+boundary: spec
+
 stages:
   - name: retro-spec
     skill: prd-writer
     description: >-
-      按 retro-doc-checklist 写 PDR、task、acceptance.intent block（不跑 facts/debate）。
+      按 retro-doc-checklist 写 PDR、task、<域>.intent block（不跑 facts/debate）。
     depends_on: []
 
   - name: intent-check
-    skill: intent-consistency-check
     description: >-
-      intent-validate path=products/<product>/intents 必须通过。
+      纯门禁阶段：引擎执行 spec（intent check 整目录）与 contract（概念层与代码的映射检查），不产文档。
     depends_on: [retro-spec]
+    gate:
+      - check: spec
+      - check: contract
 
   - name: doc-sync
     skill: living-doc-author

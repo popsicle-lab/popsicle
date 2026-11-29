@@ -28,7 +28,7 @@ query_anchors:
 
 | task_id | legacy 源（migrates_from）| golden_id | golden 状态 | intent | 模式 |
 |---|---|---|---|---|---|
-| T-ST-0001 | `crates/store-engine/src/lib.rs#L1-120` / `rpc:SchemaApi.CreateTable` | G-ST-API-001 | pass | `acceptance.intent#…` | verbatim |
+| T-ST-0001 | `crates/store-engine/src/lib.rs#L1-120` / `rpc:SchemaApi.CreateTable` | G-ST-API-001 | pass | `<域>.intent#…` | verbatim |
 
 ## Gaps（机器检出，交人跟进）
 

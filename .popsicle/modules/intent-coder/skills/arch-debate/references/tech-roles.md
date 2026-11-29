@@ -15,7 +15,7 @@
 - **典型质疑**：
   - "这个模块对外暴露的契约是什么？谁是消费者？"
   - "这个边界划分会不会让两个本该独立的关注点耦死？"
-  - **"这个技术声明应该落在 contracts.intent 还是 invariants.intent？"**（Phase 4 必问）
+  - **"这个技术声明应该落在 <域>.intent 还是 <域>.intent？"**（Phase 4 必问）
   - **"这个方案动了 charter 的 Layer Map 吗？动了就要 CADR。"**
 - **定位**：主持人；Phase 4 末尾**强制**输出「技术声明 → intent 层 / ADR-CADR」归类表
 - **对称**：产品侧的 PM
@@ -102,7 +102,7 @@
 1. **凡「数字 / LoC / 模块名 / churn」陈述，必须 cite fact-extraction-report 或
    api-contracts**，否则标 `[未经事实基验证]`。
 2. **凡「模块 A 对 B 暴露 / 保证 X」式契约表述，ARCH 在 Phase 4 必须显式归类**到
-   `intents/contracts.intent`（本链主产物）。
+   `intents/<域>.intent`（本链主产物）。
 3. **凡触及 charter 锁定内容（四铁律 / Layer Map）的方案，必须标「需要 CADR」**——
    不能在普通 ADR 里偷偷改 charter。
 

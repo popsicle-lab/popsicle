@@ -59,10 +59,10 @@ v0.2 与 v0.1 的关键差异：新增「**AI 可消化度**」维度（20 分�
 
 | 子项 | 分值 | 扣分情况 |
 |------|------|---------|
-| 每个 task 的「可观察的成功标志」指向 acceptance.intent block | 5 | 每个 task 缺 -1 |
+| 每个 task 的「可观察的成功标志」指向 <域>.intent block | 5 | 每个 task 缺 -1 |
 | Acceptance intent 落成 intent-lang 后置条件（`require` / `ensure`，必要时 `invariant`，后态用 primed `x'`）| 4 | 用自然语言模糊描述每个 -1；塞入 intent-lang 不支持的时间/性能算子（within/eventually 等）每处 -1（应降级到 task 成功标志）|
 | Success Metrics 可量化 | 3 | 模糊指标每条 -1 |
-| Intent Mapping 表与 acceptance.intent block 一一对应 | 3 | 每处 mismatch -1 |
+| Intent Mapping 表与 <域>.intent block 一一对应 | 3 | 每处 mismatch -1 |
 
 ---
 

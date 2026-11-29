@@ -18,14 +18,14 @@ popsicle tool run mermaid-diagram action=validate path=<rfc.md>
 | Artifact | 对称的产品侧 | 角色 |
 |---|---|---|
 | **RFC**（`{slug}.rfc.md`）| prd-overview | 技术设计全文 + ARCHITECTURE.md 增量清单 |
-| **contracts 种子**（`{slug}.contracts.intent`）| acceptance 种子 | goal 块，`[Awaiting ADR]` 状态 |
+| **contracts 种子**（`{slug}.<域>.intent`）| acceptance 种子 | goal 块，`[Awaiting ADR]` 状态 |
 | **ADR 骨架**（`ADR-{id}-{slug}.md`）| PDR 骨架 | 一个核心技术决策，Status: Proposed |
 
 ## 在 Phase 3 链条里的位置
 
 ```
 arch-debate →（rfc-draft）→ rfc-writer →（RFC + ADR 骨架 + contracts 种子）→
-adr-writer（固化 ADR + 解锁 contracts）→ intent-spec-writer（收紧）→ intent-consistency-check（Z3 闸）
+adr-writer（固化 ADR + 解锁 contracts）→ intent-spec-writer（收紧）→ intent-check 门禁（Z3 闸）
 ```
 
 rfc-writer **产骨架、不固化决策**。ADR 的 Proposed→Accepted 由 adr-writer 把关；

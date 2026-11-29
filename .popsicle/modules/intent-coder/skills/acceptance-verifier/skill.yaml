@@ -1,0 +1,60 @@
+name: acceptance-verifier
+description: >-
+  交付类流水线的验证阶段：按 intent-lang 的 implement-testspec 方法，为本次改动涉及的
+  intent 起草或更新验收绑定（.intent.bind.toml），由引擎执行命名检查 `accept`
+  （项目绑定的验收命令，产出 intent.acceptance_report），按子句处理失败、阻塞与人工项。
+  不改需求文件（交付边界由引擎检查）。
+version: "0.8.0"
+method:
+  upstream: vendor/intent-lang/implement-testspec/SKILL.md
+
+inputs:
+  - from_skill: shadow-implementer
+    artifact_type: implementation-coverage
+    required: true
+    relevance: high
+    consumes: "touched.intents[], touched.packages[]"
+
+artifacts:
+  - type: acceptance-record
+    template: templates/acceptance-record.md
+    file_pattern: "{slug}.acceptance-record.md"
+    description: "绑定改动、验收报告的位置与摘要、失败 / 阻塞 / 人工项各自的处理。结果以引擎记录的 accept 检查为准。"
+
+workflow:
+  initial: binding
+  states:
+    binding:
+      description: "读 testspec 与被测代码，起草或更新绑定；`intent accept check --strict` 通过。"
+      transitions:
+        - to: running
+          action: bound
+          guard: "checklist_complete:绑定"
+    running:
+      description: "跑项目的验收命令（与 accept 检查相同），按子句状态修实现，直到没有失败项。"
+      transitions:
+        - to: review
+          action: submit
+          guard: "has_sections:结论,改了什么,依据,未覆盖与风险,交接;checklist_complete:检查清单"
+    review:
+      transitions:
+        - to: completed
+          action: approve
+        - to: running
+          action: revise
+    completed:
+      final: true
+
+prompts:
+  binding: |
+    先读 `vendor/intent-lang/implement-testspec/SKILL.md`（方法以它为准）和本技能的 guide.md（popsicle 的约定）。
+    1. `intent --format json testspec <域文件>`：列出本次改动涉及的 intent 的场景与子句 ID。
+    2. 读被测代码，起草或更新绑定文件；故意不做机器验收的 intent 写 `[manual.<Intent>] reason = "…"`。
+    3. `intent --format json accept check <域文件> --binding <绑定> --strict` 直到 `ok: true`。
+    不许改任何 `.intent` 文件；规约写错了就停下来，开一个规约类 issue。
+  running: |
+    跑项目的验收命令（`pipeline next` 的 gates 里列出了 accept 绑定的命令），读验收报告：
+    - failed：实现的缺陷，修实现，不许改绑定或需求来“消音”；
+    - blocked：先修同一测试里更早的失败；
+    - manual-pending：能补观测的补绑定，确实做不了的在记录里写明理由与签署人。
+    记录只引用报告与引擎的检查记录，不抄结果数字。

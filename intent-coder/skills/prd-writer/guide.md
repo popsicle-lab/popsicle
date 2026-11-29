@@ -13,7 +13,7 @@
 2. **N 份 task 文件** —— 每个用户意图一份独立 chunk，落到
    `products/<target_product>/tasks/{journey_stage}/T-XXXX-<slug>.md`
 3. **tasks/README.md** —— task 目录索引（首次生成；后续由 living-doc-author 维护）
-4. **acceptance.intent 种子** —— 单文件多 block，每个 block 与 task_id 双射
+4. **<域>.intent 种子** —— 单文件多 block，每个 block 与 task_id 双射
 5. **PDR 骨架** —— 配套的 Product Decision Record，Status: Proposed
 
 如果没有 prd-draft（用户绕过辩论直接来），先做任务图访谈，再产出五件套；在 PDR
@@ -73,18 +73,18 @@ prerequisites / limits 等可被 AI 精准过滤的元数据）、含 3-5 个用
 | **PRD overview** | 文件清单 / Catalog 索引 / PRODUCT.md 顶层增量 | 任何 task 正文 |
 | **task 文件**（N 份）| 单个用户意图的完整可独立召回 chunk | 决策理由（进 PDR）、跨 task 内容（进 PRODUCT.md 顶层）、实现细节 |
 | **tasks/README.md** | task 列表索引 + 健康度统计 | task 正文 |
-| **acceptance.intent 种子** | 可形式化的硬约束（within / never / forall...）| 自然语言 / 商业策略 |
+| **<域>.intent 种子** | 可形式化的硬约束（within / never / forall...）| 自然语言 / 商业策略 |
 | **PDR 骨架** | 为什么 + Consequences（精确到文件级）| 「现在状态」描述（进 PRD overview 或 task）|
 
 **判定准则**（决定一句话该放哪里）：
 
 - 「这句话在 N 个月后会过期吗？」
-  - 不会（永远成立）→ task / invariants.intent
+  - 不会（永远成立）→ task / <域>.intent
   - 会，因为产品策略可能变 → task（活文档可改）
   - 会，且原因是「我们当时选了 X」→ PDR（决策档案只追加）
 
 - 「这句话需要被 Z3 验证吗？」
-  - 是 → acceptance.intent / invariants.intent / contracts.intent 种子
+  - 是 → <域>.intent / <域>.intent / <域>.intent 种子
   - 否 → task 文件自然语言部分
 
 - 「这句话回答的是 What 还是 Why？」
@@ -140,7 +140,7 @@ prerequisites / limits 等可被 AI 精准过滤的元数据）、含 3-5 个用
 2. **写每个 task 文件** —— 用 `templates/task.md`
 3. **写 prd-overview** —— 用 `templates/prd.md`
 4. **写 PDR 骨架** —— 用 `templates/pdr-skeleton.md`，分配 PDR ID
-5. **写 acceptance.intent 种子** —— 用 `templates/acceptance-intent-seed.intent`
+5. **写 <域>.intent 种子** —— 用 `templates/acceptance-intent-seed.intent`
 6. **写 tasks/README.md** —— 用 `templates/tasks-readme.md`，健康度统计先留空
 
 为什么这个顺序：先写 task 文件能定下所有内容的归属；prd-overview 是 task 的索引
@@ -207,13 +207,13 @@ slug 改名走 `git mv`，**不改 task_id**，其它引用文件不需要动。
 
 ## 与 arch-debate / rfc-writer 的边界
 
-本 skill **不产出** ADR 或 contracts.intent 内容。在 prd-overview § Intent
-Mapping 表中标了 `contracts.intent` 的条目：
+本 skill **不产出** ADR 或 <域>.intent 内容。在 prd-overview § Intent
+Mapping 表中标了 域文件 `<域>.intent` 的条目：
 
 1. 在对应 task 文件的「完成路径」部分只写自然语言描述，加备注「[ADR 候选：技术
    方案待 arch-debate 确认]」
 2. 在 PDR Decision Context 标注「本决策待 ADR-XXXX 落地后才完整」
-3. 在 acceptance.intent 种子里**不产出** contracts 内容
+3. 在 <域>.intent 种子里**不产出** contracts 内容
 4. 在 PDR Consequences › Intent Updates 把 contracts 行标 `**等 ADR-XXXX**`
 5. 建议用户：审批本 PDR 之前，先跑 arch-debate / rfc-writer 完成 ADR
 
@@ -234,7 +234,7 @@ prd-writer 在 README 健康度统计表里只填表头和已知数据，未知�
 - [ ] 无「将会」「计划于」类未来叙事
 - [ ] prd-overview 每个章节末尾有 `Decision-Ref: PDR-{id}`
 - [ ] 每个 task 文件末尾有 `Decision-Ref: PDR-{id}`
-- [ ] Intent Mapping 表里每个 `acceptance.intent` 条目，种子文件里都有对应 block
+- [ ] Intent Mapping 表里每个 域文件 `<域>.intent` 条目，种子文件里都有对应 block
 - [ ] 每个 acceptance block 名形如 `T-XXXX-<short-desc>`，与 task_id 双射
 - [ ] PDR Consequences § Task File Updates 列出的所有文件，本次实际产出
 - [ ] 每个 task 文件 ≤ 250 行
@@ -309,7 +309,7 @@ popsicle tool run mermaid-diagram action=validate path=products/<product>/tasks/
 
 ### 下游 hand-off
 
-- **arch-debate / rfc-writer** —— 处理 contracts.intent 条目
-- **项目自带 intent spec writer** —— 把 acceptance.intent 种子收紧
+- **arch-debate / rfc-writer** —— 处理 <域>.intent 条目
+- **项目自带 intent spec writer** —— 把 <域>.intent 种子收紧
 - **living-doc-author** —— 维护 tasks/README.md 健康度统计
-- **intent-consistency-check** —— Z3 闸（intent 合并后跑）
+- **`intent-check` 门禁阶段**（引擎执行 `spec` 检查） —— Z3 闸（intent 合并后跑）

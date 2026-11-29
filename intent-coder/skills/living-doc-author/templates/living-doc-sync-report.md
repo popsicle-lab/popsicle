@@ -53,7 +53,7 @@ query_anchors:
 
 | 来源 | 失效引用 | 类型 |
 |---|---|---|
-| 例：T-0001 related_intents | acceptance.intent#T-0001-... 不存在 | intent block |
+| 例：T-0001 related_intents | `<产品>/<域>#T`-0001-... 不存在 | intent block |
 
 ### 3. 孤儿 orphan
 
