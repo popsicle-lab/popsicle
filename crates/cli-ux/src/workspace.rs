@@ -517,6 +517,53 @@ impl LocalWorkspace {
         Ok(out)
     }
 
+    /// Anti-collusion: a delivery run may not change requirements, a spec run
+    /// may not change acceptance bindings (compared with the run's base commit).
+    fn require_boundary(
+        &self,
+        session: &PipelineSession,
+        run_id: &str,
+        stage: &str,
+    ) -> Result<(), WorkspaceError> {
+        let Some(boundary) = session.pipeline.boundary else {
+            return Ok(());
+        };
+        let base = load_evidence(&self.workspace, run_id).base_sha;
+        if base.is_empty() {
+            return Ok(()); // not a git workspace: nothing to compare against
+        }
+        let config = load_project_config(&self.workspace.root).unwrap_or_default();
+        let (defaults, extra, what) = match boundary {
+            skill_runtime::Boundary::Delivery => (
+                crate::gate::DELIVERY_FORBID,
+                &config.boundaries.delivery_forbid,
+                "a delivery run may not change requirements; stop and open a spec issue (feature-spec) to change them",
+            ),
+            skill_runtime::Boundary::Spec => (
+                crate::gate::SPEC_FORBID,
+                &config.boundaries.spec_forbid,
+                "a spec run may not change acceptance bindings; that is the delivery run's job",
+            ),
+        };
+        let forbid: Vec<String> = defaults
+            .iter()
+            .map(|s| s.to_string())
+            .chain(extra.iter().cloned())
+            .collect();
+        let Some(changed) = crate::gate::changed_since(&self.workspace.root, &base) else {
+            return Ok(());
+        };
+        let bad = crate::gate::boundary_violations(&changed, &forbid);
+        if bad.is_empty() {
+            return Ok(());
+        }
+        Err(WorkspaceError::InvalidState(format!(
+            "boundary:{stage}:{what}; changed since {}: {}",
+            &base[..base.len().min(12)],
+            bad.join(", ")
+        )))
+    }
+
     /// A stage with a skill completes only when this run has a document of
     /// that skill and every such document passes `doc check`.
     fn require_stage_documents(
@@ -1249,6 +1296,7 @@ impl WorkspaceStore for LocalWorkspace {
             .and_then(|key| self.state.issues.get(&key).map(|i| i.product_id.clone()))
             .unwrap_or_default();
         self.require_stage_documents(&session, idx, run_id, stage)?;
+        self.require_boundary(&session, run_id, stage)?;
         let gates = session
             .pipeline
             .stages
@@ -1502,112 +1550,6 @@ pub fn run_tool(
         .status()
         .map_err(|e| io_err(e.to_string()))?;
     Ok(status.code().unwrap_or(1))
-}
-
-pub fn run_intent_validate(
-    workspace: &Workspace,
-    path: &str,
-    format: &str,
-) -> Result<i32, WorkspaceError> {
-    run_intent_validate_opts(workspace, path, format, false, false)
-}
-
-/// The intent-lang CLI flag that pulls `@asis` intents into Z3 (feedback #20).
-fn asis_flag(include_asis: bool) -> String {
-    if include_asis {
-        "--include-asis".to_string()
-    } else {
-        String::new()
-    }
-}
-
-/// `merge=true` (feedback #14): instead of per-file `intent check` (which emits
-/// `W0010: realized_by references unknown declaration` for cross-file links),
-/// concatenate each product's `intents/*.intent` into one temp program and check
-/// it once — whole-program scope, no cross-file noise. Falls back to the normal
-/// per-file/dir behavior when the path implies no product `intents/` dir.
-///
-/// `include_asis=true` (feedback #20): pass `--include-asis` so `@asis` (legacy
-/// as-is) intents participate in Z3 instead of being `asis-skipped` — the
-/// migration case where "what legacy actually does" is exactly what to lock down.
-pub fn run_intent_validate_opts(
-    workspace: &Workspace,
-    path: &str,
-    format: &str,
-    merge: bool,
-    include_asis: bool,
-) -> Result<i32, WorkspaceError> {
-    let code = if merge {
-        run_intent_validate_merged(workspace, path, format, include_asis)?
-    } else {
-        let mut args = BTreeMap::new();
-        args.insert("path".into(), path.to_string());
-        args.insert("format".into(), format.to_string());
-        args.insert("include_asis".into(), asis_flag(include_asis));
-        run_tool(workspace, "intent-validate", &args)?
-    };
-    if code != 0 {
-        return Ok(code);
-    }
-    let findings = crate::intent_goal_trace::check_products_goal_trace(&workspace.root, path)
-        .map_err(WorkspaceError::InvalidState)?;
-    if findings.is_empty() {
-        return Ok(0);
-    }
-    if format == "json" {
-        crate::intent_goal_trace::print_goal_trace_json(&findings);
-    } else {
-        crate::intent_goal_trace::print_goal_trace_text(&findings);
-    }
-    Ok(1)
-}
-
-/// Merged whole-program `intent check` per product (feedback #14). Returns the
-/// worst exit code across products; falls back to a plain per-file/dir check when
-/// the path implies no product `intents/` dir (e.g. a single `.intent` file).
-fn run_intent_validate_merged(
-    workspace: &Workspace,
-    path: &str,
-    format: &str,
-    include_asis: bool,
-) -> Result<i32, WorkspaceError> {
-    let products = crate::intent_goal_trace::product_intent_dirs(&workspace.root, path)
-        .map_err(WorkspaceError::InvalidState)?;
-    if products.is_empty() {
-        let mut args = BTreeMap::new();
-        args.insert("path".into(), path.to_string());
-        args.insert("format".into(), format.to_string());
-        args.insert("include_asis".into(), asis_flag(include_asis));
-        return run_tool(workspace, "intent-validate", &args);
-    }
-    let mut worst = 0;
-    for (product, intents_dir) in products {
-        let merged = crate::intent_goal_trace::merge_product_intents(&intents_dir)
-            .map_err(WorkspaceError::InvalidState)?;
-        if merged.trim().is_empty() {
-            continue;
-        }
-        let tmp = std::env::temp_dir().join(format!(
-            "popsicle-merged-{}-{}-{}.intent",
-            product,
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        fs::write(&tmp, &merged).map_err(io_err)?;
-        let mut args = BTreeMap::new();
-        args.insert("path".into(), tmp.to_string_lossy().into_owned());
-        args.insert("format".into(), format.to_string());
-        args.insert("include_asis".into(), asis_flag(include_asis));
-        let code = run_tool(workspace, "intent-validate", &args);
-        let _ = fs::remove_file(&tmp);
-        if code? != 0 {
-            worst = 1;
-        }
-    }
-    Ok(worst)
 }
 
 /// One-time import when a workspace still has Phase 1 `state.tsv` but no `state.db`.
@@ -2753,6 +2695,15 @@ impl crate::CliDomain for WorkspaceDomain {
                 self.store.backend().describe(&self.store.workspace),
             ),
             (
+                "intent_cli".into(),
+                match crate::intent_cli::require_intent(&self.store.workspace.root) {
+                    Ok(bin) => crate::intent_cli::intent_version(&bin)
+                        .map(|(v, _)| format!("{v} ({})", bin.display()))
+                        .unwrap_or_default(),
+                    Err(e) => format!("unusable: {e}"),
+                },
+            ),
+            (
                 "pipelines_ignored_local_copies".into(),
                 serde_json::to_string(&crate::intent_coder_resolve::ignored_local_pipelines(
                     &self.store.workspace.root,
@@ -2870,31 +2821,23 @@ impl crate::CliDomain for WorkspaceDomain {
             });
         }
         if tool == "intent-validate" {
-            let path = args.get("path").map(String::as_str).unwrap_or("");
+            let path = args.get("path").map(String::as_str).unwrap_or("products");
             let format = args.get("format").map(String::as_str).unwrap_or("json");
-            let merge = matches!(
-                args.get("merge").map(String::as_str),
-                Some("true" | "1" | "yes")
-            );
-            // feedback #20: accept `include_asis=true|1|yes` or the raw flag string
-            // (`--include-asis`); pulls @asis intents into Z3 instead of skipping them.
             let include_asis = matches!(
                 args.get("include_asis").map(String::as_str),
-                Some("true" | "1" | "yes" | "--include-asis")
+                Some("true" | "1" | "yes")
             );
-            let code =
-                run_intent_validate_opts(&self.store.workspace, path, format, merge, include_asis)
-                    .map_err(|e| match e {
-                WorkspaceError::NotFound(name) => crate::CliError::actionable(
-                    "not-found",
-                    tool,
-                    "run `popsicle admin sync-intent-coder` or add intent-coder/tools/<name>/tool.yaml",
-                    format!("unknown tool: {name}"),
-                ),
+            let code = crate::intent_cli::validate(
+                &self.store.workspace.root,
+                path,
+                format,
+                include_asis,
+            )
+            .map_err(|e| match e {
                 WorkspaceError::InvalidState(msg) => crate::CliError::actionable(
-                    "invalid-args",
+                    "intent",
                     tool,
-                    format!("popsicle tool run {tool} --help"),
+                    "install intent >= 0.3 and check `intent.version` in .popsicle/project.yaml",
                     &msg,
                 ),
                 other => ws_err(other),

@@ -58,12 +58,6 @@ pub fn validate_bugfix_create(
         ));
     }
 
-    if touches_intent_spec_content(&haystack) {
-        return Err(WorkspaceError::InvalidState(
-            "fix-regression-gate:intent-content:description 触达 products/*/intents 或 realized_by；请用 feature-spec、doc-retro-spec，或 spec 已定后 feature-delivery / migration-slice-delivery + --tasks".into(),
-        ));
-    }
-
     if touches_intent_coder_skill_chain(&haystack) {
         return Err(WorkspaceError::InvalidState(
             "fix-regression-gate:skill-chain:description 触达 intent-coder 技能链；请用 arch-decision 或 feature-spec，见 issue-author/guide.md".into(),
@@ -77,25 +71,6 @@ pub fn validate_bugfix_create(
     }
 
     Ok(())
-}
-
-fn touches_intent_spec_content(haystack: &str) -> bool {
-    if haystack.contains("realized_by") {
-        return true;
-    }
-    if haystack.contains("acceptance.intent")
-        || haystack.contains("contracts.intent")
-        || haystack.contains("invariants.intent")
-    {
-        return true;
-    }
-    if haystack.contains("/intents/") || haystack.contains("intents/*.intent") {
-        return true;
-    }
-    if haystack.contains("products/") && haystack.contains(".intent") {
-        return true;
-    }
-    false
 }
 
 fn touches_intent_coder_skill_chain(haystack: &str) -> bool {
@@ -174,22 +149,15 @@ pub fn validate_slice_delivery_start(
 
         if related.is_empty() {
             return Err(WorkspaceError::InvalidState(format!(
-                "delivery-gate:no-related-intents:{task_id}:task frontmatter 缺少 related_intents"
+                "delivery-gate:no-related-intents:{task_id}:task frontmatter 缺少 related_intents（写法 `<产品>/<域>#<intent>[/<子句>]`）"
             )));
         }
-
-        let intent_ok = related.iter().any(|reference| {
-            crate::workspace_readers::resolve_intent_ref(
-                workspace_root,
-                reference,
-                Some(product_id),
-            )
-            .is_ok()
-        });
-        if !intent_ok {
-            return Err(WorkspaceError::InvalidState(format!(
-                "delivery-gate:intent-missing:{task_id}:related_intents 须在 products/{product_id}/intents/ 可解析"
-            )));
+        for reference in &related {
+            crate::intent_cli::resolve_reference(workspace_root, reference).map_err(|e| {
+                WorkspaceError::InvalidState(format!(
+                    "delivery-gate:intent-missing:{task_id}:{reference} 不可解析（{e}）；先用规约类流水线写好 intent"
+                ))
+            })?;
         }
     }
 
@@ -221,18 +189,18 @@ task_id: T-CU-0099
 title: "gate test task"
 journey_stage: daily-ops
 related_intents:
-  - acceptance.intent#GateTestIntent
+  - cli-ux/gate#GateTestIntent/ok
 ---
 # gate test
 "#,
         )
         .expect("task file");
         fs::write(
-            root.join("products/cli-ux/intents/acceptance.intent"),
+            root.join("products/cli-ux/intents/gate.intent"),
             r#"type GateTestResult { ok: Bool }
 intent GateTestIntent(r: GateTestResult) {
   require true
-  ensure r.ok' == true
+  ensure ok: r.ok' == true
 }
 "#,
         )
@@ -260,20 +228,6 @@ intent GateTestIntent(r: GateTestResult) {
         )
         .expect_err("expected reject");
         assert!(err.to_string().contains("fix-regression-gate:product-type"));
-    }
-
-    #[test]
-    fn bugfix_rejects_intent_content() {
-        let err = validate_bugfix_create(
-            "bug",
-            Some("bugfix"),
-            "补链",
-            "为 contracts.intent 补 realized_by",
-        )
-        .expect_err("expected reject");
-        assert!(err
-            .to_string()
-            .contains("fix-regression-gate:intent-content"));
     }
 
     #[test]
@@ -342,9 +296,27 @@ intent GateTestIntent(r: GateTestResult) {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// The gate resolves references with `intent symbols`; without intent
+    /// >= 0.3 the test cannot run. `POPSICLE_REQUIRE_INTENT=1` (CI) makes a
+    /// missing binary a failure instead of a skip.
+    fn intent_available(root: &std::path::Path) -> bool {
+        let ok = crate::intent_cli::require_intent(root).is_ok();
+        assert!(
+            ok || std::env::var_os("POPSICLE_REQUIRE_INTENT").is_none(),
+            "POPSICLE_REQUIRE_INTENT is set but intent >= 0.3 is unavailable"
+        );
+        if !ok {
+            eprintln!("skipping: intent >= 0.3 not available (set INTENT_BIN)");
+        }
+        ok
+    }
+
     #[test]
     fn start_passes_when_description_cites_linked_task() {
         let root = gate_fixture_root();
+        if !intent_available(&root) {
+            return;
+        }
         let links = vec![IssueTaskLink {
             issue_key: "PROJ-X".into(),
             role: "linked".into(),
@@ -356,6 +328,37 @@ intent GateTestIntent(r: GateTestResult) {
         }];
         validate_slice_delivery_start(&root, "cli-ux", "实现 T-CU-0099 门禁", &links)
             .expect("gate should pass");
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod reference_tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn start_rejects_a_reference_that_does_not_resolve() {
+        let root = std::env::temp_dir().join(format!("popsicle-gate-ref-{}", std::process::id()));
+        let task_dir = root.join("products/cli-ux/tasks/daily-ops");
+        fs::create_dir_all(&task_dir).unwrap();
+        fs::create_dir_all(root.join("products/cli-ux/intents")).unwrap();
+        fs::write(
+            task_dir.join("T-CU-0100-x.md"),
+            "---\ntask_id: T-CU-0100\ntitle: x\njourney_stage: daily-ops\nrelated_intents:\n  - acceptance.intent#Old\n---\n# x\n",
+        )
+        .unwrap();
+        let links = vec![IssueTaskLink {
+            issue_key: "PROJ-X".into(),
+            role: "linked".into(),
+            task_id: Some("T-CU-0100".into()),
+            proposed_title: None,
+            journey_stage: None,
+            source: "test".into(),
+            sort_order: 0,
+        }];
+        let err = validate_slice_delivery_start(&root, "cli-ux", "T-CU-0100", &links).unwrap_err();
+        assert!(err.to_string().contains("intent-missing"), "{err}");
         let _ = fs::remove_dir_all(&root);
     }
 }

@@ -218,41 +218,6 @@ pub fn scan_intents(workspace_root: &Path, product: &str) -> Result<IntentGraph,
         }
     }
 
-    #[cfg(feature = "ui")]
-    {
-        if let Some(source) = read_merged_intent_sources(&intents_dir) {
-            match crate::intent_visualizer::render_product_diagrams(&source) {
-                Ok(diagrams) => {
-                    let mermaid = diagrams
-                        .iter()
-                        .find(|d| d.id == "goal-graph")
-                        .map(|d| d.mermaid.clone())
-                        .or_else(|| diagrams.first().map(|d| d.mermaid.clone()));
-                    return Ok(IntentGraph {
-                        blocks,
-                        mermaid,
-                        diagrams,
-                        source: "visualizer".into(),
-                        parse_error: None,
-                    });
-                }
-                Err(e) => {
-                    let graph = IntentGraph {
-                        blocks: blocks.clone(),
-                        mermaid: None,
-                        diagrams: Vec::new(),
-                        source: "fallback".into(),
-                        parse_error: Some(e),
-                    };
-                    return Ok(IntentGraph {
-                        mermaid: Some(intent_fallback_mermaid(&graph)),
-                        ..graph
-                    });
-                }
-            }
-        }
-    }
-
     Ok({
         let graph = IntentGraph {
             blocks,
@@ -266,35 +231,6 @@ pub fn scan_intents(workspace_root: &Path, product: &str) -> Result<IntentGraph,
             ..graph
         }
     })
-}
-
-#[cfg(feature = "ui")]
-fn read_merged_intent_sources(intents_dir: &Path) -> Option<String> {
-    if !intents_dir.is_dir() {
-        return None;
-    }
-    let mut paths: Vec<PathBuf> = fs::read_dir(intents_dir)
-        .ok()?
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("intent"))
-        .collect();
-    if paths.is_empty() {
-        return None;
-    }
-    paths.sort();
-    let mut merged = String::new();
-    for path in paths {
-        if let Ok(content) = fs::read_to_string(&path) {
-            merged.push_str(&content);
-            merged.push('\n');
-        }
-    }
-    if merged.trim().is_empty() {
-        None
-    } else {
-        Some(merged)
-    }
 }
 
 /// Resolve a CLI/UI product id, accepting legacy slice-style spec names.

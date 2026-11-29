@@ -757,14 +757,14 @@ task_id: T-CU-0098
 title: "local gate task"
 journey_stage: daily-ops
 related_intents:
-  - acceptance.intent#LocalGateIntent
+  - cli-ux/gate#LocalGateIntent
 ---
 # local gate
 "#,
     )
     .expect("task");
     fs::write(
-        root.join("products/cli-ux/intents/acceptance.intent"),
+        root.join("products/cli-ux/intents/gate.intent"),
         r#"type LocalGateResult { ok: Bool }
 intent LocalGateIntent(r: LocalGateResult) {
   require true
@@ -862,6 +862,15 @@ fn slice_delivery_start_requires_task_id_in_description() {
 #[test]
 fn slice_delivery_start_passes_with_valid_links_and_description() {
     let root = temp_workspace();
+    // References resolve through `intent symbols` (intent >= 0.3).
+    if cli_ux::intent_cli::require_intent(&root).is_err() {
+        assert!(
+            std::env::var_os("POPSICLE_REQUIRE_INTENT").is_none(),
+            "POPSICLE_REQUIRE_INTENT is set but intent >= 0.3 is unavailable"
+        );
+        eprintln!("skipping: intent >= 0.3 not available (set INTENT_BIN)");
+        return;
+    }
     write_slice_delivery_gate_product(&root);
     let mut store = LocalWorkspace::open_at(root.clone()).expect("open");
     let issue = store
@@ -1119,5 +1128,87 @@ fn closing_without_a_completed_run_needs_a_reason() {
         .expect("close with a reason");
     assert_eq!(closed.status, "done");
     assert!(closed.description.contains("与 PROJ-9 重复"));
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn delivery_run_may_not_change_requirements() {
+    let root = temp_workspace();
+    write_approval_mode(&root, "auto");
+    write_pipeline(
+        &root,
+        "test-delivery",
+        r#"name: test-delivery
+description: delivery boundary
+boundary: delivery
+stages:
+  - name: implement
+    description: code only
+"#,
+    );
+    let intents = root.join("products/cli-ux/intents");
+    fs::create_dir_all(&intents).unwrap();
+    fs::write(intents.join("product.intent"), "type T { a: Int }\n").unwrap();
+    let git = |args: &[&str]| {
+        let ok = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&root)
+            .output()
+            .expect("git")
+            .status
+            .success();
+        assert!(ok, "git {args:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["-c", "user.email=t@t", "-c", "user.name=t", "add", "-A"]);
+    git(&[
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "user.name=t",
+        "commit",
+        "-qm",
+        "base",
+    ]);
+
+    let mut store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
+    let issue = store
+        .create_issue(
+            "technical",
+            "b",
+            "cli-ux",
+            Some("test-delivery"),
+            "medium",
+            "",
+            None,
+            &[],
+            &[],
+        )
+        .expect("create issue");
+    let run = store
+        .start_issue(&issue.key, "", "test-delivery")
+        .expect("start");
+    fs::write(
+        intents.join("product.intent"),
+        "type T { a: Int  b: Bool }\n",
+    )
+    .unwrap();
+    let err = store
+        .complete_stage("implement", &run.run_id, false)
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("boundary:implement")
+            && err.to_string().contains("product.intent"),
+        "{err}"
+    );
+    git(&[
+        "checkout",
+        "-q",
+        "--",
+        "products/cli-ux/intents/product.intent",
+    ]);
+    store
+        .complete_stage("implement", &run.run_id, false)
+        .expect("without requirement changes the stage completes");
     let _ = fs::remove_dir_all(root);
 }

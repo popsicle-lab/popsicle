@@ -39,7 +39,7 @@ install-intent:
 golden:
 	bash docs/baseline/2026-06-11/cli-ux-sqlite-phase2/run-all.sh
 
-# Intent validation over product specs (requires intent v0.1.1+ on PATH; Z3 bundled).
+# Intent validation over product specs (requires intent >= 0.3 on PATH or INTENT_BIN).
 intent:
 	cargo build -p cli-ux --no-default-features
 	./target/debug/popsicle tool run intent-validate path=products

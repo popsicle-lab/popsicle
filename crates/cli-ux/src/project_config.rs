@@ -277,6 +277,17 @@ pub struct CheckAssert {
     pub value: serde_yaml::Value,
 }
 
+/// Paths a pipeline boundary forbids, in addition to the defaults.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct BoundaryConfig {
+    /// Extra globs delivery runs may not change.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub delivery_forbid: Vec<String>,
+    /// Extra globs spec runs may not change (e.g. acceptance wiring code).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spec_forbid: Vec<String>,
+}
+
 /// The requirements toolchain this project expects.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct IntentConfig {
@@ -312,9 +323,15 @@ pub struct ProjectConfig {
     pub git: GitConfig,
     #[serde(default, skip_serializing_if = "is_default_intent")]
     pub intent: IntentConfig,
+    #[serde(default, skip_serializing_if = "is_default_boundaries")]
+    pub boundaries: BoundaryConfig,
     /// Named checks referenced by pipeline gates.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub checks: BTreeMap<String, CheckBinding>,
+}
+
+fn is_default_boundaries(c: &BoundaryConfig) -> bool {
+    *c == BoundaryConfig::default()
 }
 
 fn is_default_intent(c: &IntentConfig) -> bool {
@@ -330,6 +347,7 @@ impl Default for ProjectConfig {
             workflow: WorkflowConfig::default(),
             git: GitConfig::default(),
             intent: IntentConfig::default(),
+            boundaries: BoundaryConfig::default(),
             checks: BTreeMap::new(),
         }
     }

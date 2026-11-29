@@ -32,8 +32,8 @@ pub use domain::{PipelineRun, PipelineRunStatus, Skill, SkillStatus, Stage, Stag
 pub use inspect::{PipelineStatusSnapshot, StageSnapshot};
 pub use issue::{Issue, IssueType};
 pub use loader::{
-    load_pipelines_dir, load_skill, load_skills_dir, AssertGate, GateSpec, LoadError, LoadedSkill,
-    ManifestRecomputesGate, PipelineDef, PipelineStageDef, SkillArtifact,
+    load_pipelines_dir, load_skill, load_skills_dir, AssertGate, Boundary, GateSpec, LoadError,
+    LoadedSkill, ManifestRecomputesGate, PipelineDef, PipelineStageDef, SkillArtifact,
     SKILL_LOAD_SCHEMA_VERSION,
 };
 pub use memory_layer::{MemoriesLayer, Memory};

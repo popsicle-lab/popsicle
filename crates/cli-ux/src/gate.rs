@@ -141,6 +141,57 @@ fn tail(s: &str, lines: usize) -> String {
     all[all.len().saturating_sub(lines)..].join("\n")
 }
 
+/// Paths a delivery run may never change: the requirements.
+pub const DELIVERY_FORBID: &[&str] = &["products/**/*.intent"];
+/// Paths a spec run may never change: the acceptance bindings.
+pub const SPEC_FORBID: &[&str] = &["**/*.intent.bind.toml"];
+
+/// Minimal glob: `**` spans directories, `*` stays within one segment.
+pub fn glob_match(pattern: &str, path: &str) -> bool {
+    fn seg(p: &str, s: &str) -> bool {
+        match p.split_once('*') {
+            None => p == s,
+            Some((head, tail)) => {
+                s.starts_with(head) && (head.len()..=s.len()).any(|i| seg(tail, &s[i..]))
+            }
+        }
+    }
+    fn go(p: &[&str], s: &[&str]) -> bool {
+        match (p.first(), s.first()) {
+            (None, None) => true,
+            (Some(&"**"), _) => go(&p[1..], s) || (!s.is_empty() && go(p, &s[1..])),
+            (Some(pp), Some(ss)) => seg(pp, ss) && go(&p[1..], &s[1..]),
+            _ => false,
+        }
+    }
+    let p: Vec<&str> = pattern.split('/').collect();
+    let s: Vec<&str> = path.split('/').collect();
+    go(&p, &s)
+}
+
+/// Files changed since `base` (committed, staged, unstaged and untracked).
+pub fn changed_since(root: &Path, base: &str) -> Option<Vec<String>> {
+    let mut out: Vec<String> = git(root, &["diff", "--name-only", base])?
+        .lines()
+        .map(str::to_string)
+        .collect();
+    if let Some(untracked) = git(root, &["ls-files", "--others", "--exclude-standard"]) {
+        out.extend(untracked.lines().map(str::to_string));
+    }
+    out.sort();
+    out.dedup();
+    Some(out)
+}
+
+/// Changed files a boundary forbids.
+pub fn boundary_violations(changed: &[String], forbid: &[String]) -> Vec<String> {
+    changed
+        .iter()
+        .filter(|f| forbid.iter().any(|g| glob_match(g, f)))
+        .cloned()
+        .collect()
+}
+
 fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
     let started_at = now();
     let (commit, dirty) = head_commit(ctx.root);
@@ -528,6 +579,31 @@ mod tests {
         ));
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn globs() {
+        assert!(glob_match(
+            "products/**/*.intent",
+            "products/catalog/intents/product.intent"
+        ));
+        assert!(glob_match(
+            "products/**/*.intent",
+            "products/catalog/intents/concepts/c.intent"
+        ));
+        assert!(!glob_match(
+            "products/**/*.intent",
+            "products/catalog/intents/x.intent.bind.toml"
+        ));
+        assert!(glob_match(
+            "**/*.intent.bind.toml",
+            "products/catalog/accept/product.intent.bind.toml"
+        ));
+        assert!(glob_match("**/*.intent.bind.toml", "a.intent.bind.toml"));
+        assert!(!glob_match(
+            "services/*/accept/**",
+            "services/catalog/internal/x.go"
+        ));
     }
 
     fn ctx<'a>(root: &'a Path, checks: &'a BTreeMap<String, CheckBinding>) -> GateContext<'a> {

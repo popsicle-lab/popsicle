@@ -6,9 +6,9 @@ mod daemon;
 pub mod gate;
 pub mod global_config;
 pub mod i18n;
+pub mod intent_cli;
 mod intent_coder_bundle;
 mod intent_coder_resolve;
-mod intent_goal_trace;
 mod pipeline_gate;
 mod pipeline_taxonomy;
 pub mod project_config;
@@ -17,12 +17,6 @@ mod telemetry_bridge;
 pub mod workflow_catalog;
 pub mod workspace;
 pub mod workspace_readers;
-
-#[cfg(feature = "ui")]
-mod intent_visualizer;
-
-#[cfg(feature = "ui")]
-mod mermaid_sanitize;
 
 #[cfg(feature = "ui")]
 pub mod ui;
@@ -1473,6 +1467,7 @@ fn one_stage_pipeline(name: &str) -> PipelineDef {
         }],
         keywords: vec![],
         scale: None,
+        boundary: None,
     }
 }
 
@@ -1502,5 +1497,6 @@ fn two_stage_pipeline() -> PipelineDef {
         ],
         keywords: vec![],
         scale: None,
+        boundary: None,
     }
 }

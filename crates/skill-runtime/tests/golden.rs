@@ -166,6 +166,7 @@ fn golden_006_pipeline_session_stage_advance() {
         ],
         keywords: vec![],
         scale: None,
+        boundary: None,
     };
     let mut session = PipelineSession::new_pending("g6-run", pipeline);
     session.start().unwrap();

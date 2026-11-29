@@ -220,6 +220,19 @@ pub struct PipelineDef {
     pub keywords: Vec<String>,
     #[serde(default)]
     pub scale: Option<String>,
+    /// Which artifacts this pipeline may not change (anti-collusion):
+    /// `delivery` runs may not touch requirements, `spec` runs may not touch
+    /// acceptance bindings. Checked against the run's base commit at every
+    /// stage completion.
+    #[serde(default)]
+    pub boundary: Option<Boundary>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Boundary {
+    Delivery,
+    Spec,
 }
 
 impl PipelineDef {
