@@ -49,7 +49,7 @@ artifacts:
 
   - type: acceptance-intent-seed
     template: templates/acceptance-intent-seed.intent
-    file_pattern: "{slug}.<域>.intent"
+    file_pattern: "{slug}.acceptance-seed.intent"
     description: "单文件多 block。每个 block 名格式 `T-XXXX-<short-desc>`，与 task_id 双射。最终合并到 `products/{target_product}/intents/<域>.intent`。"
 
   - type: pdr-skeleton

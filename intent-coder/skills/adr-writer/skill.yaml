@@ -34,7 +34,7 @@ artifacts:
     description: "固化检查（决策完整性 / Consequences 文件落地性 / Intent Impact 一致 / CADR 合规 / 审批记录）+ 解锁动作清单。固化本身是副作用——直接把 ADR 骨架文件 Status 改 Accepted。"
 
   - type: unlocked-contracts-intent
-    template: templates/unlocked-<域>.intent
+    template: templates/unlocked-contracts.intent
     file_pattern: "{slug}.contracts-unlocked.intent"
     description: "解锁后的 contracts 种子：goal 注释从 `[Awaiting ADR-XXXX]` 更新为 ADR Accepted，并列出现在可由 intent-spec-writer 收紧进 acceptance/invariants 的逻辑保证。"
 

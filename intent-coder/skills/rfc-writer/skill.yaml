@@ -35,7 +35,7 @@ artifacts:
 
   - type: contracts-intent-seed
     template: templates/contracts-intent-seed.intent
-    file_pattern: "{slug}.<域>.intent"
+    file_pattern: "{slug}.contracts-seed.intent"
     description: "<域>.intent 种子，goal 块 + `[Awaiting ADR-XXXX]` 注释。adr-writer 把对应 ADR 固化为 Accepted 后解锁，再交 intent-spec-writer 收紧合并。"
 
   - type: adr-skeleton
