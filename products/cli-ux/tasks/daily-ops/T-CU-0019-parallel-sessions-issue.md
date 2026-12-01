@@ -13,10 +13,11 @@ prerequisites:
   - "已 popsicle init（project.yaml 含 workspace_id）"
   - "存储为行级事务（ADR-033）"
 related_intents:
-  - "collaboration.intent#CollabI1OneActiveRunPerIssue"
-  - "collaboration.intent#CollabI2OneActiveClaimPerStage"
-  - "collaboration.intent#CollabI3ExpiredClaimIsNoClaim"
-  - "collaboration.intent#CollabI4StageCompleteRespectsClaim"
+  - "cli-ux/collaboration#CollabI1OneActiveRunPerIssue"
+  - "cli-ux/collaboration#CollabI2OneActiveClaimPerStage"
+  - "cli-ux/collaboration#CollabI3ExpiredClaimIsNoClaim"
+  - "cli-ux/collaboration#CollabI4StageCompleteRespectsClaim"
+  - "cli-ux/collaboration#CollabI5StaleBaseBlocksPromotion"
 related_next_tasks:
   - T-CU-0020
   - T-CU-0021

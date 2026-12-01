@@ -12,7 +12,8 @@ involved_features: ["cli", "workspace", "storage"]
 prerequisites:
   - "已安装 popsicle CLI"
 related_intents:
-  - "collaboration.intent#CollabI9WorkspaceStateOutsideRepo"
+  - "cli-ux/collaboration#CollabI8ConcurrentIssueCreateDistinct"
+  - "cli-ux/collaboration#CollabI9WorkspaceStateOutsideRepo"
 related_next_tasks:
   - T-CU-0019
   - T-CU-0021

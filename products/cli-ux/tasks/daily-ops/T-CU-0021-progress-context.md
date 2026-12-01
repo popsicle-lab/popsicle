@@ -12,7 +12,7 @@ involved_features: ["cli", "context", "run-notes"]
 prerequisites:
   - "已 popsicle init（project.yaml 含 workspace_id）"
 related_intents:
-  - "collaboration.intent#CollabI10UnackedContextMarkBlocksPromotion"
+  - "cli-ux/collaboration#CollabI10UnackedContextMarkBlocksPromotion"
 related_next_tasks:
   - T-CU-0019
 fact_cite:
