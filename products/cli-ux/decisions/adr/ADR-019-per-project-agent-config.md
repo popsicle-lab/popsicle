@@ -1,6 +1,7 @@
 # ADR-019 · Per-project agent config (yaml + AGENTS.md + Settings UI)
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: PDR-010（AGENTS.md 受管区块与 popsicle guide）
 > **Date**: 2026-06-11
 > **Product**: cli-ux / slice-4-ui
 > **Generated-by**: cutover-author（PROJ-37）

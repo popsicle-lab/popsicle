@@ -369,6 +369,54 @@ intent WebApprovalGoesThroughStageComplete(r: WebApprovalResult) {
   ensure r.blockedWhileClaimed' == true     // 别的会话持有未过期认领时不能审批（CollabI4）
 }
 
+type GuideResult {
+  commandsListed: Bool
+  pipelinesFromBundledYaml: Bool
+  skillsFromSkillYaml: Bool
+}
+
+type AgentsMdSyncResult {
+  managedRegionReplaced: Bool
+  userContentKept: Bool
+  sameTemplateForRepoAndInit: Bool
+}
+
+// ---- Block 22 ----
+// task:          T-CU-0024
+// pdr:           PDR-010
+// journey_stage: daily-ops
+// source:        PDR-010 § Intent Mapping row 1
+// query_anchors:
+//   - "完整命令表在哪看？"
+//   - "该用哪个 pipeline？"
+//   - "有哪些技能、各产出什么文档？"
+@source("PDR-010", section: "Intent Mapping row 1")
+@tobe
+intent GuideServesReferenceFromBinary(r: GuideResult) {
+  require true
+  ensure r.commandsListed' == true            // popsicle guide commands
+  ensure r.pipelinesFromBundledYaml' == true  // popsicle guide pipelines：由 pipeline yaml 生成
+  ensure r.skillsFromSkillYaml' == true       // popsicle guide skills：由 skill.yaml 生成
+}
+
+// ---- Block 23 ----
+// task:          T-CU-0024
+// pdr:           PDR-010
+// journey_stage: daily-ops
+// source:        PDR-010 § Intent Mapping row 2
+// query_anchors:
+//   - "AGENTS.md 哪部分会被 popsicle 改写？"
+//   - "我自己加在 AGENTS.md 里的内容会丢吗？"
+//   - "仓库的 AGENTS.md 和 init 写的是同一份吗？"
+@source("PDR-010", section: "Intent Mapping row 2")
+@tobe
+intent AgentsMdManagedRegionSynced(r: AgentsMdSyncResult) {
+  require true
+  ensure r.managedRegionReplaced' == true     // 受管区块整体替换为模板
+  ensure r.userContentKept' == true           // 区块外内容原样保留
+  ensure r.sameTemplateForRepoAndInit' == true
+}
+
 // ---- Examples（strict S0002；Bool 结果类型取 false→true 验收路径）----
 
 example InitShowsNextStep "InitShowsNextStep 验收路径" {
@@ -459,4 +507,14 @@ example InboxListsActionableItems "InboxListsActionableItems 验收路径" {
 example WebApprovalGoesThroughStageComplete "WebApprovalGoesThroughStageComplete 验收路径" {
   given:  { r.sameCommandAsCli: false, r.machineGatesRun: false, r.blockedWhileClaimed: false }
   expect: { r.sameCommandAsCli': true, r.machineGatesRun': true, r.blockedWhileClaimed': true }
+}
+
+example GuideServesReferenceFromBinary "GuideServesReferenceFromBinary 验收路径" {
+  given:  { r.commandsListed: false, r.pipelinesFromBundledYaml: false, r.skillsFromSkillYaml: false }
+  expect: { r.commandsListed': true, r.pipelinesFromBundledYaml': true, r.skillsFromSkillYaml': true }
+}
+
+example AgentsMdManagedRegionSynced "AgentsMdManagedRegionSynced 验收路径" {
+  given:  { r.managedRegionReplaced: false, r.userContentKept: false, r.sameTemplateForRepoAndInit: false }
+  expect: { r.managedRegionReplaced': true, r.userContentKept': true, r.sameTemplateForRepoAndInit': true }
 }

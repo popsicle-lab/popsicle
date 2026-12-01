@@ -38,6 +38,7 @@
 | T-CU-0021 | daily-ops | 生成项目进度上下文（popsicle context / run note） | CollabI10 |
 | T-CU-0022 | daily-ops | 本地 HTTP API、`popsicle ui` 与 `--server` | CollabI12DaemonListensOnLoopbackOnly / CollabI13ApiMatchesCli |
 | T-CU-0023 | daily-ops | 在网页首页处理需要我的事项（待办与审批） | InboxListsActionableItems / WebApprovalGoesThroughStageComplete |
+| T-CU-0024 | daily-ops | 用 popsicle guide 查命令、pipeline 与技能目录 | GuideServesReferenceFromBinary / AgentsMdManagedRegionSynced |
 
 ## 命名约定
 

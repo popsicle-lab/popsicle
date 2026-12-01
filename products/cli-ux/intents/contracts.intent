@@ -34,6 +34,8 @@ goal "CLI shell delegates domain behavior to domain crates" {
     WorkspaceSwitcherListsLocalWorkspaces,
     InboxListsActionableItems,
     WebApprovalGoesThroughStageComplete,
+    GuideServesReferenceFromBinary,
+    AgentsMdManagedRegionSynced,
     SelfHostSmokeUsesCurrentWorkspaceBinary
   ]
 }

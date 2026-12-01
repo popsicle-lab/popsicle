@@ -1,6 +1,7 @@
 # ADR-017 · intent-coder embedded bundle + install path
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: PDR-010（AGENTS.md 受管区块与 popsicle guide）
 > **Date**: 2026-06-11
 > **Product**: cli-ux
 > **Generated-by**: PROJ-34
