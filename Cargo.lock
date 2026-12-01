@@ -204,7 +204,7 @@ dependencies = [
 
 [[package]]
 name = "cli-ux"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "api-spec",
  "artifact-system",
