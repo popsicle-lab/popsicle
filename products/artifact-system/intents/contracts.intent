@@ -30,26 +30,11 @@ goal "guard upstream 判定经 artifact-owned 端口注入且回传 GuardResult"
 
 // 接口（语义层，技术形式 [ADR-004 Accepted 2026-06-09]）：
 //   check_guard 对任意 guard 字符串恒返回 GuardResult（passed=true/false）或 InvalidSkillDef 错误，永不 panic。
-//   extractor 的正则路径 total 化：Regex 构造与 captures 不再 unwrap（19 处 production unwrap → 编译期常量 + ?/ok_or）。
-goal "guard 与 extractor 对任意输入全函数、不 panic" {
-  rationale: "unsafe-risk-report：extractor.rs 19 处 production unwrap（Regex::new().unwrap() + post-find .captures().unwrap()）；迁移到 crates/artifact-system 须 total 化，使任一文档输入不会 panic 把整个 run 带崩"
-  stakeholder: ["ai-coding-agent", "security", "migration"]
-  measure: "check_guard 对未知 guard 字符串返回 InvalidSkillDef（guard.rs:92-95 语义保持）；extractor 三函数对无匹配文档返回空 Vec、对任意输入不 panic；0 production unwrap"
-  realized_by: [UnknownGuardIsInvalid, EvaluateGuard, ExtractPreservesKind]
-}
-
-// ------------------------------------------------------------
-// 契约 3：ContextLayer 注册 + 确定性装配序
-// ------------------------------------------------------------
-
-// 接口（语义层，技术形式 [ADR-004 Accepted 2026-06-09]）：
-//   trait ContextLayer 由 artifact-system 导出；register_layer(Box<dyn ContextLayer>) 运行时注册（skill-runtime 注册 MemoriesLayer）。
-//   assemble_layers 按多级确定性键排序：Relevance 降序 → 固定优先级 → 稳定 layer id（不依赖 HashMap 迭代序）。
-goal "ContextLayer 运行时注册且装配序确定性、与注册顺序无关" {
-  rationale: "arch-debate 方案 A：MemoriesLayer 依赖 memory 故由 skill-runtime 运行时注册；为保 golden 对账，装配序必须确定，不得受注册/迭代顺序影响"
-  stakeholder: ["ai-coding-agent", "migration"]
-  measure: "register_layer 后 assemble_layers 输出顺序由 (Relevance 降序, 固定优先级, 稳定 id) 唯一决定；同一组 layer 任意注册顺序产出同一装配序；High→全文/Low→摘要语义保持（context.rs:52-77）"
-  realized_by: [ContextAssemblyOrdersByRelevance]
+goal "guard 对任意输入全函数、不 panic" {
+  rationale: "doc check 对任意文档与 guard 字符串都必须给出结论，不能 panic 把整个 run 带崩"
+  stakeholder: ["ai-coding-agent", "security"]
+  measure: "check_guard 对未知 guard 字符串返回 InvalidSkillDef；对任意输入不 panic"
+  realized_by: [UnknownGuardIsInvalid, EvaluateGuard]
 }
 
 // ============================================================
@@ -57,6 +42,6 @@ goal "ContextLayer 运行时注册且装配序确定性、与注册顺序无关"
 //   - 每个契约都有 goal（rationale/stakeholder/measure）且标 [ADR-004 Accepted 2026-06-09]
 //   - 每个 goal 的 realized_by 指向 acceptance / invariants 中已声明的 safety / intent
 //   - 无性能/时间数字进入 goal 字段（D2）
-//   - 契约 2/3 的不变量（total / 装配序确定性）最终落 invariants.intent，由 intent-spec-writer 收紧
+//   - 契约 2 的不变量（total）落 invariants.intent
 //   - 单文件 `intent check` 会对 realized_by 报 W0010（跨文件引用）；合并 products/<product>/intents/ 后通过
 // ============================================================

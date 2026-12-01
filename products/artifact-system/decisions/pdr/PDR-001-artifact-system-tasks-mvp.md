@@ -1,6 +1,7 @@
 # PDR-001 · artifact-system tasks MVP（6 个文档制品 task 跨 5 旅程阶段）
 
 > **Status**: Proposed（待用户审批 → Accepted；Accepted 后永不修改 / charter 铁律 #2）
+> **Partially-Superseded-By**: PDR-002（上下文装配、条目抽取、WorkItem 改名已移除）
 > **Date**: 2026-06-09
 > **Stage**: `prd`（intent-coder migration-bootstrap pipeline, run `49989451-d311`）
 > **Target Product**: `artifact-system`

@@ -17,7 +17,6 @@ limits:
 related_intents:
   - "acceptance.intent#GuardChecklistCompleteIffNoUnchecked"
 related_next_tasks:
-  - T-AS-0004
   - T-AS-0005
 fact_cite:
   - "legacy guard.rs:79-90,173-266 (has_sections/checklist_complete/count_checkboxes)"
@@ -63,8 +62,7 @@ fact_cite:
 
 ## Related Next Tasks
 
-- **[T-AS-0004 - 我 prompt 装配让最相关文档给全文、次要给摘要](T-AS-0004-prompt-context-assembly.md)** — 文档过 guard 后怎么被装配
-- **[T-AS-0005 - 我 doc extract 抽不到条目 / guard 报未知类型时怎么排查](../troubleshooting/T-AS-0005-extract-and-guard-total.md)** — guard 收到未知类型时
+- **[T-AS-0005 - 我 doc check 报 guard 未知类型时怎么排查](../troubleshooting/T-AS-0005-guard-unknown-type.md)** — guard 收到未知类型时
 
 ---
 

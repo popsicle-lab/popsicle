@@ -9,8 +9,6 @@
 // ⚠️ 一文件一作用域（四规则#2）：本文件的 safety 会无条件附加到文件内**所有** intent（不限同类型参数）。
 //    intent-check Z3 实测证实：两个**不相交类型**的保持型 safety 同文件共存时，会互相 havoc 对方状态
 //    导致 false failure。故本文件只保留**单一**保持型不变量（GuardResultIsTotal）；
-//    TaskChunkRenamePreservesFields 移至 acceptance.intent（该文件无 safety，不产生 havoc），
-//    ContextOrderIndependentOfRegistration 因 intent-lang 无序列推理而剥离（见 intent-spec-report）。
 
 // ---- 领域类型（本文件自洽）----
 
@@ -29,7 +27,7 @@ safety UnknownGuardIsInvalid(g: GuardEval) {
 }
 
 // 绑定操作（使上述 safety 产生真实 VC；规则2/4）
-@source("ADR-004", section: "guard 与 extractor 对任意输入全函数、不 panic")
+@source("ADR-004", section: "guard 对任意输入全函数、不 panic")
 @tobe
 intent EvaluateGuard(g: GuardEval) {
   require true

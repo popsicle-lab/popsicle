@@ -1,6 +1,7 @@
 # ADR-004 · artifact-system 跨界接缝（guard 端口 / ContextLayer 注册 / DocumentRow 下沉）
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: PDR-002（上下文装配、条目抽取、WorkItem 改名已移除）
 > **Date**: 2026-06-09
 > **Product**: artifact-system
 > **Generated-by**: rfc-writer（骨架）→ adr-writer 固化
