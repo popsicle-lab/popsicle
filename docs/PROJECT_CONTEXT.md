@@ -13,7 +13,7 @@
 - **语言**：Rust（workspace，`rust-toolchain.toml` pin）
 - **前端**：Tauri 2 + React + TypeScript（`ui/`，`cargo build --features ui -p cli-ux`）
 - **形式化**：IntentLang + Z3（`intent-validate` / `make intent`）
-- **存储**：SQLite @ `.popsicle/state.db`（ADR-013 / ADR-032）；本仓库 `git.track_workspace: true`，`.popsicle/`（含 state、artifacts、runs）纳入 git
+- **存储**：SQLite @ `$POPSICLE_HOME/workspaces/<workspace_id>/`（ADR-033 / ADR-034）；仓库里只留 `.popsicle/project.yaml`（含 `workspace_id`），状态、阶段文档、证据不入 git
 
 ### 仓库布局（目标态）
 
@@ -49,7 +49,7 @@ Workspace members：`crates/*`（ADR-003）。
 
 | 层 | 路径 | 谁读 | 内容 |
 |---|---|---|---|
-| **Module tool guide** | `intent-coder/tools/<tool>/guide.md` → `init` 后 `.popsicle/modules/intent-coder/...` | 任意已 init 项目的 Agent | **自包含**操作约定；`action=guide` 打印全文 |
+| **Module tool guide** | `intent-coder/tools/<tool>/guide.md` → `init` 后工作目录 `cache/modules/intent-coder/...` | 任意已 init 项目的 Agent | **自包含**操作约定；`action=guide` 打印全文 |
 | **本仓库 product spec** | `products/<product>/`（如 `SPAN_SCHEMA.md`） | 仅 popsicle monorepo dogfood | IDD 字段表、ARCHITECTURE manifest、intent 追溯 |
 
 **反例（PROJ-75）**：在 `intent-coder/tools/telemetry/guide.md` 里写「monorepo 另有 `products/telemetry/SPAN_SCHEMA.md`」——会把**本仓库路径**塞进**公共分发物**，init 后的外部项目无法解析，且与「span schema 留在 products/」的定案矛盾。

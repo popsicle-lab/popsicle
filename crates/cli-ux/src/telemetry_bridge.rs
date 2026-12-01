@@ -143,9 +143,12 @@ fn base_attrs(run_id: &str, run_row: Option<&RunRow>) -> BTreeMap<String, String
     attrs
 }
 
+/// `[<state dir>/]artifacts/{run}/…` → run id.
 pub fn run_id_from_artifact_path(file_path: &str) -> Option<String> {
-    let prefix = ".popsicle/artifacts/";
-    let rest = file_path.strip_prefix(prefix)?;
+    let rest = match file_path.strip_prefix("artifacts/") {
+        Some(rest) => rest,
+        None => file_path.rsplit_once("/artifacts/")?.1,
+    };
     rest.split('/').next().map(str::to_string)
 }
 
@@ -156,7 +159,7 @@ pub fn gen_ai_hint(run_id: &str, doc_id: &str) -> String {
     )
 }
 
-/// `.popsicle/artifacts/{run}/{doc_id}.{skill}.md` → skill segment.
+/// `artifacts/{run}/{doc_id}.{skill}.md` → skill segment.
 fn skill_from_doc_path(file_path: &str) -> Option<String> {
     let name = file_path.rsplit('/').next()?;
     let without_md = name.strip_suffix(".md")?;
@@ -203,8 +206,10 @@ mod tests {
 
     #[test]
     fn parse_run_and_skill_from_artifact_path() {
-        let p = ".popsicle/artifacts/run-abc/doc-1.shadow-implementer.md";
+        let p = "artifacts/run-abc/doc-1.shadow-implementer.md";
         assert_eq!(run_id_from_artifact_path(p).as_deref(), Some("run-abc"));
+        let abs = "/home/u/.popsicle/workspaces/01J/artifacts/run-abc/doc-1.prd-writer.md";
+        assert_eq!(run_id_from_artifact_path(abs).as_deref(), Some("run-abc"));
         assert_eq!(
             skill_from_doc_path(p).as_deref(),
             Some("shadow-implementer")

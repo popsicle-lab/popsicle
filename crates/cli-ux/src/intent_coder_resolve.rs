@@ -1,8 +1,9 @@
 //! Unified intent-coder path resolution for skills and pipelines (ADR-017).
 //!
 //! Dogfood workspaces with live `intent-coder/module.yaml` at the repo root read
-//! skills and pipelines from that tree first; otherwise from the installed module
-//! under `.popsicle/modules/intent-coder/`, then the copy embedded in the binary.
+//! skills and pipelines from that tree first; otherwise from the module cache in
+//! the workspace state directory (`cache/modules/intent-coder/`, ADR-034), then
+//! the copy embedded in the binary.
 //!
 //! `.popsicle/pipelines/` is not an install location. A file there is used only
 //! when the project lists it in `workflow.pipeline_overrides` (a deliberate local
@@ -18,7 +19,7 @@ use crate::intent_coder_bundle::{embedded_pipeline_content, embedded_pipeline_na
 use crate::pipeline_taxonomy::{canonical_pipeline_name, deprecated_aliases_for};
 
 const LEGACY_PIPELINES_REL: &str = ".popsicle/pipelines";
-const MODULE_REL: &str = ".popsicle/modules/intent-coder";
+const MODULE_CACHE_REL: &str = "cache/modules/intent-coder";
 const LIVE_REL: &str = "intent-coder";
 
 /// Live intent-coder checkout at workspace root (dogfood monorepo).
@@ -30,19 +31,25 @@ pub fn legacy_pipelines_dir(root: &Path) -> PathBuf {
     root.join(LEGACY_PIPELINES_REL)
 }
 
-pub fn intent_coder_module_dir(root: &Path) -> PathBuf {
-    root.join(MODULE_REL)
+/// Module cache inside a workspace state directory.
+pub fn module_dir_in(state_dir: &Path) -> PathBuf {
+    state_dir.join(MODULE_CACHE_REL)
 }
 
-/// Skills directory: live root when present, else installed module.
+/// Module cache of the checkout at `root`; `None` without a `workspace_id`.
+pub fn intent_coder_module_dir(root: &Path) -> Option<PathBuf> {
+    storage::workspace_dir::state_dir(root)
+        .ok()
+        .map(|d| module_dir_in(&d))
+}
+
+/// Skills directory: live root when present, else the module cache.
 pub fn intent_coder_skills_dir(root: &Path) -> PathBuf {
-    if has_live_intent_coder_root(root) {
-        let live = root.join(LIVE_REL).join("skills");
-        if live.is_dir() {
-            return live;
-        }
+    let live = root.join(LIVE_REL).join("skills");
+    if has_live_intent_coder_root(root) && live.is_dir() {
+        return live;
     }
-    intent_coder_module_dir(root).join("skills")
+    intent_coder_module_dir(root).map_or(live, |m| m.join("skills"))
 }
 
 /// Where a pipeline definition came from.
@@ -52,7 +59,7 @@ pub enum PipelineSource {
     LiveRoot(PathBuf),
     /// `.popsicle/pipelines/`, listed in `workflow.pipeline_overrides`.
     Override(PathBuf),
-    /// `.popsicle/modules/intent-coder/pipelines/`.
+    /// `cache/modules/intent-coder/pipelines/` in the state directory.
     Module(PathBuf),
     /// The intent-coder snapshot compiled into this binary.
     Embedded,
@@ -114,7 +121,8 @@ pub fn resolve_pipeline(root: &Path, name: &str) -> Option<(PipelineSource, Stri
             return read(&p).map(|c| (PipelineSource::Override(p), c));
         }
     }
-    if let Some(p) = file_in(&intent_coder_module_dir(root).join("pipelines"), name) {
+    if let Some(p) = intent_coder_module_dir(root).and_then(|m| file_in(&m.join("pipelines"), name))
+    {
         return read(&p).map(|c| (PipelineSource::Module(p), c));
     }
     if let Some(c) = embedded_pipeline_content(&canonical) {
@@ -150,7 +158,7 @@ pub fn pipeline_search_dirs(root: &Path) -> Vec<PathBuf> {
     if has_live_intent_coder_root(root) {
         dirs.push(root.join(LIVE_REL).join("pipelines"));
     }
-    dirs.push(intent_coder_module_dir(root).join("pipelines"));
+    dirs.extend(intent_coder_module_dir(root).map(|m| m.join("pipelines")));
     dirs.push(legacy_pipelines_dir(root));
     dirs.into_iter().filter(|d| d.is_dir()).collect()
 }
@@ -265,7 +273,9 @@ mod tests {
     fn skills_dir_uses_live_root_in_dogfood() {
         let root = temp_root("skills-live");
         fs::create_dir_all(root.join("intent-coder/skills/foo")).unwrap();
-        fs::create_dir_all(root.join(".popsicle/modules/intent-coder/skills/bar")).unwrap();
+        crate::test_support::ensure_checkout(&root);
+        let module = intent_coder_module_dir(&root).unwrap();
+        fs::create_dir_all(module.join("skills/bar")).unwrap();
         fs::write(
             root.join("intent-coder/module.yaml"),
             "name: intent-coder\nversion: \"0.0.0\"\n",

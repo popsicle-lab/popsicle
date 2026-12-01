@@ -179,7 +179,7 @@ hooks:
     - description: "落盘指引"
       message: |
         ✅ RFC 三件套已交付。建议下一步：
-        0. **RFC 持久归宿（#15，必做）**：把本 RFC 从 `.popsicle/artifacts/<run>/doc-N.rfc.md`
+        0. **RFC 持久归宿（#15，必做）**：把本 RFC 从 `doc create` 输出的 `file_path`（工作目录 `artifacts/<run>/doc-N.rfc.md`）
            落成 `products/{p}/proposals/proposed/RFC-NNNN-{slug}.md`（号 = proposals/ 现有最大 +1），
            frontmatter 填 `rfc_id` / `source_artifact` / `legacy_pin`。关联 ADR 固化后把该
            RFC 移到 `proposals/accepted/` 原地保留，并与 ADR **双向相对路径回链**

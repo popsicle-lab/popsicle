@@ -206,7 +206,7 @@ popsicle issue create --type technical \
 | 场景 | 来源 |
 |---|---|
 | popsicle 单体仓库（根目录有 `intent-coder/`） | 从工作区根 **覆盖** 同步 |
-| DMG / `cargo install` / 任意新项目 | 从 **二进制内嵌包** 解压到 `.popsicle/modules/intent-coder/` |
+| DMG / `cargo install` / 任意新项目 | 从 **二进制内嵌包** 解压到工作目录的 `cache/modules/intent-coder/` |
 
 `popsicle module add` 在 self-host MVP 仍 **deferred**（ADR-011）；用 `popsicle init` 或
 `admin sync-intent-coder`。`doctor --format json` 查看 `intent_coder_module` 与

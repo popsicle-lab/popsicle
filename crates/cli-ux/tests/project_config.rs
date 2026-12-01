@@ -108,3 +108,20 @@ fn load_returns_defaults_when_missing() {
     assert_eq!(cfg.version, 1);
     assert_eq!(cfg.paths.products_dir, "products");
 }
+
+#[test]
+fn ensure_assigns_a_stable_workspace_id_and_renew_replaces_it() {
+    let root = temp_workspace();
+    let first = ensure_project_config(&root).unwrap().workspace_id;
+    assert_eq!(first.len(), 26, "ULID: {first}");
+    assert_eq!(ensure_project_config(&root).unwrap().workspace_id, first);
+    assert_eq!(
+        storage::workspace_dir::read_workspace_id(&root).unwrap(),
+        first
+    );
+    let renewed = cli_ux::project_config::renew_workspace_id(&root)
+        .unwrap()
+        .workspace_id;
+    assert_ne!(renewed, first);
+    assert_eq!(load_project_config(&root).unwrap().workspace_id, renewed);
+}

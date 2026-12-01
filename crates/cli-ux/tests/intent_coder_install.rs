@@ -1,4 +1,4 @@
-//! intent-coder module install into `.popsicle/modules/`.
+//! intent-coder module install into the state directory's module cache.
 
 use std::fs;
 
@@ -10,7 +10,7 @@ fn install_intent_coder_module_from_repo_root() {
     if !root.join("intent-coder/module.yaml").is_file() {
         return;
     }
-    let ws = Workspace::at(root);
+    let ws = cli_ux::test_support::workspace_with_temp_state(root);
     let result = install_intent_coder_module(&ws, true).expect("sync module");
     assert!(result.installed, "expected fresh install: {:?}", result);
     assert_eq!(result.source, Some(IntentCoderSource::WorkspaceRoot));
@@ -31,7 +31,8 @@ fn install_intent_coder_module_embedded_without_repo_root() {
             .as_nanos()
     ));
     fs::create_dir_all(&root).expect("temp root");
-    let ws = Workspace::at(root.clone());
+    cli_ux::test_support::ensure_checkout(&root);
+    let ws = Workspace::at(root.clone()).unwrap();
     let result = install_intent_coder_module(&ws, true).expect("embedded install");
     assert!(result.installed);
     assert_eq!(result.source, Some(IntentCoderSource::Embedded));

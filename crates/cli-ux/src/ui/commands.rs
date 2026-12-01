@@ -163,7 +163,7 @@ pub fn list_registered_projects() -> Result<ProjectsList, String> {
 
 #[tauri::command]
 pub fn remove_registered_project(name: String) -> Result<(), String> {
-    remove_project(&name).map_err(|e| e.to_string())
+    remove_project(&name).map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -186,8 +186,7 @@ pub fn resolve_startup_project(cli_project: Option<String>) -> Result<Option<Str
 pub fn get_workspace_info(state: State<AppState>) -> Result<WorkspaceInfo, String> {
     let dir = get_dir(&state)?;
     let store = LocalWorkspace::open_at(dir.clone()).map_err(|e| e.to_string())?;
-    let prov = binary_provenance_for(&Workspace::at(dir.clone()), WorkspaceSource::CliFlag)
-        .map_err(|e| e.to_string())?;
+    let prov = binary_provenance_for(&dir, WorkspaceSource::CliFlag).map_err(|e| e.to_string())?;
     let cfg = list_projects().unwrap_or_default();
     let project_name = cfg
         .projects
@@ -392,7 +391,7 @@ pub fn list_docs_for_run(run_id: String, state: State<AppState>) -> Result<Vec<D
 pub fn read_doc(doc_id: String, state: State<AppState>) -> Result<DocFull, String> {
     state.with_store(|store| {
         let row = store.get_doc(&doc_id).map_err(|e| e.to_string())?;
-        let abs = store.workspace().root.join(&row.file_path);
+        let abs = store.workspace().doc_path(&row.file_path);
         let body = fs::read_to_string(&abs).unwrap_or_default();
         let check = store.check_doc(&doc_id).map_err(|e| e.to_string())?;
         Ok(DocFull {
@@ -605,7 +604,6 @@ fn config_to_dto(root: &std::path::Path, cfg: &ProjectConfig) -> ProjectConfigDt
         sync_agents_md: cfg.workflow.sync_agents_md,
         inject_on_run: cfg.workflow.inject_on_run,
         approval_mode: cfg.workflow.approval_mode.as_str().to_string(),
-        track_workspace: cfg.git.track_workspace,
         config_path: project_config_path(root).display().to_string(),
     }
 }
@@ -630,7 +628,6 @@ pub struct SaveProjectConfigInput {
     pub sync_agents_md: bool,
     pub inject_on_run: bool,
     pub approval_mode: String,
-    pub track_workspace: bool,
 }
 
 #[tauri::command]
@@ -656,12 +653,10 @@ pub fn save_project_config_cmd(
     cfg.workflow.sync_agents_md = input.sync_agents_md;
     cfg.workflow.inject_on_run = input.inject_on_run;
     cfg.workflow.approval_mode = crate::project_config::ApprovalMode::parse(&input.approval_mode);
-    cfg.git.track_workspace = input.track_workspace;
     save_project_config(&dir, &cfg).map_err(|e| e.to_string())?;
     if cfg.workflow.sync_agents_md {
         sync_agents_md(&dir, &cfg).map_err(|e| e.to_string())?;
     }
-    crate::project_config::sync_gitignore(&dir, &cfg).map_err(|e| e.to_string())?;
     Ok(config_to_dto(&dir, &cfg))
 }
 
@@ -703,7 +698,7 @@ pub fn get_workflow_catalog(
     state: State<AppState>,
 ) -> Result<crate::workflow_catalog::WorkflowCatalog, String> {
     let dir = get_dir(&state)?;
-    let workspace = Workspace { root: dir };
+    let workspace = Workspace::at(dir).map_err(|e| e.to_string())?;
     crate::workflow_catalog::build_workflow_catalog(&workspace).map_err(|e| e.to_string())
 }
 

@@ -14,17 +14,23 @@ pub struct WalLine {
     pub attributes: BTreeMap<String, String>,
 }
 
-pub fn telemetry_run_dir(workspace_root: &Path, run_id: &str) -> PathBuf {
-    workspace_root.join(".popsicle/telemetry").join(run_id)
+/// `<state dir>/telemetry` of the checkout (ADR-034); `None` without a `workspace_id`.
+pub fn telemetry_root(workspace_root: &Path) -> Option<PathBuf> {
+    storage::workspace_dir::state_dir(workspace_root)
+        .ok()
+        .map(|d| d.join("telemetry"))
 }
 
-pub fn telemetry_root(workspace_root: &Path) -> PathBuf {
-    workspace_root.join(".popsicle/telemetry")
+pub fn telemetry_run_dir(workspace_root: &Path, run_id: &str) -> Option<PathBuf> {
+    telemetry_root(workspace_root).map(|d| d.join(run_id))
 }
 
-pub fn wal_path(workspace_root: &Path, run_id: &str) -> PathBuf {
-    telemetry_run_dir(workspace_root, run_id).join("spans.wal.jsonl")
+pub fn wal_path(workspace_root: &Path, run_id: &str) -> Option<PathBuf> {
+    telemetry_run_dir(workspace_root, run_id).map(|d| d.join("spans.wal.jsonl"))
 }
+
+pub(crate) const NO_WORKSPACE_ID: &str =
+    "no workspace_id in .popsicle/project.yaml; run `popsicle init`";
 
 pub fn append_span(
     workspace_root: &Path,
@@ -32,9 +38,9 @@ pub fn append_span(
     span_name: &str,
     attributes: &BTreeMap<String, String>,
 ) -> Result<String, String> {
-    let dir = telemetry_run_dir(workspace_root, run_id);
+    let dir = telemetry_run_dir(workspace_root, run_id).ok_or(NO_WORKSPACE_ID)?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = wal_path(workspace_root, run_id);
+    let path = dir.join("spans.wal.jsonl");
     let now = SystemTime::now();
     let mut attrs = redact_attributes(attributes);
     if let Some(ms) = duration_since_last_span(&path, now) {
@@ -52,19 +58,14 @@ pub fn append_span(
         .open(&path)
         .map_err(|e| e.to_string())?;
     writeln!(file, "{json}").map_err(|e| e.to_string())?;
-    Ok(path
-        .strip_prefix(workspace_root)
-        .unwrap_or(&path)
-        .display()
-        .to_string())
+    Ok(path.display().to_string())
 }
 
 /// Read all WAL lines for a run; missing file → empty vec (fail-open).
 pub fn read_wal_lines(workspace_root: &Path, run_id: &str) -> Vec<WalLine> {
-    let path = wal_path(workspace_root, run_id);
-    if !path.is_file() {
+    let Some(path) = wal_path(workspace_root, run_id).filter(|p| p.is_file()) else {
         return vec![];
-    }
+    };
     let Ok(file) = fs::File::open(&path) else {
         return vec![];
     };
@@ -140,15 +141,14 @@ mod tests {
 
     #[test]
     fn token_counts_are_not_redacted() {
-        let tmp = std::env::temp_dir().join(format!("wal-redact-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&tmp);
+        let tmp = crate::test_support::checkout("wal-redact");
         let run = "run-redact";
         let mut attrs = BTreeMap::new();
         attrs.insert("input_tokens".into(), "1200".into());
         attrs.insert("output_tokens".into(), "400".into());
         attrs.insert("access_token".into(), "secret-value".into());
         append_span(&tmp, run, "gen_ai.chat", &attrs).unwrap();
-        let content = fs::read_to_string(wal_path(&tmp, run)).unwrap();
+        let content = fs::read_to_string(wal_path(&tmp, run).unwrap()).unwrap();
         let line: WalLine = serde_json::from_str(content.lines().next().unwrap()).unwrap();
         assert_eq!(
             line.attributes.get("input_tokens").map(String::as_str),
@@ -162,20 +162,17 @@ mod tests {
             line.attributes.get("access_token").map(String::as_str),
             Some("[REDACTED]")
         );
-        let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn duration_ms_on_second_append() {
-        let tmp = std::env::temp_dir().join(format!("wal-dur-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&tmp);
-        fs::create_dir_all(&tmp).unwrap();
+        let tmp = crate::test_support::checkout("wal-dur");
         let run = "run-dur";
         let mut a = BTreeMap::new();
         a.insert("k".into(), "v".into());
         append_span(&tmp, run, "first", &a).unwrap();
         append_span(&tmp, run, "second", &a).unwrap();
-        let content = fs::read_to_string(wal_path(&tmp, run)).unwrap();
+        let content = fs::read_to_string(wal_path(&tmp, run).unwrap()).unwrap();
         assert!(content.lines().count() >= 2);
         let last: WalLine = serde_json::from_str(content.lines().last().unwrap()).unwrap();
         assert!(last.attributes.contains_key("popsicle.duration_ms"));

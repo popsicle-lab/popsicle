@@ -52,7 +52,9 @@ impl ProjectWatcher {
         let Some(root) = project_root else {
             return;
         };
-        let popsicle = root.join(".popsicle");
+        let Ok(popsicle) = storage::workspace_dir::state_dir(root) else {
+            return;
+        };
         if !popsicle.is_dir() {
             return;
         }
@@ -159,10 +161,12 @@ mod tests {
 
     #[test]
     fn relevant_paths_include_state_db_and_run_json() {
-        assert!(is_relevant_path(Path::new("/proj/.popsicle/state.db-wal")));
         assert!(is_relevant_path(Path::new(
-            "/proj/.popsicle/runs/run_abc/session.json"
+            "/h/workspaces/01J/state.db-wal"
         )));
-        assert!(!is_relevant_path(Path::new("/proj/.popsicle/project.yaml")));
+        assert!(is_relevant_path(Path::new(
+            "/h/workspaces/01J/runs/run_abc.evidence.json"
+        )));
+        assert!(!is_relevant_path(Path::new("/h/workspaces/01J/roots.json")));
     }
 }

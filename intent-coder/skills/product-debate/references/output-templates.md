@@ -86,7 +86,7 @@
 三份 artifact 默认落在 popsicle 的 run 目录：
 
 ```
-.popsicle/artifacts/<run-id>/
+$POPSICLE_HOME/workspaces/<workspace_id>/artifacts/<run-id>/
 ├── <slug>.product-debate.md     # debate-record
 ├── <slug>.prd-draft.md
 └── <slug>.decision-matrix.md
@@ -95,7 +95,7 @@
 辩论结束后，建议把这些文件移动到 product 的 proposals 目录：
 
 ```bash
-mv .popsicle/artifacts/<run-id>/<slug>.* products/<target_product>/proposals/exploring/
+mv "$POPSICLE_HOME/workspaces/<workspace_id>/artifacts/<run-id>/"<slug>.* products/<target_product>/proposals/exploring/
 ```
 
 理由：辩论产物在 PDR Accepted 之前都是 **Exploring** 状态——根据 charter，

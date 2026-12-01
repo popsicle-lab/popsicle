@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 
-use cli_ux::{run_tool, CliDomain, Workspace, WorkspaceDomain};
+use cli_ux::{run_tool, CliDomain, WorkspaceDomain};
 
 #[test]
 fn telemetry_tool_yaml_exists_in_repo() {
@@ -26,7 +26,7 @@ fn telemetry_guide_action_prints_guide() {
     if !root.join("intent-coder/tools/telemetry/guide.md").is_file() {
         return;
     }
-    let ws = Workspace::at(root);
+    let ws = cli_ux::test_support::workspace_with_temp_state(root);
     let mut args = BTreeMap::new();
     args.insert("action".into(), "guide".into());
     let code = run_tool(&ws, "telemetry", &args).expect("run guide");
@@ -35,10 +35,8 @@ fn telemetry_guide_action_prints_guide() {
 
 #[test]
 fn telemetry_guide_via_rust_dispatch() {
-    let root = std::env::current_dir().expect("cwd");
-    if !root.join("intent-coder/tools/telemetry/guide.md").is_file() {
-        return;
-    }
+    let root = cli_ux::test_support::new_checkout("telemetry-guide");
+    cli_ux::bootstrap_workspace_at(&root).expect("init");
     let domain = WorkspaceDomain::open_with(Some(root.to_str().unwrap())).expect("open workspace");
     let mut args = BTreeMap::new();
     args.insert("action".into(), "guide".into());

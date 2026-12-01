@@ -53,7 +53,6 @@ export type Messages = {
     approvalDelegate: string;
     approvalHint: string;
     syncAgents: string;
-    trackWorkspace: string;
     injectOnRun: string;
     save: string;
     saving: string;
@@ -255,7 +254,6 @@ const zhCN: Messages = {
     approvalHint:
       "控制带 requires_approval 阶段的完成方式；危险阶段为 cutover、living-docs。",
     syncAgents: "保存时同步到 AGENTS.md",
-    trackWorkspace: "将 .popsicle/ 工作区纳入 Git（关闭时写入 .gitignore）",
     injectOnRun: "创建 Issue / 启动 run / 创建文档时向 CLI 注入 agent_context",
     save: "保存配置",
     saving: "保存中…",
@@ -466,7 +464,6 @@ const en: Messages = {
     approvalHint:
       "How requires_approval stages complete; dangerous: cutover, living-docs.",
     syncAgents: "Sync to AGENTS.md on save",
-    trackWorkspace: "Track .popsicle/ workspace in Git (otherwise add to .gitignore)",
     injectOnRun: "Inject agent_context on issue create, issue start, and doc create",
     save: "Save",
     saving: "Saving…",

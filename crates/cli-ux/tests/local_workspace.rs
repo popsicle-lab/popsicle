@@ -1,6 +1,6 @@
 //! Integration tests for the real local workspace backend (not mock helpers).
-//! Fresh temp workspaces exercise the SQLite Phase 2 default (PROJ-11);
-//! dedicated tests cover TSV legacy compatibility and migration.
+//! Each temp checkout has its own `workspace_id` and state directory under an
+//! isolated `POPSICLE_HOME` (ADR-034).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,6 +18,7 @@ fn temp_workspace() -> PathBuf {
         .as_nanos();
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
     let root = std::env::temp_dir().join(format!("popsicle-local-test-{nanos}-{seq}"));
+    cli_ux::test_support::new_checkout_at(&root);
     write_pipeline(
         &root,
         "test-open",
@@ -62,11 +63,10 @@ fn write_pipeline(root: &Path, name: &str, content: &str) {
 
 fn write_approval_mode(root: &Path, mode: &str) {
     fs::create_dir_all(root.join(".popsicle")).expect("popsicle dir");
-    fs::write(
-        root.join(".popsicle/project.yaml"),
-        format!("workflow:\n  approval_mode: {mode}\n"),
-    )
-    .expect("write project.yaml");
+    cli_ux::test_support::write_project_yaml(
+        root,
+        &format!("workflow:\n  approval_mode: {mode}\n"),
+    );
 }
 
 #[test]
@@ -129,43 +129,48 @@ fn fresh_workspace_defaults_to_sqlite_backend() {
             &[],
         )
         .expect("create issue");
-    assert!(root.join(".popsicle/state.db").is_file());
+    assert!(Workspace::at(root.clone()).unwrap().db_path().is_file());
+    assert!(!root.join(".popsicle/state.db").exists());
 
     let _ = fs::remove_dir_all(root);
 }
 
+/// CollabI9: checkouts with the same `workspace_id` (a worktree, another
+/// clone) share one state directory; nothing lands in either repository.
 #[test]
-fn legacy_self_host_layout_relocates_on_open() {
+fn checkouts_with_one_workspace_id_share_state() {
     let root = temp_workspace();
-    {
-        let mut store = LocalWorkspace::open_at(root.clone()).expect("seed workspace");
-        store
-            .create_issue(
-                "bug",
-                "relocate me",
-                "cli-ux",
-                Some("test-open"),
-                "medium",
-                "",
-                None,
-                &[],
-                &[],
-            )
-            .expect("create issue");
+    let mut store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
+    let issue = store
+        .create_issue(
+            "bug",
+            "shared",
+            "cli-ux",
+            Some("test-open"),
+            "medium",
+            "",
+            None,
+            &[],
+            &[],
+        )
+        .expect("create issue");
+    let other = temp_workspace();
+    fs::copy(
+        root.join(".popsicle/project.yaml"),
+        other.join(".popsicle/project.yaml"),
+    )
+    .expect("same workspace_id");
+    let seen = LocalWorkspace::open_at(other.clone()).expect("open second checkout");
+    assert_eq!(
+        seen.get_issue(&issue.key).expect("shared issue").title,
+        "shared"
+    );
+    for checkout in [&root, &other] {
+        assert!(!checkout.join(".popsicle/state.db").exists());
+        assert!(!checkout.join(".popsicle/runs").exists());
     }
-    let legacy = root.join(".popsicle/self-host");
-    fs::create_dir_all(&legacy).expect("legacy dir");
-    fs::rename(root.join(".popsicle/state.db"), legacy.join("state.db")).expect("move db");
-    if root.join(".popsicle/runs").is_dir() {
-        fs::rename(root.join(".popsicle/runs"), legacy.join("runs")).expect("move runs");
-    }
-
-    let store = LocalWorkspace::open_at(root.clone()).expect("open relocates layout");
-    assert!(root.join(".popsicle/state.db").is_file());
-    assert!(!legacy.exists());
-    assert_eq!(store.list_issues().expect("issues").len(), 1);
-
     let _ = fs::remove_dir_all(root);
+    let _ = fs::remove_dir_all(other);
 }
 
 #[test]
@@ -531,11 +536,10 @@ stages:
       - check: unit
 "#,
     );
-    fs::write(
-        root.join(".popsicle/project.yaml"),
+    cli_ux::test_support::write_project_yaml(
+        &root,
         "workflow:\n  approval_mode: auto\nchecks:\n  unit: {run: \"exit 7\"}\n",
-    )
-    .expect("write project.yaml");
+    );
     let mut store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
     let issue = store
         .create_issue(
@@ -568,7 +572,7 @@ stages:
     );
 
     // The failed attempt is on record, with the command and its exit code.
-    let evidence = cli_ux::load_evidence(&Workspace::at(root.clone()), &run.run_id);
+    let evidence = cli_ux::load_evidence(&Workspace::at(root.clone()).unwrap(), &run.run_id);
     assert_eq!(evidence.checks.len(), 1);
     assert_eq!(evidence.checks[0].status, "failed");
     assert_eq!(evidence.checks[0].exit_code, Some(7));
@@ -594,11 +598,7 @@ stages:
       - check: e2e
 "#,
     );
-    fs::write(
-        root.join(".popsicle/project.yaml"),
-        "workflow:\n  approval_mode: auto\nchecks:\n  unit: {run: \"true\"}\n  e2e: {skip: \"no environment\"}\n",
-    )
-    .expect("write project.yaml");
+    cli_ux::test_support::write_project_yaml(&root, "workflow:\n  approval_mode: auto\nchecks:\n  unit: {run: \"true\"}\n  e2e: {skip: \"no environment\"}\n");
     let mut store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
     let issue = store
         .create_issue(
@@ -623,7 +623,7 @@ stages:
     store
         .complete_stage(&stage, &run.run_id, false)
         .expect("passing gate completes the stage");
-    let evidence = cli_ux::load_evidence(&Workspace::at(root.clone()), &run.run_id);
+    let evidence = cli_ux::load_evidence(&Workspace::at(root.clone()).unwrap(), &run.run_id);
     let statuses: Vec<&str> = evidence.checks.iter().map(|c| c.status.as_str()).collect();
     assert_eq!(statuses, vec!["passed", "skipped"]);
 
@@ -638,8 +638,9 @@ fn fresh_workspace_uses_bundled_pipelines_and_numbers_from_one() {
         .as_nanos();
     let root = std::env::temp_dir().join(format!("popsicle-bootstrap-test-{nanos}"));
     fs::create_dir_all(root.join("products/demo-proj")).expect("create fresh dir");
+    cli_ux::test_support::ensure_checkout(&root);
 
-    let workspace = Workspace::at(root.clone());
+    let workspace = Workspace::at(root.clone()).unwrap();
     let mut store = LocalWorkspace::open_at(root.clone()).expect("open fresh workspace");
     store.init().expect("init fresh workspace");
     let _ = &workspace;
@@ -1171,4 +1172,27 @@ fn another_runs_commit_does_not_count_against_this_runs_boundary() {
         .complete_stage("implement", &run.run_id, false)
         .expect("another run's commit is not this run's change");
     let _ = fs::remove_dir_all(root);
+}
+
+/// A linked worktree (`.git` is a file) sharing the id is not a "copied project".
+#[test]
+fn worktree_sharing_the_id_is_not_reported_as_a_copy() {
+    let root = temp_workspace();
+    LocalWorkspace::open_at(root.clone())
+        .expect("open main checkout")
+        .init()
+        .expect("create state");
+    let wt = temp_workspace();
+    fs::copy(
+        root.join(".popsicle/project.yaml"),
+        wt.join(".popsicle/project.yaml"),
+    )
+    .expect("same workspace_id");
+    fs::write(wt.join(".git"), "gitdir: /elsewhere/.git/worktrees/x\n").expect(".git file");
+    let store = LocalWorkspace::open_at(wt.clone()).expect("open worktree");
+    let roots = cli_ux::workspace::load_roots(&store.workspace);
+    let kinds: Vec<&str> = roots.iter().map(|r| r.kind.as_str()).collect();
+    assert_eq!(kinds, vec!["checkout", "worktree"]);
+    let _ = fs::remove_dir_all(root);
+    let _ = fs::remove_dir_all(wt);
 }

@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use storage::workspace_dir::is_checkout_root;
 use storage::WorkspaceError;
 
 pub const GLOBAL_CONFIG_FILE: &str = "global.json";
@@ -59,12 +60,7 @@ pub struct ResolvedWorkspace {
 }
 
 pub fn global_home() -> Result<PathBuf, WorkspaceError> {
-    if let Ok(home) = std::env::var("POPSICLE_HOME") {
-        return Ok(PathBuf::from(home));
-    }
-    let home =
-        std::env::var("HOME").map_err(|_| WorkspaceError::InvalidState("HOME not set".into()))?;
-    Ok(PathBuf::from(home).join(".popsicle"))
+    storage::workspace_dir::popsicle_home()
 }
 
 pub fn global_config_path() -> Result<PathBuf, WorkspaceError> {
@@ -97,9 +93,9 @@ pub fn canonical_project_path(path: &str) -> Result<PathBuf, WorkspaceError> {
 
 pub fn validate_workspace_root(path: &Path) -> Result<PathBuf, WorkspaceError> {
     let canon = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    if !canon.join(".popsicle").is_dir() {
+    if !is_checkout_root(&canon) {
         return Err(WorkspaceError::InvalidState(format!(
-            "{} is not a popsicle workspace (missing .popsicle/)",
+            "{} is not a popsicle workspace (missing .popsicle/project.yaml); run `popsicle init` there",
             canon.display()
         )));
     }
@@ -109,7 +105,7 @@ pub fn validate_workspace_root(path: &Path) -> Result<PathBuf, WorkspaceError> {
 fn try_find_workspace_root_from_cwd() -> Option<PathBuf> {
     let mut dir = std::env::current_dir().ok()?;
     loop {
-        if dir.join(".popsicle").is_dir() {
+        if is_checkout_root(&dir) {
             return Some(dir);
         }
         if !dir.pop() {
@@ -160,7 +156,7 @@ pub fn resolve_workspace_root(
         }
     }
     Err(WorkspaceError::InvalidState(
-        "no .popsicle workspace root found".into(),
+        "no .popsicle workspace root found; run `popsicle init` in the project root".into(),
     ))
 }
 
@@ -196,7 +192,7 @@ fn now_unix_secs() -> u64 {
 }
 
 pub fn is_valid_workspace_path(path: &str) -> bool {
-    Path::new(path).join(".popsicle").is_dir()
+    is_checkout_root(Path::new(path))
 }
 
 /// Whether opening this directory would require runtime workspace bootstrap.
@@ -307,7 +303,7 @@ pub fn resolve_ui_startup_root(
     cli_project: Option<&Path>,
 ) -> Result<Option<PathBuf>, WorkspaceError> {
     if let Some(p) = cli_project {
-        if p.join(".popsicle").is_dir() {
+        if is_checkout_root(p) {
             return Ok(Some(
                 fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()),
             ));
@@ -323,13 +319,14 @@ pub fn resolve_ui_startup_root(
         return Ok(Some(PathBuf::from(entry.path)));
     }
     let cwd = std::env::current_dir().map_err(|e| io_err(e.to_string()))?;
-    if cwd.join(".popsicle").is_dir() {
+    if is_checkout_root(&cwd) {
         return Ok(Some(cwd));
     }
     Ok(None)
 }
 
-pub fn remove_project(name: &str) -> Result<(), WorkspaceError> {
+/// Unregister a project; returns the removed entry.
+pub fn remove_project(name: &str) -> Result<ProjectEntry, WorkspaceError> {
     let mut cfg = load_global_config()?;
     let removed = cfg.projects.iter().find(|p| p.name == name).cloned();
     let Some(removed) = removed else {
@@ -339,7 +336,17 @@ pub fn remove_project(name: &str) -> Result<(), WorkspaceError> {
     if cfg.default_project.as_deref() == Some(removed.path.as_str()) {
         cfg.default_project = None;
     }
-    save_global_config(&cfg)
+    save_global_config(&cfg)?;
+    Ok(removed)
+}
+
+/// Delete the state directory of a project's `workspace_id` (`project remove --purge`).
+pub fn purge_state_dir(entry: &ProjectEntry) -> Result<PathBuf, WorkspaceError> {
+    let state = storage::workspace_dir::state_dir(Path::new(&entry.path))?;
+    if state.is_dir() {
+        fs::remove_dir_all(&state).map_err(io_err)?;
+    }
+    Ok(state)
 }
 
 pub fn set_default_project(target: &str) -> Result<ProjectEntry, WorkspaceError> {

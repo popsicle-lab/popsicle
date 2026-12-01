@@ -12,7 +12,8 @@ fn temp_ws() -> Workspace {
     ));
     std::fs::create_dir_all(root.join(".popsicle/pipelines")).unwrap();
     std::fs::create_dir_all(root.join(".popsicle")).unwrap();
-    Workspace::at(root)
+    cli_ux::test_support::ensure_checkout(&root);
+    Workspace::at(root).unwrap()
 }
 
 #[test]

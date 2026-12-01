@@ -55,7 +55,7 @@ fn needs_workspace(command: &Command) -> bool {
     matches!(
         command,
         Command::Doctor { .. }
-            | Command::Init
+            | Command::Init { .. }
             | Command::IssueCreate { .. }
             | Command::IssueList
             | Command::IssueShow { .. }
@@ -136,8 +136,8 @@ fn main() {
     }
 
     let domain_result = match &command {
-        Command::Init => WorkspaceDomain::open_or_bootstrap_with(cli_project.as_deref()),
-        _ => WorkspaceDomain::open_with_lazy(cli_project.as_deref()),
+        Command::Init { .. } => WorkspaceDomain::open_or_bootstrap_with(cli_project.as_deref()),
+        _ => WorkspaceDomain::open_with(cli_project.as_deref()),
     };
     let mut domain = match domain_result {
         Ok(domain) => domain,

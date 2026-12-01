@@ -1,7 +1,5 @@
 //! Property tests mirroring `products/cli-ux/intents/*`.
 
-use std::collections::BTreeMap;
-
 use cli_ux::{
     complete_pipeline_stage, contains_removed_top_level_command, create_document_artifact,
     parse_args, run_command, start_issue_run, top_level_help, AdminCommand, AdminResult, CliDomain,
@@ -15,7 +13,7 @@ struct TestDomain {
 }
 
 impl CliDomain for TestDomain {
-    fn init_workspace(&mut self) -> Result<InitResult, CliError> {
+    fn init_workspace(&mut self, _new_id: bool) -> Result<InitResult, CliError> {
         Ok(InitResult {
             workspace_ready: true,
             has_next_step: true,
@@ -68,29 +66,12 @@ impl CliDomain for TestDomain {
         })
     }
 
-    fn admin_purge_legacy_workspace(
-        &mut self,
-        workspace: &str,
-        dry_run: bool,
-    ) -> Result<AdminResult, CliError> {
+    fn admin_checkpoint(&mut self, workspace: &str) -> Result<AdminResult, CliError> {
         Ok(AdminResult {
             under_admin_tree: true,
             explicit_workspace: !workspace.is_empty(),
             workspace: workspace.to_string(),
-            details: BTreeMap::from([("dry_run".into(), dry_run.to_string())]),
-        })
-    }
-
-    fn admin_relocate_workspace(
-        &mut self,
-        workspace: &str,
-        dry_run: bool,
-    ) -> Result<AdminResult, CliError> {
-        Ok(AdminResult {
-            under_admin_tree: true,
-            explicit_workspace: !workspace.is_empty(),
-            workspace: workspace.to_string(),
-            details: BTreeMap::from([("dry_run".into(), dry_run.to_string())]),
+            details: Default::default(),
         })
     }
 }
@@ -98,7 +79,7 @@ impl CliDomain for TestDomain {
 #[test]
 fn init_shows_next_step() {
     let mut domain = TestDomain::default();
-    let response = run_command(&mut domain, Command::Init).unwrap();
+    let response = run_command(&mut domain, Command::Init { new_id: false }).unwrap();
     assert_eq!(response.fields["workspace_ready"], "true");
     assert_eq!(response.fields["has_next_step"], "true");
     assert!(response
@@ -180,16 +161,10 @@ fn errors_are_actionable() {
 
 #[test]
 fn admin_commands_are_explicit() {
-    let command = parse_args([
-        "admin",
-        "purge-legacy-workspace",
-        "--workspace",
-        "/tmp/popsicle",
-    ])
-    .unwrap();
+    let command = parse_args(["admin", "checkpoint", "--workspace", "/tmp/popsicle"]).unwrap();
     assert!(matches!(
         command,
-        Command::Admin(AdminCommand::PurgeLegacyWorkspace { ref workspace, .. }) if workspace == "/tmp/popsicle"
+        Command::Admin(AdminCommand::Checkpoint { ref workspace }) if workspace == "/tmp/popsicle"
     ));
 
     let mut domain = TestDomain::default();
@@ -197,7 +172,7 @@ fn admin_commands_are_explicit() {
     assert_eq!(response.fields["under_admin_tree"], "true");
     assert_eq!(response.fields["explicit_workspace"], "true");
 
-    let top_level = parse_args(["purge-legacy-workspace"]).unwrap_err();
+    let top_level = parse_args(["checkpoint"]).unwrap_err();
     assert_eq!(top_level.category, "invalid-args");
 }
 

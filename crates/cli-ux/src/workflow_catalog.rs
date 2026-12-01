@@ -268,7 +268,8 @@ mod tests {
         ));
         fs::create_dir_all(root.join(".popsicle/pipelines")).unwrap();
         fs::create_dir_all(root.join(".popsicle")).unwrap();
-        Workspace::at(root)
+        crate::test_support::ensure_checkout(&root);
+        Workspace::at(root).unwrap()
     }
 
     #[test]

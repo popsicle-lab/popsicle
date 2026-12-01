@@ -1,18 +1,19 @@
-//! SQLite state backend (ADR-013, ADR-033).
+//! SQLite state backend (ADR-013, ADR-033, ADR-034).
 //!
 //! Every operation is its own transaction against `state.db`: reads see one
 //! consistent snapshot, writes run inside `BEGIN IMMEDIATE` so concurrent
 //! processes serialize on the write lock instead of overwriting each other.
 //! The db runs in WAL mode with a busy timeout, and the issue / run / doc
 //! counters are incremented atomically inside the write transaction.
-//! Document bodies live in artifact files, not in the db.
+//! Run and stage progress live here too; document bodies live in artifact
+//! files under the workspace state directory.
 
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::{params, Connection, Transaction, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
-use crate::{DocumentRow, IssueRow, IssueTaskLink, RunRow, WorkspaceError};
+use crate::{DocumentRow, IssueRow, IssueTaskLink, RunRow, RunStateRow, StageRow, WorkspaceError};
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
 
@@ -34,11 +35,31 @@ CREATE TABLE IF NOT EXISTS issues (
     epic_task_id TEXT
 );
 CREATE TABLE IF NOT EXISTS runs (
-    run_id        TEXT PRIMARY KEY,
-    issue_key     TEXT NOT NULL,
-    pipeline_name TEXT NOT NULL,
-    spec_id       TEXT NOT NULL,
-    spec_locked   INTEGER NOT NULL
+    run_id              TEXT PRIMARY KEY,
+    issue_key           TEXT NOT NULL,
+    pipeline_name       TEXT NOT NULL,
+    spec_id             TEXT NOT NULL,
+    spec_locked         INTEGER NOT NULL,
+    base_sha            TEXT NOT NULL,
+    branch              TEXT,
+    worktree_path       TEXT,
+    created_at          TEXT NOT NULL,
+    run_status          TEXT NOT NULL,
+    current_stage_index INTEGER NOT NULL,
+    total_stages        INTEGER NOT NULL,
+    head_sha            TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stages (
+    run_id            TEXT NOT NULL,
+    idx               INTEGER NOT NULL,
+    name              TEXT NOT NULL,
+    status            TEXT NOT NULL,
+    requires_approval INTEGER NOT NULL,
+    approved_at       INTEGER NOT NULL,
+    completed_at      TEXT,
+    head_sha          TEXT,
+    doc_ids           TEXT NOT NULL,
+    PRIMARY KEY (run_id, idx)
 );
 CREATE TABLE IF NOT EXISTS documents (
     id        TEXT PRIMARY KEY,
@@ -65,7 +86,6 @@ CREATE TABLE IF NOT EXISTS issue_tasks (
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Counter {
     Issue,
-    Run,
     Doc,
 }
 
@@ -73,7 +93,6 @@ impl Counter {
     fn key(self) -> &'static str {
         match self {
             Self::Issue => "next_issue_num",
-            Self::Run => "next_run_num",
             Self::Doc => "next_doc_num",
         }
     }
@@ -110,6 +129,15 @@ impl SqliteStateDb {
         let out = f(&tx)?;
         tx.0.commit().map_err(db_err)?;
         Ok(out)
+    }
+}
+
+impl SqliteStateDb {
+    /// Merge the WAL into the main db file and truncate it.
+    pub fn checkpoint(&self) -> Result<(), WorkspaceError> {
+        self.conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+            .map_err(db_err)
     }
 }
 
@@ -183,21 +211,70 @@ impl WriteTx<'_> {
             .map_err(db_err)
     }
 
-    pub fn insert_run(&self, run: &RunRow) -> Result<(), WorkspaceError> {
+    /// Insert a new run with its initial pipeline state.
+    pub fn insert_run(&self, run: &RunRow, state: &RunStateRow) -> Result<(), WorkspaceError> {
         self.0
             .execute(
-                "INSERT INTO runs (run_id, issue_key, pipeline_name, spec_id, spec_locked)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT INTO runs (run_id, issue_key, pipeline_name, spec_id, spec_locked, base_sha, branch, worktree_path, created_at, run_status, current_stage_index, total_stages, head_sha)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, '', 0, 0, '')",
                 params![
                     run.run_id,
                     run.issue_key,
                     run.pipeline_name,
                     run.spec_id,
                     run.spec_locked as i64,
+                    run.base_sha,
+                    run.branch,
+                    run.worktree_path,
+                    run.created_at,
                 ],
             )
-            .map(|_| ())
-            .map_err(db_err)
+            .map_err(db_err)?;
+        self.put_run_state(&run.run_id, state)
+    }
+
+    /// Replace the pipeline state of an existing run.
+    pub fn put_run_state(&self, run_id: &str, state: &RunStateRow) -> Result<(), WorkspaceError> {
+        let updated = self
+            .0
+            .execute(
+                "UPDATE runs SET run_status = ?2, current_stage_index = ?3, total_stages = ?4, head_sha = ?5
+                 WHERE run_id = ?1",
+                params![
+                    run_id,
+                    state.run_status,
+                    state.current_stage_index,
+                    state.total_stages,
+                    state.head_sha,
+                ],
+            )
+            .map_err(db_err)?;
+        if updated == 0 {
+            return Err(WorkspaceError::NotFound(format!("run {run_id}")));
+        }
+        self.0
+            .execute("DELETE FROM stages WHERE run_id = ?1", [run_id])
+            .map_err(db_err)?;
+        for (idx, stage) in state.stages.iter().enumerate() {
+            self.0
+                .execute(
+                    "INSERT INTO stages (run_id, idx, name, status, requires_approval, approved_at, completed_at, head_sha, doc_ids)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    params![
+                        run_id,
+                        idx as i64,
+                        stage.name,
+                        stage.status,
+                        stage.requires_approval as i64,
+                        stage.approved_at,
+                        stage.completed_at,
+                        stage.head_sha,
+                        stage.doc_ids.join(","),
+                    ],
+                )
+                .map_err(db_err)?;
+        }
+        Ok(())
     }
 
     pub fn insert_document(&self, doc: &DocumentRow) -> Result<(), WorkspaceError> {
@@ -277,6 +354,55 @@ pub trait StateRead {
             .next())
     }
 
+    fn get_run_state(&self, run_id: &str) -> Result<Option<RunStateRow>, WorkspaceError> {
+        let head = self
+            .conn()
+            .query_row(
+                "SELECT run_status, current_stage_index, total_stages, head_sha FROM runs WHERE run_id = ?1",
+                [run_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()
+            .map_err(db_err)?;
+        let Some((run_status, current_stage_index, total_stages, head_sha)) = head else {
+            return Ok(None);
+        };
+        let mut stmt = self
+            .conn()
+            .prepare(
+                "SELECT name, status, requires_approval, approved_at, completed_at, head_sha, doc_ids
+                 FROM stages WHERE run_id = ?1 ORDER BY idx",
+            )
+            .map_err(db_err)?;
+        let stages = stmt
+            .query_map([run_id], |row| {
+                let doc_ids: String = row.get(6)?;
+                Ok(StageRow {
+                    name: row.get(0)?,
+                    status: row.get(1)?,
+                    requires_approval: row.get::<_, i64>(2)? != 0,
+                    approved_at: row.get(3)?,
+                    completed_at: row.get(4)?,
+                    head_sha: row.get(5)?,
+                    doc_ids: doc_ids
+                        .split(',')
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                        .collect(),
+                })
+            })
+            .map_err(db_err)?
+            .collect::<Result<_, _>>()
+            .map_err(db_err)?;
+        Ok(Some(RunStateRow {
+            run_status,
+            current_stage_index,
+            total_stages,
+            head_sha,
+            stages,
+        }))
+    }
+
     /// Documents whose artifact path starts with `path_prefix` (all when empty).
     fn list_documents(&self, path_prefix: &str) -> Result<Vec<DocumentRow>, WorkspaceError> {
         query_documents(
@@ -341,7 +467,7 @@ fn query_runs<P: rusqlite::Params>(
 ) -> Result<Vec<RunRow>, WorkspaceError> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT run_id, issue_key, pipeline_name, spec_id, spec_locked FROM runs {tail}"
+            "SELECT run_id, issue_key, pipeline_name, spec_id, spec_locked, base_sha, branch, worktree_path, created_at FROM runs {tail}"
         ))
         .map_err(db_err)?;
     let rows = stmt
@@ -352,6 +478,10 @@ fn query_runs<P: rusqlite::Params>(
                 pipeline_name: row.get(2)?,
                 spec_id: row.get(3)?,
                 spec_locked: row.get::<_, i64>(4)? != 0,
+                base_sha: row.get(5)?,
+                branch: row.get(6)?,
+                worktree_path: row.get(7)?,
+                created_at: row.get(8)?,
             })
         })
         .map_err(db_err)?;
@@ -453,6 +583,53 @@ mod tests {
         assert_eq!(mode, "wal");
         assert_eq!(db.get_issue("PROJ-1").unwrap().unwrap().key, "PROJ-1");
         assert!(db.get_issue("PROJ-2").unwrap().is_none());
+    }
+
+    #[test]
+    fn run_state_round_trips_and_replaces_stages() {
+        let dir = tempdir();
+        let mut db = SqliteStateDb::open(&dir.join("state.db")).unwrap();
+        let run = RunRow {
+            run_id: "01RUN".into(),
+            issue_key: "PROJ-1".into(),
+            pipeline_name: "p".into(),
+            spec_id: "p".into(),
+            spec_locked: true,
+            base_sha: "abc".into(),
+            branch: None,
+            worktree_path: None,
+            created_at: "2026-12-01T00:00:00Z".into(),
+        };
+        let stage = |name: &str, status: &str| StageRow {
+            name: name.into(),
+            status: status.into(),
+            requires_approval: false,
+            approved_at: 0,
+            completed_at: None,
+            head_sha: None,
+            doc_ids: vec![],
+        };
+        let mut state = RunStateRow {
+            run_status: "run_in_progress".into(),
+            current_stage_index: 0,
+            total_stages: 2,
+            head_sha: String::new(),
+            stages: vec![stage("a", "stage_in_progress"), stage("b", "stage_pending")],
+        };
+        db.write(|tx| tx.insert_run(&run, &state)).unwrap();
+        assert_eq!(db.get_run_state("01RUN").unwrap().unwrap(), state);
+        assert_eq!(db.get_run("01RUN").unwrap().unwrap(), run);
+
+        state.current_stage_index = 1;
+        state.head_sha = "def".into();
+        state.stages[0].status = "stage_completed".into();
+        state.stages[0].completed_at = Some("2026-12-01T01:00:00Z".into());
+        state.stages[0].head_sha = Some("def".into());
+        state.stages[0].doc_ids = vec!["doc-1".into(), "doc-2".into()];
+        db.write(|tx| tx.put_run_state("01RUN", &state)).unwrap();
+        assert_eq!(db.get_run_state("01RUN").unwrap().unwrap(), state);
+        assert!(db.get_run_state("missing").unwrap().is_none());
+        assert!(db.write(|tx| tx.put_run_state("missing", &state)).is_err());
     }
 
     fn tempdir() -> std::path::PathBuf {

@@ -3,6 +3,8 @@ mod config;
 mod export;
 mod otlp;
 mod report;
+#[cfg(test)]
+mod test_support;
 mod wal;
 
 use std::collections::BTreeMap;
@@ -108,12 +110,11 @@ pub fn status(workspace_root: &Path, run_id: Option<&str>) -> RecordResult {
 }
 
 fn resolve_guide_path(workspace_root: &Path) -> Option<std::path::PathBuf> {
-    [
-        workspace_root.join("intent-coder/tools/telemetry/guide.md"),
-        workspace_root.join(".popsicle/modules/intent-coder/tools/telemetry/guide.md"),
-    ]
-    .into_iter()
-    .find(|p| p.is_file())
+    let live = workspace_root.join("intent-coder/tools/telemetry/guide.md");
+    let module = storage::workspace_dir::state_dir(workspace_root)
+        .ok()
+        .map(|d| d.join("cache/modules/intent-coder/tools/telemetry/guide.md"));
+    std::iter::once(live).chain(module).find(|p| p.is_file())
 }
 
 /// Print bundled Agent guide (`intent-coder/tools/telemetry/guide.md`).
@@ -328,12 +329,6 @@ mod integration {
     }
 
     fn tempfile_dir_for(label: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "popsicle-telemetry-test-{label}-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("tmpdir");
-        dir
+        crate::test_support::checkout(label)
     }
 }

@@ -8,7 +8,7 @@ use crate::config::load_config;
 use crate::otlp::{
     build_span_exporter, export_span_batch, parse_wal_json_lines, wal_lines_to_span_data,
 };
-use crate::wal::{telemetry_run_dir, wal_path};
+use crate::wal::{telemetry_run_dir, NO_WORKSPACE_ID};
 use crate::{RecordOutcome, RecordResult};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -24,12 +24,15 @@ pub fn status(workspace_root: &Path, run_id: Option<&str>) -> RecordResult {
     let Some(run_id) = run_id.filter(|s| !s.is_empty()) else {
         return RecordResult::degraded("run= required for status");
     };
-    let state_path = telemetry_run_dir(workspace_root, run_id).join("export.state.json");
+    let Some(dir) = telemetry_run_dir(workspace_root, run_id) else {
+        return RecordResult::degraded(NO_WORKSPACE_ID);
+    };
+    let state_path = dir.join("export.state.json");
     if !state_path.is_file() {
         return RecordResult {
             outcome: RecordOutcome::Ok,
             message: Some("no export.state.json yet".into()),
-            wal_path: Some(wal_path(workspace_root, run_id).display().to_string()),
+            wal_path: Some(dir.join("spans.wal.jsonl").display().to_string()),
             stdout: None,
             report_json: None,
         };
@@ -57,7 +60,10 @@ pub fn flush(workspace_root: &Path, run_id: Option<&str>) -> RecordResult {
 /// Export new WAL lines via OTLP HTTP/protobuf. `force` writes state even when no endpoint.
 pub fn flush_run_internal(workspace_root: &Path, run_id: &str, force: bool) -> RecordResult {
     let config = load_config(workspace_root);
-    let path = wal_path(workspace_root, run_id);
+    let Some(dir) = telemetry_run_dir(workspace_root, run_id) else {
+        return RecordResult::degraded(NO_WORKSPACE_ID);
+    };
+    let path = dir.join("spans.wal.jsonl");
     if !path.is_file() {
         return write_state(
             workspace_root,
@@ -78,7 +84,7 @@ pub fn flush_run_internal(workspace_root: &Path, run_id: &str, force: bool) -> R
         Err(e) => return RecordResult::degraded(e),
     };
 
-    let state_path = telemetry_run_dir(workspace_root, run_id).join("export.state.json");
+    let state_path = dir.join("export.state.json");
     let prev_exported = read_exported_count(&state_path);
 
     if config.exporter.endpoint.trim().is_empty() {
@@ -194,7 +200,9 @@ fn write_state(
     state: ExportState,
     mut result: RecordResult,
 ) -> RecordResult {
-    let dir = telemetry_run_dir(workspace_root, run_id);
+    let Some(dir) = telemetry_run_dir(workspace_root, run_id) else {
+        return RecordResult::degraded(NO_WORKSPACE_ID);
+    };
     if fs::create_dir_all(&dir).is_err() {
         return RecordResult::degraded("cannot create telemetry dir");
     }

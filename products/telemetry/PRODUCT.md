@@ -16,7 +16,7 @@ Agent 观测旁路：OpenTelemetry WAL 本地缓冲 + OTLP 异步云端导出；
 - **Agent 上报**：`popsicle tool run telemetry action=guide`（init 后权威指南）→ `action=record ...`（T-TEL-0002）；monorepo spec 见 [`AGENT_TELEMETRY.md`](AGENT_TELEMETRY.md)、[`SPAN_SCHEMA.md`](SPAN_SCHEMA.md)
 - **Run 报告**：`popsicle tool run telemetry action=report run=<run_id>`（T-TEL-0004）；schema 见 [`REPORT_SCHEMA.md`](REPORT_SCHEMA.md)
 - **编排观测**：`issue start` / `doc create` / `stage complete` / `doc check` 自动 best-effort span（T-TEL-0003）。
-- **数据面**：`.popsicle/telemetry/{run_id}/` WAL；不进 `state.db`、不进 `doc check`。
+- **数据面**：工作目录 `telemetry/{run_id}/` WAL（ADR-034）；不进 `state.db`、不进 `doc check`。
 
 ## Tasks Catalog
 

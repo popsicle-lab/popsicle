@@ -14,7 +14,7 @@
 
 There is **no** separate `intent-coder/` folder on the DMG volume. On `popsicle init`
 in a new project, the CLI extracts the bundled module into
-`.popsicle/modules/intent-coder/` automatically.
+the state directory's `cache/modules/intent-coder/` automatically.
 
 ## Pin file
 

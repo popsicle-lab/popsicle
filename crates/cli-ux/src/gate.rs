@@ -65,6 +65,8 @@ pub struct EvidenceFile {
 /// Everything a gate may refer to.
 pub struct GateContext<'a> {
     pub root: &'a Path,
+    /// Workspace state directory; evidence and logs go under it (ADR-034).
+    pub state_dir: &'a Path,
     pub product: &'a str,
     pub run_id: &'a str,
     pub stage: &'a str,
@@ -74,11 +76,14 @@ pub struct GateContext<'a> {
 }
 
 impl GateContext<'_> {
+    /// Absolute: `<state dir>/artifacts/<run>/evidence/<stage>`.
     fn evidence_dir(&self) -> String {
-        format!(
-            ".popsicle/artifacts/{}/evidence/{}",
-            self.run_id, self.stage
-        )
+        self.state_dir
+            .join(crate::workspace::artifacts_rel(self.run_id))
+            .join("evidence")
+            .join(self.stage)
+            .display()
+            .to_string()
     }
 
     fn interpolate(&self, s: &str) -> String {
@@ -629,6 +634,7 @@ mod tests {
     fn ctx<'a>(root: &'a Path, checks: &'a BTreeMap<String, CheckBinding>) -> GateContext<'a> {
         GateContext {
             root,
+            state_dir: root,
             product: "store",
             run_id: "run1",
             stage: "verify",
@@ -677,7 +683,9 @@ mod tests {
         assert_eq!(rec.exit_code, Some(0));
         assert_eq!(
             rec.evidence.unwrap().path,
-            ".popsicle/artifacts/run1/evidence/verify/report.json"
+            root.join("artifacts/run1/evidence/verify/report.json")
+                .display()
+                .to_string()
         );
         let log = std::fs::read_to_string(root.join(rec.log.unwrap())).unwrap();
         assert_eq!(log.trim(), "store");

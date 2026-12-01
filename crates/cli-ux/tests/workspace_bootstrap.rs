@@ -1,13 +1,11 @@
-//! Runtime workspace auto-bootstrap (UI open + CLI lazy init).
+//! Runtime workspace bootstrap (UI open, `popsicle init`); CLI commands never bootstrap implicitly.
 
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use cli_ux::global_config::{
-    open_project_or_bootstrap, workspace_needs_bootstrap, WorkspaceSource,
-};
+use cli_ux::global_config::{open_project_or_bootstrap, workspace_needs_bootstrap};
 use cli_ux::{bootstrap_workspace_at, WorkspaceDomain};
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
@@ -49,28 +47,38 @@ fn with_isolated_home<F: FnOnce()>(f: F) {
 
 #[test]
 fn workspace_needs_bootstrap_detects_missing_popsicle() {
-    let root = temp_dir("needs");
-    assert!(workspace_needs_bootstrap(root.display().to_string().as_str()).unwrap());
-    bootstrap_workspace_at(&root).expect("bootstrap");
-    assert!(!workspace_needs_bootstrap(root.display().to_string().as_str()).unwrap());
-    let _ = fs::remove_dir_all(root);
+    let _lock = env_lock();
+    with_isolated_home(|| {
+        let root = temp_dir("needs");
+        assert!(workspace_needs_bootstrap(root.display().to_string().as_str()).unwrap());
+        bootstrap_workspace_at(&root).expect("bootstrap");
+        assert!(!workspace_needs_bootstrap(root.display().to_string().as_str()).unwrap());
+        let _ = fs::remove_dir_all(root);
+    });
 }
 
+/// CollabI9: after `init` the repository's `.popsicle/` holds only config;
+/// state and the module cache live in the workspace state directory.
 #[test]
-fn bootstrap_workspace_at_creates_popsicle_layout() {
-    let root = temp_dir("layout");
-    let outcome = bootstrap_workspace_at(&root).expect("bootstrap");
-    assert!(outcome.created);
-    assert!(root.join(".popsicle").is_dir());
-    assert!(root.join(".popsicle/project.yaml").is_file());
-    // Bundled pipelines are not copied into the workspace.
-    assert!(!root
-        .join(".popsicle/pipelines/feature-delivery.pipeline.yaml")
-        .exists());
-    assert!(root
-        .join(".popsicle/modules/intent-coder/module.yaml")
-        .is_file());
-    let _ = fs::remove_dir_all(root);
+fn bootstrap_leaves_only_config_in_the_repository() {
+    let _lock = env_lock();
+    with_isolated_home(|| {
+        let root = temp_dir("layout");
+        let outcome = bootstrap_workspace_at(&root).expect("bootstrap");
+        assert!(outcome.created);
+        let entries: Vec<String> = fs::read_dir(root.join(".popsicle"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["project.yaml".to_string()]);
+        let id = storage::workspace_dir::read_workspace_id(&root).expect("workspace_id");
+        let state = storage::workspace_dir::state_dir_for_id(&id).unwrap();
+        assert!(state.join("state.db").is_file());
+        assert!(state
+            .join("cache/modules/intent-coder/module.yaml")
+            .is_file());
+        let _ = fs::remove_dir_all(root);
+    });
 }
 
 #[test]
@@ -88,29 +96,19 @@ fn open_project_or_bootstrap_registers_new_directory() {
 }
 
 #[test]
-fn open_with_lazy_bootstraps_cwd_when_no_workspace() {
+fn open_without_workspace_id_points_at_init() {
     let _lock = env_lock();
     with_isolated_home(|| {
-        let root = temp_dir("cli-lazy");
-        let prev = std::env::current_dir().expect("cwd");
-        std::env::set_current_dir(&root).expect("chdir");
-        let domain = WorkspaceDomain::open_with_lazy(None).expect("lazy open");
-        assert_eq!(domain.workspace_source(), WorkspaceSource::LazyBootstrap);
-        assert!(root.join(".popsicle").is_dir());
-        std::env::set_current_dir(prev).expect("restore cwd");
-        let _ = fs::remove_dir_all(root);
-    });
-}
-
-#[test]
-fn open_with_lazy_bootstraps_explicit_project_path() {
-    let _lock = env_lock();
-    with_isolated_home(|| {
-        let root = temp_dir("cli-flag");
+        let root = temp_dir("cli-no-init");
         let path = root.display().to_string();
-        let domain = WorkspaceDomain::open_with_lazy(Some(path.as_str())).expect("lazy open");
-        assert_eq!(domain.workspace_source(), WorkspaceSource::LazyBootstrap);
-        assert!(root.join(".popsicle").is_dir());
+        let err = WorkspaceDomain::open_with(Some(path.as_str()))
+            .err()
+            .expect("an uninitialized directory is not a workspace");
+        assert!(err.next_step.contains("popsicle init"), "{err:?}");
+        assert!(
+            !root.join(".popsicle").exists(),
+            "nothing is created implicitly"
+        );
         let _ = fs::remove_dir_all(root);
     });
 }

@@ -187,10 +187,7 @@ fn concurrent_doc_creates_get_distinct_ids_and_none_is_lost() {
     assert_eq!(ids.len(), N, "duplicate doc ids: {ids:?}");
     assert_eq!(count_listed(&ws, &["doc", "list", "--run", &run_id]), N);
     for id in &ids {
-        assert!(
-            artifact_exists(&ws.root, &run_id, id),
-            "missing artifact {id}"
-        );
+        assert!(artifact_exists(&ws, id), "missing artifact {id}");
     }
 }
 
@@ -214,14 +211,7 @@ fn concurrent_starts_of_one_issue_yield_exactly_one_run() {
     );
 }
 
-fn artifact_exists(root: &Path, run_id: &str, doc_id: &str) -> bool {
-    std::fs::read_dir(root.join(".popsicle/artifacts").join(run_id))
-        .map(|entries| {
-            entries.flatten().any(|e| {
-                e.file_name()
-                    .to_string_lossy()
-                    .starts_with(&format!("{doc_id}."))
-            })
-        })
-        .unwrap_or(false)
+fn artifact_exists(ws: &Ws, doc_id: &str) -> bool {
+    let (out, _, code) = ws.run(&["doc", "show", doc_id]);
+    code == 0 && Path::new(&json_field(&out, "file_path")).is_file()
 }

@@ -140,7 +140,7 @@ pub fn health_summary_line(workspace_root: &Path, limit: usize) -> String {
 }
 
 fn wal_exists(workspace_root: &Path, run_id: &str) -> bool {
-    crate::wal::wal_path(workspace_root, run_id).is_file()
+    crate::wal::wal_path(workspace_root, run_id).is_some_and(|p| p.is_file())
 }
 
 fn empty_run_report(run_id: &str, status: &'static str) -> RunReport {
@@ -293,7 +293,9 @@ fn build_agent_gaps(
 }
 
 fn list_run_ids(workspace_root: &Path, limit: usize) -> Vec<String> {
-    let root = telemetry_root(workspace_root);
+    let Some(root) = telemetry_root(workspace_root) else {
+        return vec![];
+    };
     let Ok(entries) = fs::read_dir(&root) else {
         return vec![];
     };
@@ -321,14 +323,7 @@ mod tests {
     use crate::wal::append_span;
 
     fn tmp() -> std::path::PathBuf {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir =
-            std::env::temp_dir().join(format!("telemetry-report-{}-{}", std::process::id(), n));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+        crate::test_support::checkout("report")
     }
 
     #[test]

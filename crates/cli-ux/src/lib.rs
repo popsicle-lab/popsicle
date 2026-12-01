@@ -12,6 +12,8 @@ mod pipeline_taxonomy;
 pub mod project_config;
 pub mod project_context;
 mod telemetry_bridge;
+#[doc(hidden)]
+pub mod test_support;
 pub mod workflow_catalog;
 pub mod workspace;
 pub mod workspace_readers;
@@ -65,7 +67,10 @@ pub enum Command {
     Doctor {
         format: OutputFormat,
     },
-    Init,
+    /// `init [--new-id]`: `--new-id` replaces only the `workspace_id`.
+    Init {
+        new_id: bool,
+    },
     IssueCreate {
         issue_type: String,
         title: String,
@@ -137,6 +142,8 @@ pub enum Command {
     },
     ProjectRemove {
         name: String,
+        /// Also delete the project's state directory.
+        purge: bool,
     },
     ProjectCurrent,
     Ui {
@@ -167,8 +174,10 @@ pub enum OutputFormat {
 pub enum AdminCommand {
     SyncIntentCoder,
     SyncProjectConfig,
-    PurgeLegacyWorkspace { workspace: String, dry_run: bool },
-    RelocateWorkspace { workspace: String, dry_run: bool },
+    /// Merge the state db's WAL into the main file (before copying the state directory).
+    Checkpoint {
+        workspace: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -290,7 +299,7 @@ pub trait CliDomain {
     fn workspace_root(&self) -> Result<&std::path::Path, CliError> {
         Err(not_workspace("workspace"))
     }
-    fn init_workspace(&mut self) -> Result<InitResult, CliError>;
+    fn init_workspace(&mut self, new_id: bool) -> Result<InitResult, CliError>;
     #[allow(clippy::too_many_arguments)]
     fn create_issue(
         &mut self,
@@ -403,16 +412,7 @@ pub trait CliDomain {
     }
     fn admin_sync_intent_coder(&mut self) -> Result<AdminResult, CliError>;
     fn admin_sync_project_config(&mut self) -> Result<AdminResult, CliError>;
-    fn admin_purge_legacy_workspace(
-        &mut self,
-        workspace: &str,
-        dry_run: bool,
-    ) -> Result<AdminResult, CliError>;
-    fn admin_relocate_workspace(
-        &mut self,
-        workspace: &str,
-        dry_run: bool,
-    ) -> Result<AdminResult, CliError>;
+    fn admin_checkpoint(&mut self, workspace: &str) -> Result<AdminResult, CliError>;
     fn current_workspace(&self) -> Result<BTreeMap<String, String>, CliError> {
         Err(not_workspace("project current"))
     }
@@ -502,7 +502,8 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
 
     match args[0].as_str() {
         "doctor" => Ok(Command::Doctor { format }),
-        "init" if args.len() == 1 => Ok(Command::Init),
+        "init" if args.len() == 1 => Ok(Command::Init { new_id: false }),
+        "init" if args.len() == 2 && args[1] == "--new-id" => Ok(Command::Init { new_id: true }),
         "issue" if args.get(1).map(String::as_str) == Some("create") => {
             let pipeline = optional_flag_value(args, "--pipeline");
             if optional_flag_value(args, "--spec").is_some() {
@@ -650,16 +651,9 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
         {
             Ok(Command::Admin(AdminCommand::SyncProjectConfig))
         }
-        "admin" if args.get(1).map(String::as_str) == Some("purge-legacy-workspace") => {
-            Ok(Command::Admin(AdminCommand::PurgeLegacyWorkspace {
+        "admin" if args.get(1).map(String::as_str) == Some("checkpoint") => {
+            Ok(Command::Admin(AdminCommand::Checkpoint {
                 workspace: flag_value_or(args, "--workspace", ""),
-                dry_run: args.iter().any(|a| a == "--dry-run"),
-            }))
-        }
-        "admin" if args.get(1).map(String::as_str) == Some("relocate-workspace") => {
-            Ok(Command::Admin(AdminCommand::RelocateWorkspace {
-                workspace: flag_value_or(args, "--workspace", ""),
-                dry_run: args.iter().any(|a| a == "--dry-run"),
             }))
         }
         "project" if args.get(1).map(String::as_str) == Some("list") && args.len() == 2 => {
@@ -686,7 +680,10 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
             let name = args
                 .get(2)
                 .ok_or_else(|| missing("name", "project remove <name>"))?;
-            Ok(Command::ProjectRemove { name: name.clone() })
+            Ok(Command::ProjectRemove {
+                name: name.clone(),
+                purge: args.iter().any(|a| a == "--purge"),
+            })
         }
         "project" if args.get(1).map(String::as_str) == Some("current") && args.len() == 2 => {
             Ok(Command::ProjectCurrent)
@@ -710,7 +707,7 @@ pub fn run_command_stateless(command: Command) -> Result<CommandResponse, CliErr
         Command::ProjectList => project_list_response(),
         Command::ProjectAdd { path, name } => project_add_response(&path, name.as_deref()),
         Command::ProjectUse { target } => project_use_response(&target),
-        Command::ProjectRemove { name } => project_remove_response(&name),
+        Command::ProjectRemove { name, purge } => project_remove_response(&name, purge),
         other => Err(CliError::actionable(
             "invalid-args",
             "command",
@@ -759,12 +756,17 @@ fn project_use_response(target: &str) -> Result<CommandResponse, CliError> {
     })
 }
 
-fn project_remove_response(name: &str) -> Result<CommandResponse, CliError> {
-    global_config::remove_project(name).map_err(global_err)?;
+fn project_remove_response(name: &str, purge: bool) -> Result<CommandResponse, CliError> {
+    let entry = global_config::remove_project(name).map_err(global_err)?;
+    let mut fields = BTreeMap::from([("removed".into(), name.to_string())]);
+    if purge {
+        let state = global_config::purge_state_dir(&entry).map_err(global_err)?;
+        fields.insert("purged_state_dir".into(), state.display().to_string());
+    }
     Ok(CommandResponse {
         status: "ok",
         next_step: Some("popsicle project list".into()),
-        fields: BTreeMap::from([("removed".into(), name.to_string())]),
+        fields,
     })
 }
 
@@ -776,8 +778,8 @@ pub fn run_command<D: CliDomain>(
         Command::Help => Ok(help_response()),
         Command::Version => Ok(version_response()),
         Command::Doctor { format } => domain.doctor(format),
-        Command::Init => {
-            let result = domain.init_workspace()?;
+        Command::Init { new_id } => {
+            let result = domain.init_workspace(new_id)?;
             let mut fields = BTreeMap::new();
             fields.insert("workspace_ready".into(), result.workspace_ready.to_string());
             fields.insert("has_next_step".into(), result.has_next_step.to_string());
@@ -1031,11 +1033,8 @@ pub fn run_command<D: CliDomain>(
         Command::Admin(AdminCommand::SyncProjectConfig) => {
             admin_response(domain.admin_sync_project_config()?)
         }
-        Command::Admin(AdminCommand::PurgeLegacyWorkspace { workspace, dry_run }) => {
-            admin_response(domain.admin_purge_legacy_workspace(&workspace, dry_run)?)
-        }
-        Command::Admin(AdminCommand::RelocateWorkspace { workspace, dry_run }) => {
-            admin_response(domain.admin_relocate_workspace(&workspace, dry_run)?)
+        Command::Admin(AdminCommand::Checkpoint { workspace }) => {
+            admin_response(domain.admin_checkpoint(&workspace)?)
         }
         Command::ProjectList
         | Command::ProjectAdd { .. }
@@ -1319,12 +1318,11 @@ pub const COMMAND_USAGE: &[&str] = &[
     "tool run <name> key=value ...  # intent-validate path=products; telemetry action=guide; mermaid-diagram action=guide",
     "admin sync-intent-coder",
     "admin sync-project-config",
-    "admin purge-legacy-workspace [--dry-run] [--workspace <path>]",
-    "admin relocate-workspace [--dry-run] [--workspace <path>]",
+    "admin checkpoint [--workspace <path>]",
     "project list",
     "project add <path> [--name <n>]",
     "project use <name|path>",
-    "project remove <name>",
+    "project remove <name> [--purge]",
     "project current",
     "ui [--project <path>]",
 ];

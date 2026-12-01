@@ -76,7 +76,7 @@ popsicle tool run telemetry action=report limit=10 format=json --format json
 - 只接受上表两个 Agent span；其他名字（包括已删除的 `popsicle.run.score`）报错、不入库。
 - `gen_ai.chat` 的 `model` 必须是实际使用的模型 id，不能是 `<model>` 这样的占位符。
 - 不要把 trace 写进 artifact frontmatter（WAL 旁路已足够）。
-- 数据：`.popsicle/telemetry/{run_id}/spans.wal.jsonl`（通常 gitignore）。
+- 数据：工作目录 `$POPSICLE_HOME/workspaces/<workspace_id>/telemetry/{run_id}/spans.wal.jsonl`（不在项目仓库里）。
 - **不存** prompt / response / thinking 全文；`popsicle.decision.summary` 仅结构化摘要。
 - `action=report` 的 `agent_coverage.gaps` 列出已通过 doc 但缺 Agent span 的 stage-doc，供 weekly 巡检。
 

@@ -15,7 +15,7 @@ use cli_ux::global_config::{
     add_project, list_recent_projects, load_global_config, open_project, resolve_workspace_root,
     set_default_project, WorkspaceSource,
 };
-use cli_ux::workspace::{binary_provenance_for, Workspace};
+use cli_ux::workspace::binary_provenance_for;
 use cli_ux::{parse_cli, run_command_stateless, WorkspaceDomain};
 
 fn isolated_home() -> PathBuf {
@@ -32,6 +32,16 @@ fn isolated_home() -> PathBuf {
 
 fn write_workspace(root: &Path) {
     fs::create_dir_all(root.join(".popsicle")).unwrap();
+    let id = root
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .replace('.', "-");
+    fs::write(
+        root.join(".popsicle/project.yaml"),
+        format!("workspace_id: gc-{id}-{}\n", std::process::id()),
+    )
+    .unwrap();
 }
 
 #[test]
@@ -177,11 +187,7 @@ fn doctor_reports_workspace_source() {
     std::env::set_current_dir(&home).unwrap();
     let domain = WorkspaceDomain::open_with(None).unwrap();
     std::env::set_current_dir(prev_cwd).unwrap();
-    let prov = binary_provenance_for(
-        &Workspace::at(domain.workspace_root().to_path_buf()),
-        domain.workspace_source(),
-    )
-    .unwrap();
+    let prov = binary_provenance_for(domain.workspace_root(), domain.workspace_source()).unwrap();
     assert_eq!(prov.workspace_source, "global_default");
     assert!(prov.global_config_path.contains("global.json"));
 

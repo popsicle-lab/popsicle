@@ -9,7 +9,9 @@ BIN="$PWD/target/debug/popsicle"
 
 WORK="$(mktemp -d /tmp/popsicle-bootstrap-golden.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
-cd "$WORK"
+export POPSICLE_HOME="$WORK/.home"
+mkdir -p "$WORK/repo"
+cd "$WORK/repo"
 
 field() {
   local key="$1"
@@ -21,9 +23,9 @@ echo "==> help works without a workspace"
 
 echo "==> init bootstraps a fresh workspace"
 "$BIN" init | grep -q 'workspace_ready: true'
-test -f .popsicle/state.db
-test -f .popsicle/pipelines/product-greenfield-spec.pipeline.yaml
-test -f .popsicle/pipelines/migration-bootstrap.pipeline.yaml
+# ADR-034: the repository keeps only project.yaml; state is under POPSICLE_HOME.
+test "$(ls -A .popsicle)" = "project.yaml"
+ls "$POPSICLE_HOME"/workspaces/*/state.db >/dev/null
 
 echo "==> init is idempotent"
 "$BIN" init | grep -q 'workspace_ready: true'

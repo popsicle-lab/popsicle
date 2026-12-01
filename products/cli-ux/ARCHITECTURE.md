@@ -28,8 +28,10 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/main.rs` | thin `popsicle` binary entrypoint | cutover-done（ADR-008）|
 | `crates/cli-ux/src/workspace.rs` | `.popsicle/` runtime store + `WorkspaceDomain` + doctor + tool run | runtime |
 | `crates/storage/src/workspace.rs` | `WorkspaceStore` trait | accepted（Phase 2 PROJ-11）|
-| `.popsicle/state.db` | Issue/run/doc index (SQLite, WAL) | runtime |
-| `.popsicle/runs/*.json` | Pipeline session working files | runtime |
+| `.popsicle/project.yaml` | 仓库里唯一的 popsicle 文件：配置 + `workspace_id` | runtime |
+| `crates/storage/src/workspace_dir.rs` | `workspace_id` → `$POPSICLE_HOME/workspaces/<id>/` 解析（不调用 git） | cutover-done（ADR-034）|
+| `<state dir>/state.db` | issue / run / 阶段进度 / 文档索引（SQLite, WAL） | runtime |
+| `<state dir>/{runs,artifacts,cache,telemetry,roots.json}` | 门禁证据、阶段文档、模块缓存、观测数据、检出登记 | runtime |
 | `products/cli-ux/decisions/adr/ADR-010-self-hosting-phase1-cutover.md` | self-host Phase 1 cutover | Accepted |
 | `products/cli-ux/intents/contracts.intent` | `CliShellDelegatesToDomainCrates` | accepted（ADR-007）|
 | `products/cli-ux/decisions/adr/ADR-007-cli-ux-io-shell-boundary.md` | IO shell boundary | Accepted |
@@ -57,8 +59,6 @@ cli-ux (bin: popsicle)
 | `products/cli-ux/decisions/adr/ADR-029-pipeline-naming-taxonomy.md` | Pipeline 命名 taxonomy cutover | Accepted |
 | `products/cli-ux/decisions/adr/ADR-030-pipeline-name-backfill.md` | backfill CLI + 活文档清理 | Accepted |
 | `products/cli-ux/decisions/adr/ADR-031-self-host-only-backend-c2.md` | SQLite-only + C2 脱离 submodule | Accepted |
-| `$POPSICLE_HOME/workspaces/<workspace_id>/state.db` | 唯一协作状态库（行级事务，WAL + busy_timeout） | spec（ADR-033/034）|
-| `~/.popsicle/workspaces/<id>/{runs,artifacts,cache,roots.json}` | 门禁证据、阶段文档、模块缓存、检出登记 | spec（ADR-034）|
 | `crates/cli-ux` 会话/认领/worktree 命令面 | `session` / `pipeline claim` / `issue start --worktree` | spec（ADR-035）|
 | `crates/api-spec/` | OpenAPI v1 + HTTP 黑盒一致性测试 | spec（ADR-038）|
 | `popsicle serve` / Web UI | 本地 daemon（127.0.0.1 + 令牌）+ 浏览器 UI | spec（ADR-038）|

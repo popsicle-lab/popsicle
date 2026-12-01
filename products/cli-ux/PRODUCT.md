@@ -52,12 +52,12 @@
 - ADR-010：self-host Phase 1（TSV workspace + IDD workflow + doctor provenance）。
 - ADR-011：命令面对齐——help 收敛到实现面、`--format json` 全局化、工具解析仓库内严格化、根 AGENTS.md 与实现面绑定。
 - ADR-012：可用性闭环——`doc check` / `issue close` 落地、默认管线 bundled 化（D-101）+ 模板自愈、smoke 隔离与残留清理（O-102）。
-- ADR-013 / ADR-032 / ADR-033：SQLite 存储——`.popsicle/state.db`（WAL，每个命令一个事务，写操作 `BEGIN IMMEDIATE`，计数器原子自增）+ `.popsicle/runs/`（自动从 legacy `self-host/` 上提）、`admin relocate-workspace`、doctor 动态报告。PROJ-11 / PROJ-62 关闭。
+- ADR-013 / ADR-033 / ADR-034：SQLite 存储——状态库、阶段进度、门禁证据、阶段文档、模块缓存、观测数据都在工作目录 `$POPSICLE_HOME/workspaces/<workspace_id>/`（`workspace_id` 来自 `.popsicle/project.yaml`，同一仓库的所有检出与 worktree 共享）；WAL，每个命令一个事务，写操作 `BEGIN IMMEDIATE`；新 run 号为 ULID；`init --new-id`、`admin checkpoint`、`project remove --purge`；doctor 报告 `workspace_id`、`state_path`。PROJ-11 / PROJ-62 关闭。
 - ADR-014：DevOps 工具链迁移——Makefile（check/golden/intent）、install.sh（裁剪 UI/completions）、pre-commit hook、CI/Release workflows（纯 Rust 矩阵）；fmt/clippy 欠账清零。
 - ADR-015：Tauri 2 桌面 UI（MVP+）— `popsicle ui`，Cargo feature `ui`，直连 `WorkspaceDomain`。
 - ADR-016：UI 项目切换器 + MRU，桥接 `global.json`；`.app` 零参数启动 UI。
 - ADR-018：UI modern layout — collapsible sidebar、breadcrumb、Issues/Pipeline/Products master-detail split（≥1100px）；D-701 美学 divergence。
-- ADR-017：intent-coder 编译期嵌入，`init` 解压到 `.popsicle/modules/intent-coder/`（DMG 无独立 module 目录）。
+- ADR-017：intent-coder 编译期嵌入，`init` 解压到工作目录的 `cache/modules/intent-coder/`（DMG 无独立 module 目录）。
 - PDR-003：多项目注册表、UI shell、嵌入模块、DMG 安装路径的 retro task/intent（PROJ-35，pipeline closed）。
 - ADR-020：`workflow.approval_mode`、默认产品、`agent.language` 驱动 UI/CLI i18n（PROJ-39）。
 - ADR-021：Issue `product_id` 用户面字段，`--product` CLI/UI（PROJ-38）。

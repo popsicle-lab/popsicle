@@ -17,7 +17,7 @@ telemetry 拥有旁路观测数据平面：WAL、OTLP exporter、redaction、OTe
 ```
 cli-ux / skill-runtime
   └─ inject → crates/telemetry/ (TelemetrySink)
-                ├─ WAL (.popsicle/telemetry/{run_id}/)
+                ├─ WAL (<state dir>/telemetry/{run_id}/)
                 ├─ report (action=report, ADR-002)
                 └─ OTLP exporter (HTTP/protobuf + 后台 flush, fail-open)
 ```

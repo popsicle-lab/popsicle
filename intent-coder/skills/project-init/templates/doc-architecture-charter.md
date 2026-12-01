@@ -96,7 +96,7 @@
 
 ## RFC 持久归宿（feedback #15）
 
-RFC 是 Layer Map 的 **L4 一等层**，**不能**只活在 `.popsicle/artifacts/<run>/`（流水线临时产物）。spec 链跑完，RFC 必须落到产品树的持久位置，否则 ADR 的 `Related RFC` 会指向不存在的文件、活文档失去可发现性。
+RFC 是 Layer Map 的 **L4 一等层**，**不能**只活在 工作目录的 `artifacts/<run>/`（流水线临时产物）。spec 链跑完，RFC 必须落到产品树的持久位置，否则 ADR 的 `Related RFC` 会指向不存在的文件、活文档失去可发现性。
 
 规则：
 1. **落盘路径**：`rfc-writer` / spec 链收尾时把 RFC 落成

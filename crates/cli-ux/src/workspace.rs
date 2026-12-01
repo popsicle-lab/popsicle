@@ -17,8 +17,8 @@ use skill_runtime::{Issue, IssueType};
 use storage::Counter;
 use storage::{
     DocCheckRow, DocCreateRow, DocumentRow, IssueRow, IssueTaskLink, PipelineStatusRow, RunRow,
-    RunStartRow, SqliteStateDb, StageCompleteRow, StateRead, WorkspaceError, WorkspaceStore,
-    WriteTx,
+    RunStartRow, RunStateRow, SqliteStateDb, StageCompleteRow, StageRow, StateRead, WorkspaceError,
+    WorkspaceStore, WriteTx,
 };
 
 use crate::global_config::{
@@ -35,12 +35,10 @@ use crate::project_config::{
 };
 
 const POPSICLE_DIR: &str = ".popsicle";
-const LEGACY_SELF_HOST_DIR: &str = ".popsicle/self-host";
-const LEGACY_DB_REL: &str = ".popsicle/popsicle.db";
 const DB_FILE: &str = "state.db";
 const RUNS_DIR: &str = "runs";
 const PIPELINES_DIR: &str = ".popsicle/pipelines";
-const INTENT_CODER_MODULE_REL: &str = ".popsicle/modules/intent-coder";
+const ROOTS_FILE: &str = "roots.json";
 
 /// Names of all pipelines bundled into the binary (from embedded intent-coder).
 pub fn bundled_pipeline_names() -> Vec<String> {
@@ -52,60 +50,61 @@ pub fn list_installed_pipeline_names(workspace: &Workspace) -> Vec<String> {
     list_pipeline_template_names(&workspace.root)
 }
 
-/// Resolved workspace root (directory containing `.popsicle/`).
+/// A checkout of a popsicle project and its state directory (ADR-034).
+///
+/// `root` is the checkout (repository working tree, holds `.popsicle/project.yaml`);
+/// `state` is `$POPSICLE_HOME/workspaces/<workspace_id>/`, shared by every
+/// checkout and worktree with the same `workspace_id`.
 #[derive(Debug, Clone)]
 pub struct Workspace {
     pub root: PathBuf,
+    pub state: PathBuf,
 }
 
 impl Workspace {
-    pub fn discover() -> Result<Self, WorkspaceError> {
-        resolve_workspace_root(None).map(|r| Self { root: r.root })
+    /// The checkout at `root`; fails when it has no `workspace_id`.
+    pub fn at(root: PathBuf) -> Result<Self, WorkspaceError> {
+        let state = storage::workspace_dir::state_dir(&root)?;
+        Ok(Self { root, state })
     }
 
-    pub fn discover_with(cli_project: Option<&str>) -> Result<ResolvedWorkspace, WorkspaceError> {
-        resolve_workspace_root(cli_project)
+    pub fn workspace_id(&self) -> String {
+        self.state
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
     }
 
-    /// Discover an existing workspace, or fall back to the current directory
-    /// so `popsicle init` can bootstrap a brand-new project.
-    pub fn discover_or_current_dir() -> Result<Self, WorkspaceError> {
-        match resolve_workspace_root(None) {
-            Ok(r) => Ok(Self { root: r.root }),
-            Err(_) => {
-                let cwd = std::env::current_dir().map_err(|e| io_err(e.to_string()))?;
-                Ok(Self { root: cwd })
-            }
-        }
-    }
-
-    pub fn at(root: PathBuf) -> Self {
-        Self { root }
-    }
-
+    /// Repository-side config directory (`.popsicle/`).
     pub fn popsicle_dir(&self) -> PathBuf {
         self.root.join(POPSICLE_DIR)
     }
 
-    /// Pre-ADR-032 nested layout; kept for one-time relocation only.
-    pub fn legacy_self_host_dir(&self) -> PathBuf {
-        self.root.join(LEGACY_SELF_HOST_DIR)
-    }
-
     pub fn db_path(&self) -> PathBuf {
-        self.popsicle_dir().join(DB_FILE)
+        self.state.join(DB_FILE)
     }
 
-    pub fn legacy_db_path(&self) -> PathBuf {
-        self.root.join(LEGACY_DB_REL)
-    }
-
+    /// Gate evidence records (`<run_id>.evidence.json`).
     pub fn runs_dir(&self) -> PathBuf {
-        self.popsicle_dir().join(RUNS_DIR)
+        self.state.join(RUNS_DIR)
     }
 
     pub fn artifacts_dir(&self, run_id: &str) -> PathBuf {
-        self.root.join(".popsicle/artifacts").join(run_id)
+        self.state.join(artifacts_rel(run_id))
+    }
+
+    /// Absolute path of a document's artifact (`DocumentRow::file_path` is
+    /// relative to the state directory).
+    pub fn doc_path(&self, file_path: &str) -> PathBuf {
+        self.state.join(file_path)
+    }
+
+    pub fn telemetry_dir(&self) -> PathBuf {
+        self.state.join("telemetry")
+    }
+
+    pub fn roots_path(&self) -> PathBuf {
+        self.state.join(ROOTS_FILE)
     }
 
     pub fn expected_binary(&self) -> PathBuf {
@@ -117,20 +116,95 @@ impl Workspace {
     }
 
     pub fn ensure_layout(&self) -> Result<(), WorkspaceError> {
-        fs::create_dir_all(self.popsicle_dir()).map_err(io_err)?;
         fs::create_dir_all(self.runs_dir()).map_err(io_err)?;
         Ok(())
     }
 
-    /// Write bundled pipeline definitions into `.popsicle/pipelines/`, skipping
-    /// any pipeline the workspace already defines. Returns the names installed.
     pub fn intent_coder_source(&self) -> PathBuf {
         self.root.join("intent-coder")
     }
 
     pub fn intent_coder_module_dir(&self) -> PathBuf {
-        self.root.join(INTENT_CODER_MODULE_REL)
+        crate::intent_coder_resolve::module_dir_in(&self.state)
     }
+}
+
+/// One checkout that has used a state directory (`roots.json`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RootEntry {
+    pub path: String,
+    /// Registered project name, else the checkout directory name.
+    pub name: String,
+    /// `checkout` | `worktree`
+    pub kind: String,
+}
+
+pub fn load_roots(workspace: &Workspace) -> Vec<RootEntry> {
+    fs::read_to_string(workspace.roots_path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+/// Record `entry` in `roots.json` unless its path is already there.
+pub fn register_root(workspace: &Workspace, entry: RootEntry) -> Result<(), WorkspaceError> {
+    let mut roots = load_roots(workspace);
+    if roots.iter().any(|r| r.path == entry.path) {
+        return Ok(());
+    }
+    roots.push(entry);
+    fs::create_dir_all(&workspace.state).map_err(io_err)?;
+    let tmp = workspace
+        .state
+        .join(format!("{ROOTS_FILE}.{}.tmp", std::process::id()));
+    let json = serde_json::to_string_pretty(&roots).map_err(io_err)?;
+    fs::write(&tmp, json).map_err(io_err)?;
+    fs::rename(&tmp, workspace.roots_path()).map_err(io_err)
+}
+
+fn checkout_root_entry(root: &Path) -> RootEntry {
+    let path = root.display().to_string();
+    let name = crate::global_config::load_global_config()
+        .ok()
+        .and_then(|cfg| cfg.projects.into_iter().find(|p| p.path == path))
+        .map(|p| p.name)
+        .unwrap_or_else(|| crate::global_config::derive_project_name(root));
+    // A linked git worktree has a `.git` *file* (`gitdir: …`); no git call needed.
+    let kind = if root.join(".git").is_file() {
+        "worktree"
+    } else {
+        "checkout"
+    };
+    RootEntry {
+        path,
+        name,
+        kind: kind.into(),
+    }
+}
+
+/// A `workspace_id` copied into another project makes both share one state
+/// directory; it shows up as checkouts with different project names.
+fn shared_id_warnings(workspace: &Workspace) -> Vec<String> {
+    let mut names: Vec<String> = load_roots(workspace)
+        .into_iter()
+        .filter(|r| r.kind == "checkout" && Path::new(&r.path).is_dir())
+        .map(|r| r.name)
+        .collect();
+    names.sort();
+    names.dedup();
+    if names.len() < 2 {
+        return Vec::new();
+    }
+    vec![format!(
+        "workspace-id-shared:checkouts named {} use workspace_id {}; if one is a copied project rather than another clone, run `popsicle init --new-id` in it",
+        names.join(", "),
+        workspace.workspace_id()
+    )]
+}
+
+/// `artifacts/<run_id>/`, relative to the state directory.
+pub fn artifacts_rel(run_id: &str) -> String {
+    format!("artifacts/{run_id}/")
 }
 
 /// Where the module payload came from.
@@ -353,7 +427,7 @@ impl LocalWorkspace {
         &self,
         run_id: &str,
     ) -> Result<BTreeMap<String, String>, WorkspaceError> {
-        let session = load_session(&self.workspace, run_id)?;
+        let session = self.session(run_id)?;
         let snap = session.snapshot();
         let idx = snap.current_stage_index as usize;
         let mut out = BTreeMap::new();
@@ -457,7 +531,10 @@ impl LocalWorkspace {
         let Some(boundary) = session.pipeline.boundary else {
             return Ok(());
         };
-        let base = load_evidence(&self.workspace, run_id).base_sha;
+        let base = self
+            .run_row(run_id)?
+            .map(|r| r.base_sha)
+            .unwrap_or_default();
         if base.is_empty() {
             return Ok(()); // not a git workspace: nothing to compare against
         }
@@ -545,19 +622,20 @@ impl LocalWorkspace {
     }
 
     pub fn open_resolved(resolved: ResolvedWorkspace) -> Result<Self, WorkspaceError> {
-        Self::open_at_workspace_with_source(Workspace::at(resolved.root), resolved.source)
+        Self::open_at_workspace_with_source(Workspace::at(resolved.root)?, resolved.source)
     }
 
     pub fn open_at(root: PathBuf) -> Result<Self, WorkspaceError> {
-        Self::open_at_workspace_with_source(Workspace::at(root), WorkspaceSource::CwdWalk)
+        Self::open_at_workspace_with_source(Workspace::at(root)?, WorkspaceSource::CwdWalk)
     }
 
     fn open_at_workspace_with_source(
         workspace: Workspace,
         workspace_source: WorkspaceSource,
     ) -> Result<Self, WorkspaceError> {
-        relocate_legacy_self_host_if_needed(&workspace)?;
-        cleanup_stale_legacy_self_host_subdir(&workspace, false)?;
+        if workspace.state.is_dir() {
+            register_root(&workspace, checkout_root_entry(&workspace.root))?;
+        }
         let db = if workspace.db_path().is_file() {
             Some(SqliteStateDb::open(&workspace.db_path())?)
         } else {
@@ -586,18 +664,26 @@ impl LocalWorkspace {
     ) -> Result<T, WorkspaceError> {
         if self.db.is_none() {
             self.workspace.ensure_layout()?;
+            register_root(&self.workspace, checkout_root_entry(&self.workspace.root))?;
             self.db = Some(SqliteStateDb::open(&self.workspace.db_path())?);
         }
         self.db.as_mut().expect("state db opened above").write(f)
     }
 
-    fn run_row(&self, run_id: &str) -> Result<Option<RunRow>, WorkspaceError> {
+    fn session(&self, run_id: &str) -> Result<PipelineSession, WorkspaceError> {
+        match &self.db {
+            Some(db) => load_session(db, &self.workspace, run_id),
+            None => Err(WorkspaceError::NotFound(format!("run {run_id}"))),
+        }
+    }
+
+    pub fn run_row(&self, run_id: &str) -> Result<Option<RunRow>, WorkspaceError> {
         self.read(|db| db.get_run(run_id))
     }
 
-    /// Documents of `run_id` (artifacts under `.popsicle/artifacts/<run_id>/`).
+    /// Documents of `run_id` (artifacts under `artifacts/<run_id>/` in the state directory).
     fn run_documents(&self, run_id: &str) -> Result<Vec<DocumentRow>, WorkspaceError> {
-        self.read(|db| db.list_documents(&format!(".popsicle/artifacts/{run_id}/")))
+        self.read(|db| db.list_documents(&artifacts_rel(run_id)))
     }
 
     pub fn backend(&self) -> StateBackend {
@@ -609,7 +695,7 @@ impl LocalWorkspace {
     }
 
     pub fn load_run_session(&self, run_id: &str) -> Result<PipelineSession, WorkspaceError> {
-        load_session(&self.workspace, run_id)
+        self.session(run_id)
     }
 
     pub fn pipeline_name_for_run(&self, run_id: &str) -> Result<String, WorkspaceError> {
@@ -645,7 +731,7 @@ fn active_run(
     issue_key: &str,
 ) -> Result<Option<String>, WorkspaceError> {
     for run in db.runs_for_issue(issue_key)? {
-        let session = load_session(workspace, &run.run_id)?;
+        let session = load_session(db, workspace, &run.run_id)?;
         if session.run.status != PipelineRunStatus::RunCompleted {
             return Ok(Some(run.run_id));
         }
@@ -865,7 +951,7 @@ impl WorkspaceStore for LocalWorkspace {
                 )));
             }
             let completed = tx.runs_for_issue(key)?.iter().any(|r| {
-                load_session(&workspace, &r.run_id)
+                load_session(tx, &workspace, &r.run_id)
                     .map(|s| s.snapshot().run_status == PipelineRunStatus::RunCompleted)
                     .unwrap_or(false)
             });
@@ -939,30 +1025,28 @@ impl WorkspaceStore for LocalWorkspace {
             let mut issue = tx
                 .get_issue(key)?
                 .ok_or_else(|| WorkspaceError::NotFound(key.into()))?;
-            let run_id = run_id_from_counter(tx.next_counter(Counter::Run)?);
+            let run_id = ulid::Ulid::generate().to_string();
             let span_sink = crate::telemetry_bridge::session_span_sink(&workspace.root, key);
             let mut session =
                 PipelineSession::new_pending(&run_id, pipeline_def).with_span_sink(span_sink);
             session.start().map_err(|e| {
                 WorkspaceError::InvalidState(format!("pipeline start failed: {e:?}"))
             })?;
-            save_session(&workspace, &session)?;
             let (base_sha, _) = crate::gate::head_commit(&workspace.root);
-            save_evidence(
-                &workspace,
-                &RunEvidence {
+            tx.insert_run(
+                &RunRow {
                     run_id: run_id.clone(),
+                    issue_key: key.to_string(),
+                    pipeline_name,
+                    spec_id: resolved_spec.clone(),
+                    spec_locked: true,
                     base_sha: base_sha.unwrap_or_default(),
-                    checks: Vec::new(),
+                    branch: None,
+                    worktree_path: None,
+                    created_at: storage::time::now_rfc3339(),
                 },
+                &initial_run_state(&session),
             )?;
-            tx.insert_run(&RunRow {
-                run_id: run_id.clone(),
-                issue_key: key.to_string(),
-                pipeline_name,
-                spec_id: resolved_spec.clone(),
-                spec_locked: true,
-            })?;
             issue.status = "in_progress".into();
             issue.spec_id = resolved_spec;
             tx.put_issue(&issue)?;
@@ -990,21 +1074,21 @@ impl WorkspaceStore for LocalWorkspace {
         // frontmatter and makes `doc check` report frontmatter_complete:false.
         let agent_context = crate::project_config::agent_prompt_context(&self.workspace.root);
         let body = format!("# {title}\n{}", self.template_body(skill));
-        let root = self.workspace.root.clone();
-        let (doc_id, rel_path, abs_path) = self.write(|tx| {
+        let workspace = self.workspace.clone();
+        let (doc_id, abs_path) = self.write(|tx| {
             let doc_id = format!("doc-{}", tx.next_counter(Counter::Doc)?);
             let mut doc = Document::new(&doc_id, skill, title);
             doc.extra_frontmatter
                 .insert("pipeline_run_id".into(), run_id.to_string());
             doc.body = body;
-            let rel_path = format!(".popsicle/artifacts/{run_id}/{doc_id}.{skill}.md");
-            let abs_path = root.join(&rel_path);
+            let rel_path = format!("{}{doc_id}.{skill}.md", artifacts_rel(run_id));
+            let abs_path = workspace.doc_path(&rel_path);
             if let Some(parent) = abs_path.parent() {
                 fs::create_dir_all(parent).map_err(io_err)?;
             }
             fs::write(&abs_path, doc.to_file_content()).map_err(io_err)?;
-            tx.insert_document(&DocumentRow::from_document(&doc, rel_path.clone()))?;
-            Ok((doc_id, rel_path, abs_path))
+            tx.insert_document(&DocumentRow::from_document(&doc, rel_path))?;
+            Ok((doc_id, abs_path))
         })?;
         crate::telemetry_bridge::orchestration_span(
             &self.workspace.root,
@@ -1015,7 +1099,7 @@ impl WorkspaceStore for LocalWorkspace {
         );
         Ok(DocCreateRow {
             doc_id,
-            file_path: rel_path,
+            file_path: abs_path.display().to_string(),
             artifact_file_exists: abs_path.is_file(),
             agent_context,
         })
@@ -1035,7 +1119,7 @@ impl WorkspaceStore for LocalWorkspace {
 
     fn check_doc(&self, doc_id: &str) -> Result<DocCheckRow, WorkspaceError> {
         let row = self.get_doc(doc_id)?;
-        let abs_path = self.workspace.root.join(&row.file_path);
+        let abs_path = self.workspace.doc_path(&row.file_path);
         let file_exists = abs_path.is_file();
         let content = if file_exists {
             fs::read_to_string(&abs_path).map_err(io_err)?
@@ -1081,7 +1165,7 @@ impl WorkspaceStore for LocalWorkspace {
         let result = DocCheckRow {
             guard_failures,
             doc_id: row.id.clone(),
-            file_path: row.file_path.clone(),
+            file_path: abs_path.display().to_string(),
             file_exists,
             frontmatter_complete,
             body_filled,
@@ -1102,7 +1186,7 @@ impl WorkspaceStore for LocalWorkspace {
     }
 
     fn pipeline_status(&self, run_id: &str) -> Result<PipelineStatusRow, WorkspaceError> {
-        let session = load_session(&self.workspace, run_id)?;
+        let session = self.session(run_id)?;
         let snap = session.snapshot();
         let current_stage = snap.current_stage_name().unwrap_or("done").to_string();
         let stages = snap
@@ -1127,7 +1211,7 @@ impl WorkspaceStore for LocalWorkspace {
     }
 
     fn pipeline_next(&self, run_id: &str) -> Result<String, WorkspaceError> {
-        let session = load_session(&self.workspace, run_id)?;
+        let session = self.session(run_id)?;
         let snap = session.snapshot();
         if snap.run_status == PipelineRunStatus::RunCompleted {
             return Ok("all stages completed".into());
@@ -1179,7 +1263,7 @@ impl WorkspaceStore for LocalWorkspace {
         run_id: &str,
         confirm: bool,
     ) -> Result<StageCompleteRow, WorkspaceError> {
-        let mut session = load_session(&self.workspace, run_id)?;
+        let mut session = self.session(run_id)?;
         let snap = session.snapshot();
         let current_name = snap.current_stage_name().unwrap_or("");
         if current_name != stage {
@@ -1208,12 +1292,17 @@ impl WorkspaceStore for LocalWorkspace {
         if !gates.is_empty() {
             let config = load_project_config(&self.workspace.root).unwrap_or_default();
             let mut evidence = load_evidence(&self.workspace, run_id);
+            let base_sha = self
+                .run_row(run_id)?
+                .map(|r| r.base_sha)
+                .unwrap_or_default();
             let ctx = crate::gate::GateContext {
                 root: &self.workspace.root,
+                state_dir: &self.workspace.state,
                 product: &product,
                 run_id,
                 stage,
-                base_sha: &evidence.base_sha.clone(),
+                base_sha: &base_sha,
                 checks: &config.checks,
             };
             let reports = crate::gate::evaluate_stage_gates(&ctx, &gates);
@@ -1255,7 +1344,33 @@ impl WorkspaceStore for LocalWorkspace {
         session
             .complete_current()
             .map_err(|e| WorkspaceError::InvalidState(format!("complete failed: {e:?}")))?;
-        save_session(&self.workspace, &session)?;
+        let skills = session.pipeline.stages[idx].skill_names();
+        let completion = StageCompletion {
+            index: idx,
+            head_sha: crate::gate::head_commit(&self.workspace.root)
+                .0
+                .unwrap_or_default(),
+            doc_ids: self
+                .run_documents(run_id)?
+                .into_iter()
+                .filter(|d| skills.contains(&d.doc_type.as_str()))
+                .map(|d| d.id)
+                .collect(),
+        };
+        let workspace = self.workspace.clone();
+        self.write(|tx| {
+            // Gates ran without the write lock; make sure nobody completed this
+            // stage meanwhile before recording the transition.
+            let now = load_session(tx, &workspace, run_id)?;
+            if now.run.current_stage_index as usize != idx
+                || now.stages[idx].status != StageStatus::StageInProgress
+            {
+                return Err(WorkspaceError::InvalidState(format!(
+                    "stage-moved:{stage}:another session completed `{stage}` meanwhile; run `popsicle pipeline status --run {run_id}`"
+                )));
+            }
+            save_session(tx, &session, Some(completion))
+        })?;
         let snap = session.snapshot();
         Ok(StageCompleteRow {
             current_stage: snap.current_stage_name().unwrap_or("done").into(),
@@ -1292,15 +1407,15 @@ impl BinaryProvenance {
 
 pub fn binary_provenance() -> Result<BinaryProvenance, WorkspaceError> {
     let resolved = resolve_workspace_root(None)?;
-    binary_provenance_for(&Workspace::at(resolved.root), resolved.source)
+    binary_provenance_for(&resolved.root, resolved.source)
 }
 
 pub fn binary_provenance_for(
-    workspace: &Workspace,
+    root: &Path,
     source: WorkspaceSource,
 ) -> Result<BinaryProvenance, WorkspaceError> {
     let exe = std::env::current_exe().map_err(|e| io_err(e.to_string()))?;
-    let expected = workspace.expected_binary();
+    let expected = root.join("target/debug/popsicle");
     let exe_canon = fs::canonicalize(&exe).unwrap_or(exe.clone());
     let dev_workspace = expected.exists();
     let expected_canon = fs::canonicalize(&expected).unwrap_or(expected.clone());
@@ -1315,8 +1430,7 @@ pub fn binary_provenance_for(
         .map(|h| h.join(".local/bin/popsicle"))
         .and_then(|p| fs::canonicalize(p).ok())
         .is_some_and(|local| local == exe_canon);
-    let used_parent = workspace
-        .root
+    let used_parent = root
         .parent()
         .map(|p| p.join("target/debug/popsicle"))
         .and_then(|p| fs::canonicalize(p).ok())
@@ -1327,7 +1441,7 @@ pub fn binary_provenance_for(
         .unwrap_or(0);
     Ok(BinaryProvenance {
         executable_path: exe_canon.display().to_string(),
-        workspace_root: workspace.root.display().to_string(),
+        workspace_root: root.display().to_string(),
         workspace_source: source.as_str().to_string(),
         global_config_path: global_cfg.display().to_string(),
         registered_projects,
@@ -1440,140 +1554,15 @@ pub fn run_tool(
         }
     }
     let rendered = render_tool_command(&spec, args);
+    let tool_dir = tool_yaml.parent().unwrap_or(&workspace.root);
     let status = ProcessCommand::new("sh")
         .arg("-c")
         .arg(&rendered)
         .current_dir(&workspace.root)
+        .env("POPSICLE_TOOL_DIR", tool_dir)
         .status()
         .map_err(|e| io_err(e.to_string()))?;
     Ok(status.code().unwrap_or(1))
-}
-
-fn relocate_legacy_self_host_if_needed(workspace: &Workspace) -> Result<bool, WorkspaceError> {
-    let legacy_dir = workspace.legacy_self_host_dir();
-    if !legacy_dir.is_dir() || workspace.db_path().is_file() {
-        return Ok(false);
-    }
-    relocate_legacy_self_host(workspace, false)
-}
-
-pub fn relocate_legacy_self_host(
-    workspace: &Workspace,
-    dry_run: bool,
-) -> Result<bool, WorkspaceError> {
-    let legacy_dir = workspace.legacy_self_host_dir();
-    if !legacy_dir.is_dir() {
-        return Ok(false);
-    }
-    if workspace.db_path().is_file() {
-        return Ok(false);
-    }
-    if dry_run {
-        return Ok(true);
-    }
-    workspace.ensure_layout()?;
-    let legacy_db = legacy_dir.join(DB_FILE);
-    if legacy_db.is_file() {
-        fs::rename(&legacy_db, workspace.db_path()).map_err(io_err)?;
-    }
-    move_dir_contents(&legacy_dir.join(RUNS_DIR), &workspace.runs_dir())?;
-    for entry in fs::read_dir(&legacy_dir).map_err(io_err)? {
-        let entry = entry.map_err(io_err)?;
-        let name = entry.file_name();
-        let name_str = name.to_string_lossy();
-        if name_str == DB_FILE || name_str == RUNS_DIR {
-            continue;
-        }
-        let dest = workspace.popsicle_dir().join(&name);
-        if dest.exists() {
-            continue;
-        }
-        fs::rename(entry.path(), dest).map_err(io_err)?;
-    }
-    remove_dir_if_empty(&legacy_dir)?;
-    Ok(true)
-}
-
-fn cleanup_stale_legacy_self_host_subdir(
-    workspace: &Workspace,
-    dry_run: bool,
-) -> Result<bool, WorkspaceError> {
-    let legacy_dir = workspace.legacy_self_host_dir();
-    if !legacy_dir.is_dir() || !workspace.db_path().is_file() {
-        return Ok(false);
-    }
-    if dry_run {
-        return Ok(true);
-    }
-    move_dir_contents(&legacy_dir.join(RUNS_DIR), &workspace.runs_dir())?;
-    for entry in fs::read_dir(&legacy_dir).map_err(io_err)? {
-        let entry = entry.map_err(io_err)?;
-        let name = entry.file_name();
-        let name_str = name.to_string_lossy();
-        if name_str == RUNS_DIR {
-            continue;
-        }
-        let dest = workspace.popsicle_dir().join(&name);
-        if dest.exists() {
-            continue;
-        }
-        fs::rename(entry.path(), dest).map_err(io_err)?;
-    }
-    remove_dir_if_empty(&legacy_dir)?;
-    Ok(true)
-}
-
-fn move_dir_contents(from: &Path, to: &Path) -> Result<(), WorkspaceError> {
-    if !from.is_dir() {
-        return Ok(());
-    }
-    fs::create_dir_all(to).map_err(io_err)?;
-    for entry in fs::read_dir(from).map_err(io_err)? {
-        let entry = entry.map_err(io_err)?;
-        let dest = to.join(entry.file_name());
-        if dest.exists() {
-            continue;
-        }
-        fs::rename(entry.path(), dest).map_err(io_err)?;
-    }
-    remove_dir_if_empty(from)?;
-    Ok(())
-}
-
-fn remove_dir_if_empty(path: &Path) -> Result<(), WorkspaceError> {
-    if !path.is_dir() {
-        return Ok(());
-    }
-    if fs::read_dir(path).map_err(io_err)?.next().is_some() {
-        return Ok(());
-    }
-    fs::remove_dir(path).map_err(io_err)
-}
-
-fn legacy_workspace_artifacts(workspace: &Workspace) -> Vec<&'static str> {
-    let mut out = Vec::new();
-    if workspace.legacy_db_path().is_file() {
-        out.push("legacy_popsicle_db");
-    }
-    if workspace.legacy_self_host_dir().is_dir() {
-        out.push("legacy_self_host_subdir");
-    }
-    out
-}
-
-fn purge_legacy_workspace_files(
-    workspace: &Workspace,
-    dry_run: bool,
-) -> Result<Vec<String>, WorkspaceError> {
-    let mut removed = Vec::new();
-    let legacy_db = workspace.legacy_db_path();
-    if legacy_db.is_file() {
-        removed.push("legacy_popsicle_db".to_string());
-        if !dry_run {
-            fs::remove_file(&legacy_db).map_err(io_err)?;
-        }
-    }
-    Ok(removed)
 }
 
 fn io_err(e: impl ToString) -> WorkspaceError {
@@ -1684,17 +1673,11 @@ pub(crate) fn load_pipeline_def(
     PipelineDef::parse(&content, &source.describe()).map_err(|e| WorkspaceError::Io(e.to_string()))
 }
 
-fn session_path(workspace: &Workspace, run_id: &str) -> PathBuf {
-    workspace.runs_dir().join(format!("{run_id}.json"))
-}
-
-/// What the engine observed during a run: the commit the run started from
-/// and every check attempt (passed or not), in order.
+/// Every check attempt the engine made during a run (passed or not), in order.
+/// The run's base commit lives on the run row.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct RunEvidence {
     pub run_id: String,
-    #[serde(default)]
-    pub base_sha: String,
     #[serde(default)]
     pub checks: Vec<crate::gate::CheckRecord>,
 }
@@ -1715,87 +1698,112 @@ pub fn load_evidence(workspace: &Workspace, run_id: &str) -> RunEvidence {
 
 fn save_evidence(workspace: &Workspace, evidence: &RunEvidence) -> Result<(), WorkspaceError> {
     let json = serde_json::to_string_pretty(evidence).map_err(|e| io_err(e.to_string()))?;
+    fs::create_dir_all(workspace.runs_dir()).map_err(io_err)?;
     fs::write(evidence_path(workspace, &evidence.run_id), json).map_err(io_err)
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
-struct PersistedSession {
-    pipeline_name: String,
-    run_id: String,
-    run_status: String,
-    current_stage_index: i64,
-    total_stages: i64,
-    stages: Vec<PersistedStage>,
+/// What a stage completion records besides the status change.
+struct StageCompletion {
+    index: usize,
+    head_sha: String,
+    doc_ids: Vec<String>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
-struct PersistedStage {
-    name: String,
-    status: String,
-    requires_approval: bool,
-    approved_at: i64,
-}
-
-fn save_session(workspace: &Workspace, session: &PipelineSession) -> Result<(), WorkspaceError> {
-    let persisted = PersistedSession {
-        pipeline_name: session.pipeline.name.clone(),
-        run_id: session.run.id.clone(),
+/// Persist `session`'s progress; `completed` marks the stage it just finished.
+fn save_session(
+    tx: &WriteTx<'_>,
+    session: &PipelineSession,
+    completed: Option<StageCompletion>,
+) -> Result<(), WorkspaceError> {
+    let run_id = &session.run.id;
+    let prev = tx.get_run_state(run_id)?;
+    let prev_stage = |i: usize| prev.as_ref().and_then(|p| p.stages.get(i));
+    let mut state = RunStateRow {
         run_status: run_status_to_str(session.run.status).into(),
         current_stage_index: session.run.current_stage_index,
         total_stages: session.run.total_stages,
+        head_sha: prev
+            .as_ref()
+            .map(|p| p.head_sha.clone())
+            .unwrap_or_default(),
         stages: session
             .stages
             .iter()
-            .map(|s| PersistedStage {
+            .enumerate()
+            .map(|(i, s)| StageRow {
                 name: s.name.clone(),
                 status: stage_status_to_str(s.status).into(),
                 requires_approval: s.requires_approval,
                 approved_at: s.approved_at,
+                completed_at: prev_stage(i).and_then(|p| p.completed_at.clone()),
+                head_sha: prev_stage(i).and_then(|p| p.head_sha.clone()),
+                doc_ids: prev_stage(i).map(|p| p.doc_ids.clone()).unwrap_or_default(),
             })
             .collect(),
     };
-    let json = serde_json::to_string_pretty(&persisted).map_err(|e| io_err(e.to_string()))?;
-    fs::write(session_path(workspace, &session.run.id), json).map_err(io_err)?;
-    Ok(())
+    if let Some(c) = completed {
+        if let Some(stage) = state.stages.get_mut(c.index) {
+            stage.completed_at = Some(storage::time::now_rfc3339());
+            stage.head_sha = Some(c.head_sha.clone());
+            stage.doc_ids = c.doc_ids;
+        }
+        state.head_sha = c.head_sha;
+    }
+    if prev.is_some() {
+        tx.put_run_state(run_id, &state)
+    } else {
+        Err(WorkspaceError::NotFound(format!("run {run_id}")))
+    }
 }
 
-/// Load a persisted pipeline session (used by CLI and Tauri UI).
+/// Initial state row for a freshly started session.
+fn initial_run_state(session: &PipelineSession) -> RunStateRow {
+    RunStateRow {
+        run_status: run_status_to_str(session.run.status).into(),
+        current_stage_index: session.run.current_stage_index,
+        total_stages: session.run.total_stages,
+        head_sha: String::new(),
+        stages: session
+            .stages
+            .iter()
+            .map(|s| StageRow {
+                name: s.name.clone(),
+                status: stage_status_to_str(s.status).into(),
+                requires_approval: s.requires_approval,
+                approved_at: s.approved_at,
+                completed_at: None,
+                head_sha: None,
+                doc_ids: Vec::new(),
+            })
+            .collect(),
+    }
+}
+
 pub(crate) fn load_session(
+    db: &impl StateRead,
     workspace: &Workspace,
     run_id: &str,
 ) -> Result<PipelineSession, WorkspaceError> {
-    let content = fs::read_to_string(session_path(workspace, run_id))
-        .map_err(|_| WorkspaceError::NotFound(format!("run {run_id}")))?;
-    let persisted: PersistedSession =
-        serde_json::from_str(&content).map_err(|e| io_err(e.to_string()))?;
-    let pipeline = load_pipeline_def(workspace, &persisted.pipeline_name)?;
-    let mut session = PipelineSession::new_pending(&persisted.run_id, pipeline);
-    if session.stages.len() != persisted.stages.len() {
+    let not_found = || WorkspaceError::NotFound(format!("run {run_id}"));
+    let run = db.get_run(run_id)?.ok_or_else(not_found)?;
+    let state = db.get_run_state(run_id)?.ok_or_else(not_found)?;
+    let pipeline = load_pipeline_def(workspace, &run.pipeline_name)?;
+    let mut session = PipelineSession::new_pending(run_id, pipeline);
+    if session.stages.len() != state.stages.len() {
         return Err(WorkspaceError::InvalidState(format!(
-            "pipeline `{}` stage count changed since run `{}` was created",
-            persisted.pipeline_name, persisted.run_id
+            "pipeline `{}` stage count changed since run `{run_id}` was created",
+            run.pipeline_name
         )));
     }
-    session.run.status = run_status_from_str(&persisted.run_status);
-    session.run.current_stage_index = persisted.current_stage_index;
-    session.run.total_stages = persisted.total_stages;
-    for (stage, saved) in session.stages.iter_mut().zip(persisted.stages.iter()) {
+    session.run.status = run_status_from_str(&state.run_status);
+    session.run.current_stage_index = state.current_stage_index;
+    session.run.total_stages = state.total_stages;
+    for (stage, saved) in session.stages.iter_mut().zip(state.stages.iter()) {
         stage.status = stage_status_from_str(&saved.status);
         stage.requires_approval = saved.requires_approval;
         stage.approved_at = saved.approved_at;
     }
     Ok(session)
-}
-
-fn run_id_from_counter(n: u32) -> String {
-    format!(
-        "{:08x}-{:04x}-4{:03x}-8{:03x}-{:012x}",
-        n,
-        (n >> 8) & 0xffff,
-        n & 0xfff,
-        (n >> 4) & 0xfff,
-        n as u64 * 0x1000000000001
-    )
 }
 
 fn stage_status_to_str(s: StageStatus) -> &'static str {
@@ -1930,11 +1938,11 @@ fn init_next_step(
 
 pub fn bootstrap_workspace_at(root: &Path) -> Result<WorkspaceBootstrapOutcome, WorkspaceError> {
     let canon = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-    let workspace = Workspace::at(canon);
-    let created = !workspace.popsicle_dir().is_dir();
+    let created = !storage::workspace_dir::is_checkout_root(&canon);
+    ensure_project_config(&canon)?;
+    let workspace = Workspace::at(canon)?;
     workspace.ensure_layout()?;
     let module = install_intent_coder_module(&workspace, false)?;
-    ensure_project_config(&workspace.root)?;
     let mut store =
         LocalWorkspace::open_at_workspace_with_source(workspace, WorkspaceSource::LazyBootstrap)?;
     store.init()?;
@@ -1944,55 +1952,15 @@ pub fn bootstrap_workspace_at(root: &Path) -> Result<WorkspaceBootstrapOutcome, 
     })
 }
 
-fn is_missing_workspace_error(err: &WorkspaceError) -> bool {
-    matches!(
-        err,
-        WorkspaceError::InvalidState(msg) if msg == "no .popsicle workspace root found"
-            || msg.contains("not a popsicle workspace")
-    )
-}
-
 impl WorkspaceDomain {
     pub fn open() -> Result<Self, crate::CliError> {
-        Self::open_with_lazy(None)
+        Self::open_with(None)
     }
 
     pub fn open_with(cli_project: Option<&str>) -> Result<Self, crate::CliError> {
         LocalWorkspace::open_with(cli_project)
             .map(|store| Self { store })
             .map_err(ws_err)
-    }
-
-    /// Resolve an existing workspace, or lazily bootstrap cwd / `--project` when none exists.
-    pub fn open_with_lazy(cli_project: Option<&str>) -> Result<Self, crate::CliError> {
-        if let Some(p) = cli_project.filter(|s| !s.is_empty()) {
-            let canon = fs::canonicalize(Path::new(p)).unwrap_or_else(|_| PathBuf::from(p));
-            if canon.join(".popsicle").is_dir() {
-                return Self::open_with(Some(p));
-            }
-            bootstrap_workspace_at(&canon).map_err(ws_err)?;
-            return LocalWorkspace::open_resolved(ResolvedWorkspace {
-                root: canon,
-                source: WorkspaceSource::LazyBootstrap,
-            })
-            .map(|store| Self { store })
-            .map_err(ws_err);
-        }
-        match LocalWorkspace::open_with(None) {
-            Ok(store) => Ok(Self { store }),
-            Err(e) if is_missing_workspace_error(&e) => {
-                let cwd = std::env::current_dir().map_err(|e| ws_err(io_err(e)))?;
-                bootstrap_workspace_at(&cwd).map_err(ws_err)?;
-                let root = fs::canonicalize(&cwd).unwrap_or(cwd);
-                LocalWorkspace::open_resolved(ResolvedWorkspace {
-                    root,
-                    source: WorkspaceSource::LazyBootstrap,
-                })
-                .map(|store| Self { store })
-                .map_err(ws_err)
-            }
-            Err(e) => Err(ws_err(e)),
-        }
     }
 
     /// Open for `popsicle init`: when no `.popsicle/` exists anywhere up the
@@ -2003,6 +1971,7 @@ impl WorkspaceDomain {
 
     pub fn open_or_bootstrap_with(cli_project: Option<&str>) -> Result<Self, crate::CliError> {
         let resolved = resolve_init_root(cli_project).map_err(ws_err)?;
+        ensure_project_config(&resolved.root).map_err(ws_err)?;
         LocalWorkspace::open_resolved(resolved)
             .map(|store| Self { store })
             .map_err(ws_err)
@@ -2044,7 +2013,11 @@ impl crate::CliDomain for WorkspaceDomain {
             ),
         ]))
     }
-    fn init_workspace(&mut self) -> Result<crate::InitResult, crate::CliError> {
+    fn init_workspace(&mut self, new_id: bool) -> Result<crate::InitResult, crate::CliError> {
+        if new_id {
+            crate::project_config::renew_workspace_id(&self.store.workspace.root)
+                .map_err(ws_err)?;
+        }
         let outcome = bootstrap_workspace_at(&self.store.workspace.root).map_err(ws_err)?;
         let project_cfg = load_project_config(&self.store.workspace.root).map_err(ws_err)?;
         self.store = LocalWorkspace::open_resolved(ResolvedWorkspace {
@@ -2256,7 +2229,14 @@ impl crate::CliDomain for WorkspaceDomain {
                             ("id".into(), doc.id),
                             ("title".into(), doc.title),
                             ("doc_type".into(), doc.doc_type),
-                            ("file_path".into(), doc.file_path),
+                            (
+                                "file_path".into(),
+                                self.store
+                                    .workspace
+                                    .doc_path(&doc.file_path)
+                                    .display()
+                                    .to_string(),
+                            ),
                         ])
                     })
                     .collect()
@@ -2271,7 +2251,14 @@ impl crate::CliDomain for WorkspaceDomain {
             ("title".into(), doc.title),
             ("doc_type".into(), doc.doc_type),
             ("status".into(), doc.status),
-            ("file_path".into(), doc.file_path),
+            (
+                "file_path".into(),
+                self.store
+                    .workspace
+                    .doc_path(&doc.file_path)
+                    .display()
+                    .to_string(),
+            ),
         ]))
     }
 
@@ -2334,7 +2321,9 @@ impl crate::CliDomain for WorkspaceDomain {
             fields.insert("issue_key".into(), key);
         }
         let evidence = load_evidence(&self.store.workspace, run_id);
-        fields.insert("base_sha".into(), evidence.base_sha.clone());
+        if let Some(run) = self.store.run_row(run_id).map_err(ws_err)? {
+            fields.insert("base_sha".into(), run.base_sha);
+        }
         fields.insert(
             "checks".into(),
             serde_json::to_string(&evidence.checks).unwrap_or_default(),
@@ -2383,7 +2372,7 @@ impl crate::CliDomain for WorkspaceDomain {
         &self,
         _format: crate::OutputFormat,
     ) -> Result<crate::CommandResponse, crate::CliError> {
-        let prov = binary_provenance_for(&self.store.workspace, self.store.workspace_source)
+        let prov = binary_provenance_for(&self.store.workspace.root, self.store.workspace_source)
             .map_err(ws_err)?;
         let trusted = prov.is_trusted();
         let next_step = if trusted {
@@ -2493,25 +2482,16 @@ impl crate::CliDomain for WorkspaceDomain {
                 fields.insert("default_product".into(), cfg.paths.default_product.clone());
             }
         }
-        let legacy = legacy_workspace_artifacts(&self.store.workspace);
-        if !legacy.is_empty() {
-            fields.insert("legacy_artifacts".into(), legacy.join(","));
-            if legacy.contains(&"legacy_self_host_subdir") {
-                fields.insert(
-                    "legacy_relocate_next".into(),
-                    "popsicle admin relocate-workspace".to_string(),
-                );
-            }
-            if legacy.contains(&"legacy_popsicle_db") {
-                fields.insert(
-                    "legacy_purge_next".into(),
-                    "popsicle admin purge-legacy-workspace".to_string(),
-                );
-            }
+        fields.insert("workspace_id".into(), self.store.workspace.workspace_id());
+        fields.insert(
+            "state_path".into(),
+            self.store.workspace.state.display().to_string(),
+        );
+        let warnings = shared_id_warnings(&self.store.workspace);
+        if !warnings.is_empty() {
+            fields.insert("warnings".into(), warnings.join("; "));
         }
-        let status = if !trusted {
-            "warn"
-        } else if legacy.is_empty() {
+        let status = if trusted && warnings.is_empty() {
             "ok"
         } else {
             "warn"
@@ -2601,15 +2581,8 @@ impl crate::CliDomain for WorkspaceDomain {
         let root = &self.store.workspace.root;
         let config = load_project_config(root).map_err(ws_err)?;
         sync_agents_md(root, &config).map_err(ws_err)?;
-        let gitignore_synced =
-            crate::project_config::sync_gitignore(root, &config).map_err(ws_err)?;
         let details = BTreeMap::from([
             ("synced".into(), "true".into()),
-            ("gitignore_synced".into(), gitignore_synced.to_string()),
-            (
-                "git_track_workspace".into(),
-                config.git.track_workspace.to_string(),
-            ),
             (
                 "project_config_path".into(),
                 project_config_path(root).display().to_string(),
@@ -2628,67 +2601,28 @@ impl crate::CliDomain for WorkspaceDomain {
         })
     }
 
-    fn admin_purge_legacy_workspace(
-        &mut self,
-        workspace: &str,
-        dry_run: bool,
-    ) -> Result<crate::AdminResult, crate::CliError> {
-        let _ = workspace;
-        let store = &mut self.store;
-        let removed = purge_legacy_workspace_files(&store.workspace, dry_run).map_err(ws_err)?;
-        let root = store.workspace.root.display().to_string();
-        let details = BTreeMap::from([
-            ("dry_run".into(), dry_run.to_string()),
-            (
-                "legacy_files_removed".into(),
-                if removed.is_empty() {
-                    String::new()
-                } else {
-                    removed.join(",")
-                },
-            ),
-        ]);
+    fn admin_checkpoint(&mut self, workspace: &str) -> Result<crate::AdminResult, crate::CliError> {
+        let target = if workspace.is_empty() {
+            self.store.workspace.clone()
+        } else {
+            let root = fs::canonicalize(workspace).unwrap_or_else(|_| PathBuf::from(workspace));
+            Workspace::at(root).map_err(ws_err)?
+        };
+        let db = target.db_path();
+        if db.is_file() {
+            SqliteStateDb::open(&db)
+                .map_err(ws_err)?
+                .checkpoint()
+                .map_err(ws_err)?;
+        }
         Ok(crate::AdminResult {
             under_admin_tree: true,
             explicit_workspace: !workspace.is_empty(),
-            workspace: if workspace.is_empty() {
-                root
-            } else {
-                workspace.to_string()
-            },
-            details,
-        })
-    }
-
-    fn admin_relocate_workspace(
-        &mut self,
-        workspace: &str,
-        dry_run: bool,
-    ) -> Result<crate::AdminResult, crate::CliError> {
-        let _ = workspace;
-        let store = &mut self.store;
-        let relocated = relocate_legacy_self_host(&store.workspace, dry_run).map_err(ws_err)?;
-        let cleaned =
-            cleanup_stale_legacy_self_host_subdir(&store.workspace, dry_run).map_err(ws_err)?;
-        let root = store.workspace.root.display().to_string();
-        let details = BTreeMap::from([
-            ("dry_run".into(), dry_run.to_string()),
-            ("relocated".into(), relocated.to_string()),
-            ("cleaned_stale_subdir".into(), cleaned.to_string()),
-            (
-                "storage_backend".into(),
-                store.backend().describe(&store.workspace),
-            ),
-        ]);
-        Ok(crate::AdminResult {
-            under_admin_tree: true,
-            explicit_workspace: !workspace.is_empty(),
-            workspace: if workspace.is_empty() {
-                root
-            } else {
-                workspace.to_string()
-            },
-            details,
+            workspace: target.root.display().to_string(),
+            details: BTreeMap::from([
+                ("state_dir".into(), target.state.display().to_string()),
+                ("checkpointed".into(), db.is_file().to_string()),
+            ]),
         })
     }
 }

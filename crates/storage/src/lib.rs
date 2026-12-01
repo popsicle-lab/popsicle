@@ -7,12 +7,14 @@
 mod document_row;
 mod memory_store;
 mod sqlite;
+pub mod time;
 mod workspace;
+pub mod workspace_dir;
 
 pub use document_row::DocumentRow;
 pub use memory_store::{MemoryDocumentStore, StoreError};
 pub use sqlite::{Counter, SqliteStateDb, StateRead, WriteTx};
 pub use workspace::{
     DocCheckRow, DocCreateRow, IssueRow, IssueTaskLink, PipelineStatusRow, RunRow, RunStartRow,
-    StageCompleteRow, WorkspaceError, WorkspaceStore,
+    RunStateRow, StageCompleteRow, StageRow, WorkspaceError, WorkspaceStore,
 };

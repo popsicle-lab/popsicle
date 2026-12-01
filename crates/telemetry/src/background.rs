@@ -59,7 +59,9 @@ fn background_loop(workspace_root: PathBuf, interval: Duration) {
 }
 
 fn flush_all_runs(workspace_root: &Path) {
-    let telemetry_root = workspace_root.join(".popsicle/telemetry");
+    let Some(telemetry_root) = crate::wal::telemetry_root(workspace_root) else {
+        return;
+    };
     let Ok(entries) = std::fs::read_dir(&telemetry_root) else {
         return;
     };

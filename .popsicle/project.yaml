@@ -1,4 +1,5 @@
 version: 1
+workspace_id: 01M8S26GJ5FYWNJDN76QBZ13HC
 agent:
   language: zh-cn
 paths:
@@ -9,8 +10,6 @@ workflow:
   sync_agents_md: true
   inject_on_run: true
   approval_mode: delegate-dangerous
-git:
-  track_workspace: true
 checks:
   unit:
     run: make check

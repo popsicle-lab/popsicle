@@ -45,7 +45,10 @@ Every command accepts:
 - `POPSICLE_PROJECT` env var — same as `--project`
 - `POPSICLE_HOME` — override `~/.popsicle/` global config directory
 
-Workspace resolution: `--project` → `POPSICLE_PROJECT` → `global.json` default → cwd walk.
+Workspace resolution: `--project` → `POPSICLE_PROJECT` → cwd walk (nearest `.popsicle/project.yaml`) → `global.json` default.
+State lives outside the repository in `$POPSICLE_HOME/workspaces/<workspace_id>/` (ADR-034): `workspace_id` comes from
+`.popsicle/project.yaml`, so every checkout and worktree of the repo shares one state directory. Without a
+`workspace_id` commands fail and point at `popsicle init`.
 
 ## ⛔ MANDATORY: Before Starting ANY Development Task
 
@@ -149,7 +152,7 @@ capabilities (not single-point fixes). See `intent-coder/skills/issue-author/gui
 linked tasks lack resolvable `related_intents` in `products/<product>/intents/`.
 
 **intent-coder module (ADR-017):** compiled into the `popsicle` binary (`include_dir!`).
-`popsicle init` extracts it to `.popsicle/modules/intent-coder/`. In the popsicle
+`popsicle init` extracts it to the state directory's `cache/modules/intent-coder/`. In the popsicle
 monorepo, workspace-root `intent-coder/` overrides the embedded snapshot. Refresh:
 `popsicle admin sync-intent-coder`. Legacy `popsicle module add` remains **deferred**.
 `doctor --format json` reports `intent_coder_module` + `intent_coder_bundle`
@@ -182,7 +185,7 @@ removed (see below).
 
 ### Setup & Diagnostics
 
-- `popsicle init` — bootstrap `.popsicle/` workspace (installs bundled pipelines)
+- `popsicle init [--new-id]` — write `.popsicle/project.yaml` (with a new `workspace_id`) and create the state directory; `--new-id` gives a copied project its own `workspace_id`
 - `popsicle doctor [--format json]` — binary/workspace provenance check
 - `popsicle help` — top-level commands + full usage lines
 - `popsicle ui [--project <path>]` — Tauri 2 desktop UI（需 `cargo build --features ui -p cli-ux`；见 ADR-015）
@@ -192,7 +195,7 @@ removed (see below).
 - `popsicle project list` — 已注册项目 + 默认项
 - `popsicle project add <path> [--name <n>]` — 注册已有 `.popsicle/` 工作区
 - `popsicle project use <name|path>` — 设置默认项目
-- `popsicle project remove <name>` — 从注册表移除
+- `popsicle project remove <name> [--purge]` — 从注册表移除；`--purge` 同时删除该项目的工作目录
 - `popsicle project current` — 当前解析到的工作区与来源
 
 全局标志（任意命令）：`--project <path>`；环境变量 `POPSICLE_PROJECT`。注册表 `~/.popsicle/global.json`。
@@ -214,7 +217,7 @@ removed (see below).
 
 ### Document
 
-- `popsicle doc create <skill> --title "<t>" --run <run_id>` — create a stage artifact under `.popsicle/artifacts/<run_id>/`; `<skill>` is an intent-coder skill name (see Skill Catalog)
+- `popsicle doc create <skill> --title "<t>" --run <run_id>` — create a stage artifact under `artifacts/<run_id>/` in the state directory (the response's `file_path` is absolute); `<skill>` is an intent-coder skill name (see Skill Catalog)
 - `popsicle doc list [--run <run_id>]`
 - `popsicle doc show <doc_id>`
 - `popsicle doc check <doc_id>` — validate frontmatter, filled body, placeholders (`[TBD`, `{{`), checkbox counts; exits 1 with `status: failed` until the document has real content. Run it after filling every stage document.
@@ -224,19 +227,19 @@ removed (see below).
 - `popsicle tool run intent-validate [path=products] [format=<text|json>] [include_asis=true]` — `intent check <products/<p>/intents>` per product (needs intent >= 0.3; `--strict` for `intent.strict_products`)
 - `popsicle tool run telemetry action=<guide|record|flush|status|report> run=<run_id> [span=…] [format=<text|json>]` — Agent 观测旁路（fail-open）；`action=guide` 打印 `intent-coder/tools/telemetry/guide.md`
 - `popsicle tool run mermaid-diagram action=<guide|scaffold|validate> [type=…] [path=…] [title=…] [format=<text|json>]` — Mermaid 画图技能（PRD/task/RFC/ADR）；`action=guide` 打印 `intent-coder/tools/mermaid-diagram/guide.md`
-- `popsicle admin relocate-workspace [--dry-run] [--workspace <path>]` — lift `.popsicle/self-host/` to flat layout (ADR-032)
-- `popsicle admin purge-legacy-workspace [--dry-run] [--workspace <path>]` — ADR-031：删除 `.popsicle/popsicle.db` 等 legacy workspace 文件
+- `popsicle admin checkpoint [--workspace <path>]` — merge the state db's WAL into `state.db` (run before copying the state directory to another machine)
 
-Storage (ADR-013, ADR-032, ADR-033): SQLite at `.popsicle/state.db` in WAL mode; every
-command is its own transaction (writes take the db write lock), so parallel sessions never
-overwrite each other or reuse an issue / run / doc number. `doctor` reports the
-active backend in `storage_backend`. Do NOT use `.popsicle/popsicle.db` — legacy binary only.
+Storage (ADR-013, ADR-033, ADR-034): the repository's `.popsicle/` holds only `project.yaml` (and optional
+`pipelines/`). Everything else is in `$POPSICLE_HOME/workspaces/<workspace_id>/`: `state.db` (WAL; issues, runs,
+stage progress, documents), `runs/<run>.evidence.json`, `artifacts/<run>/`, `cache/modules/intent-coder/`,
+`telemetry/`, `roots.json`. Every command is its own transaction, so parallel sessions never overwrite each
+other or reuse an issue / doc number; run ids are ULIDs. `doctor` reports `workspace_id` and `state_path`.
 
 ### Named checks (gates)
 
 Pipeline stages gate on named checks (`gate: - check: unit`). The project binds each name in
 `.popsicle/project.yaml`; the engine runs the command at `stage complete` (every approval mode)
-and records command, exit code, commit and evidence in `.popsicle/runs/<run>.evidence.json`
+and records command, exit code, commit and evidence in `runs/<run>.evidence.json` in the state directory
 (`pipeline status` shows them under `checks`):
 
 ```yaml
@@ -266,7 +269,7 @@ Replacement practices until these are re-adjudicated:
 | Missing capability | Do this instead |
 |---|---|
 | `memory save/list` | record decisions as PDR/ADR files under `products/<product>/decisions/`, gotchas in `docs/PROJECT_CONTEXT.md` |
-| `context search` | use `rg` over `products/`, `docs/`, `.popsicle/artifacts/` |
+| `context search` | use `rg` over `products/`, `docs/`, and the state directory's `artifacts/` |
 | `doc summarize` | write a `## Summary` section directly in the artifact document |
 | `git link` | reference the run id and doc ids in the commit message body |
 | `checklist check` | `popsicle doc check <doc_id>` validates content/checkboxes; check items off by editing `- [ ]` → `- [x]` in the document |
@@ -283,7 +286,7 @@ Replacement practices until these are re-adjudicated:
 6. Stages marked `requires_approval` — apply the approval mode above; in `manual` mode the user MUST run `--confirm` themselves after review.
 6b. **Machine gates run in every approval mode** — a stage's `gate:` predicates are evaluated by the engine at `stage complete` before the approval axis; `auto` does NOT skip them. If completion fails with `gate:…`, fix the underlying condition (make `cargo test` pass, fill real `legacy_pin`, make the golden numbers recompute, resolve `realized_by`) and rerun. `migration-slice-delivery` / `migration-preserve` ship gates on `cutover` and `equivalence`.
 7. **Spec lock**: one active run per issue; do not operate on a spec locked by another run
-8. Documents live under `.popsicle/artifacts/<run_id>/`; decision records are promoted into `products/<product>/decisions/` at their stage's completion
+8. Documents live under `artifacts/<run_id>/` in the state directory; decision records are promoted into `products/<product>/decisions/` at their stage's completion
 9. **NEVER report a task as "complete" unless `pipeline status` shows all stages completed.** If stages remain, say which stages are remaining and what the next step is. Reporting completion prematurely is a critical error.
 10. Run `popsicle tool run intent-validate path=products` before completing implementation/cutover stages when intents changed
 11. Run `popsicle doc check <doc_id>` on every stage document after filling it; complete the run, then `popsicle issue close <key>` to close the loop

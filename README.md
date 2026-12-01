@@ -60,11 +60,11 @@ Legacy 源码 **不再**以 submodule 维护（ADR-031 C2）。Final pin 与 bas
 
 Legacy 里「能不能过这一关」≈「这篇 Markdown 现在够不够格」。新架构里「能不能过这一关」≈「工作流策略是否允许推进」；文档是否达标是另一条检查线。
 
-### 文档固化在仓库，而不只躺在 `.popsicle/artifacts/`
+### 文档固化在仓库，而不只躺在工作目录的 `artifacts/`
 
 | | Legacy | 新架构 |
 |---|---|---|
-| **长期真相源** | 大量内容在 `.popsicle/artifacts/<run_id>/` 与 DB 行中，与 Git 仓库弱绑定 | **`products/<product>/`** 下的活文档（`PRODUCT.md`、`ARCHITECTURE.md`、`tasks/`、`intents/`、`decisions/`）是产品边界内的**持久真相** |
+| **长期真相源** | 大量内容在阶段文档与 DB 行中，与 Git 仓库弱绑定 | **`products/<product>/`** 下的活文档（`PRODUCT.md`、`ARCHITECTURE.md`、`tasks/`、`intents/`、`decisions/`）是产品边界内的**持久真相** |
 | **Run artifact** | 往往是主交付物 | **阶段工作草稿**（debate、PRD 草案等），经 living-docs / 人工整理后**晋升**进 `products/` |
 | **灵活性** | 改 spec 常意味着改 DB/artifact 路径 | 同一 Git 仓库可挂多个 product 目录；每个 product 自洽维护自己的任务图与 intent，不共用一套 checklist 模板 |
 
@@ -128,7 +128,7 @@ flowchart TB
 |---|---|---|
 | [`skill-runtime`](crates/skill-runtime/) | Skill 状态机、Pipeline DAG、Run/Spec、Hook、Tool/Memory 注册表 | cutover-done |
 | [`artifact-system`](crates/artifact-system/) | Document 实体、Markdown guard、Context 装配、chunk 抽取 | cutover-done |
-| [`storage`](crates/storage/) | 工作区持久化（SQLite `.popsicle/state.db`，兼容 legacy TSV 与 self-host 子目录迁移） | 使用中 |
+| [`storage`](crates/storage/) | 工作区持久化（SQLite 状态库在 `$POPSICLE_HOME/workspaces/<workspace_id>/`，行级事务；仓库里只留 `.popsicle/project.yaml`） | 使用中 |
 | [`cli-ux`](crates/cli-ux/) | `popsicle` 二进制、自托管 domain、Tauri IPC（feature `ui`） | cutover-done · dogfood-usable |
 
 ### Product 域（`products/`）

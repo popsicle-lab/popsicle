@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 
-use cli_ux::{run_tool, Workspace};
+use cli_ux::run_tool;
 
 #[test]
 fn mermaid_diagram_tool_yaml_exists_in_repo() {
@@ -14,7 +14,7 @@ fn mermaid_diagram_tool_yaml_exists_in_repo() {
     {
         return;
     }
-    let ws = Workspace::at(root);
+    let ws = cli_ux::test_support::workspace_with_temp_state(root);
     let mut args = BTreeMap::new();
     args.insert("action".into(), "scaffold".into());
     args.insert("type".into(), "flowchart".into());
@@ -33,7 +33,7 @@ fn mermaid_diagram_guide_action_prints_guide() {
     {
         return;
     }
-    let ws = Workspace::at(root);
+    let ws = cli_ux::test_support::workspace_with_temp_state(root);
     let mut args = BTreeMap::new();
     args.insert("action".into(), "guide".into());
     let code = run_tool(&ws, "mermaid-diagram", &args).expect("run guide");

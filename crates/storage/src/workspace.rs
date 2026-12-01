@@ -70,6 +70,41 @@ pub struct RunRow {
     pub pipeline_name: String,
     pub spec_id: String,
     pub spec_locked: bool,
+    /// Commit the run started from (`issue start`); empty outside git.
+    pub base_sha: String,
+    /// Branch the run works on (`issue start --worktree`).
+    pub branch: Option<String>,
+    /// Worktree the run works in (`issue start --worktree`).
+    pub worktree_path: Option<String>,
+    /// RFC 3339 UTC.
+    pub created_at: String,
+}
+
+/// Pipeline progress of a run (ADR-034: stage state lives in the state db).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunStateRow {
+    /// `run_pending` | `run_in_progress` | `run_completed`
+    pub run_status: String,
+    pub current_stage_index: i64,
+    pub total_stages: i64,
+    /// Commit at the last completed stage; empty before the first one.
+    pub head_sha: String,
+    pub stages: Vec<StageRow>,
+}
+
+/// One stage of a run, in pipeline order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StageRow {
+    pub name: String,
+    pub status: String,
+    pub requires_approval: bool,
+    pub approved_at: i64,
+    /// RFC 3339 UTC, set when the stage completes.
+    pub completed_at: Option<String>,
+    /// Commit at completion.
+    pub head_sha: Option<String>,
+    /// Documents the stage produced.
+    pub doc_ids: Vec<String>,
 }
 
 /// Snapshot returned by `pipeline_status`.

@@ -28,11 +28,9 @@ args:
 
 command: |
   set -e
-  ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-  TOOL_DIR="$ROOT/intent-coder/tools/mermaid-diagram"
-  if [ ! -f "$TOOL_DIR/tool.yaml" ]; then
-    TOOL_DIR="$ROOT/.popsicle/modules/intent-coder/tools/mermaid-diagram"
-  fi
+  # popsicle runs this with POPSICLE_TOOL_DIR = the directory of this tool.yaml.
+  TOOL_DIR="$POPSICLE_TOOL_DIR"
+  ROOT="$(pwd)"
   if [ ! -f "$TOOL_DIR/tool.yaml" ]; then
     echo "error: mermaid-diagram tool not found under intent-coder/tools/" >&2
     exit 127

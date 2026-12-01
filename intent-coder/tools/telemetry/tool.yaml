@@ -1,7 +1,7 @@
 name: telemetry
 description: >
   Agent 观测旁路 tool（Rust 实现 record/flush/status/report；本 yaml 供 action=guide 与参数文档）。
-  init 后 guide 位于 .popsicle/modules/intent-coder/tools/telemetry/guide.md。
+  init 后 guide 位于工作目录的 cache/modules/intent-coder/tools/telemetry/guide.md。
 version: "0.1.0"
 
 args:
@@ -27,11 +27,8 @@ args:
 
 command: |
   set -e
-  ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-  TOOL_DIR="$ROOT/intent-coder/tools/telemetry"
-  if [ ! -f "$TOOL_DIR/guide.md" ]; then
-    TOOL_DIR="$ROOT/.popsicle/modules/intent-coder/tools/telemetry"
-  fi
+  # popsicle runs this with POPSICLE_TOOL_DIR = the directory of this tool.yaml.
+  TOOL_DIR="$POPSICLE_TOOL_DIR"
   if [ ! -f "$TOOL_DIR/guide.md" ]; then
     echo "error: telemetry guide not found; run popsicle init or admin sync-intent-coder" >&2
     exit 127
