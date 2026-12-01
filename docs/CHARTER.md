@@ -30,6 +30,8 @@
 | L5 | 变更 PR、pipeline 阶段文档 | 一次具体变更 | 一次性 | 开发者 | ✅ 以 diff 形式 |
 | L6 | `crates/`、`src/`、`tests/` | 机器行为 | 持续 | AI + 人 | — |
 
+> 本仓库目前没有跨 product 的不变量或用户旅程，所以没有 `docs/invariants/`、`docs/user-journeys/`；出现第一条时再建。
+
 > 必须避免的滥用：一份 "PRD" 把 L1 invariant、L2 product spec、L4 contract 混在一份文档里，是大项目文档腐烂 #1 的成因。每一层变更频率不同；混层强行把所有层拉到最高频率。
 
 ---

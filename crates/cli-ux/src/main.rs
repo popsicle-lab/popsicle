@@ -10,6 +10,9 @@ fn print_response(response: CommandResponse, format: OutputFormat) {
     let mut buf = String::new();
     if matches!(format, OutputFormat::Json) {
         let _ = writeln!(buf, "{}", cli_ux::exec::response_json(&response));
+    } else if let Some(md) = response.fields.get("markdown") {
+        // `guide`: the reference itself, not key/value lines.
+        let _ = write!(buf, "{md}");
     } else {
         let _ = writeln!(buf, "status: {}", response.status);
         for (key, value) in response.fields {
@@ -131,6 +134,17 @@ fn main() {
     }
 
     let is_tool_run = matches!(command, Command::ToolRun { .. });
+
+    if matches!(command, Command::Guide { .. }) {
+        match cli_ux::exec::execute(command, cli_project.as_deref()) {
+            Ok(response) => print_response(response, format),
+            Err(err) => {
+                print_error(&err, format);
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
 
     if !needs_workspace(&command) {
         return dispatch_stateless(command, format);

@@ -207,11 +207,15 @@ async fn ws(
 
 async fn changes(mut socket: WebSocket, project: Option<String>) {
     let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel::<()>();
     std::thread::spawn(move || {
         let Ok(domain) = WorkspaceDomain::open_with(project.as_deref()) else {
             return;
         };
         let mut last = domain.store().data_version();
+        // `hello` goes out only after the baseline is read, so a write right
+        // after `hello` is always reported.
+        let _ = ready_tx.send(());
         loop {
             std::thread::sleep(std::time::Duration::from_millis(500));
             let now = domain.store().data_version();
@@ -225,6 +229,9 @@ async fn changes(mut socket: WebSocket, project: Option<String>) {
             }
         }
     });
+    if ready_rx.await.is_err() {
+        return;
+    }
     let _ = socket
         .send(Message::Text(json!({"type": "hello"}).to_string()))
         .await;

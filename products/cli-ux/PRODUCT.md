@@ -19,6 +19,7 @@
 - `popsicle doc`：生产、召回与**校验** stage artifact（create/list/show/**check**——frontmatter/实文/占位符/checkbox）。
 - `popsicle tool run intent-validate`：Z3 intent 校验（仓库内严格解析）。
 - `popsicle admin checkpoint`：合并状态库 WAL（复制状态目录前）。
+- `popsicle guide <commands|pipelines|skills>`：完整命令参考、pipeline 与技能目录，由二进制按当前版本输出；`AGENTS.md` 只保留工作流规则，受管区块由单一模板生成（PDR-010）。
 - 全命令支持 `--format json`；错误同样 JSON 化并携带 actionable next-step；`failed` 响应统一非零退出。
 
 **Deferred**（不在 help 宣传，调用返回结构化 `deferred` 错误）：`module` / `skill` /

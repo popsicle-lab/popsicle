@@ -41,7 +41,8 @@ make install-hooks               # pre-commit: fmt / clippy / test
 | `ui/` | web UI (Vite + React), served by `popsicle serve` |
 | `products/<product>/` | living docs: `PRODUCT.md`, `ARCHITECTURE.md`, `tasks/`, `intents/`, `decisions/` |
 | `intent-coder/` | the bundled skills, pipelines and tools (embedded into the binary) |
-| `docs/` | charter, project context, golden baseline scripts |
+| `docs/` | charter, glossary, project context, cross-product decisions |
+| `tests/golden/` | golden baseline scripts (`make golden`) |
 
 ## 4. Rules
 

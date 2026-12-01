@@ -32,7 +32,7 @@ Workspace members：`crates/*`（ADR-003）。
 ### DevOps 标准
 
 - **本地门禁**：`make check`（fmt + clippy + test，`-Dwarnings`）
-- **Golden**：`make golden`（self-host 回归链，见 `docs/baseline/`）
+- **Golden**：`make golden`（self-host 回归链，见 `tests/golden/`）
 - **Intent**：`make intent` / `popsicle tool run intent-validate path=products`
 - **Hooks**：`make install-hooks`（pre-commit fmt/clippy/test）
 - **CI/Release**：GitHub Actions 纯 Rust 矩阵 + 可选 UI job（ADR-014）

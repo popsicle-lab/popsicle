@@ -1,0 +1,148 @@
+# popsicle command reference
+
+> Printed by `popsicle guide commands`. Workflow rules live in `AGENTS.md`; pipelines and skills: `popsicle guide pipelines|skills`.
+
+## Global Flags
+
+Every command accepts:
+
+- `--format json` — machine-readable output; errors also JSON with actionable `next`
+- `--project <path>` — target a specific `.popsicle/` workspace (overrides default)
+- `POPSICLE_PROJECT` env var — same as `--project`
+- `POPSICLE_HOME` — override `~/.popsicle/` global config directory
+- `--server <url>` — send the command to an HTTP API (`popsicle serve` or a team server) instead of the local state db; token from `POPSICLE_TOKEN`, else the local `daemon.json`
+
+Workspace resolution: `--project` → `POPSICLE_PROJECT` → cwd walk (nearest `.popsicle/project.yaml`) → `global.json` default.
+State lives outside the repository in `$POPSICLE_HOME/workspaces/<workspace_id>/` (ADR-034): `workspace_id` comes from
+`.popsicle/project.yaml`, so every checkout and worktree of the repo shares one state directory. Without a
+`workspace_id` commands fail and point at `popsicle init`.
+
+## Commands
+
+### Setup & Diagnostics
+
+- `popsicle init [--new-id]` — write `.popsicle/project.yaml` (with a new `workspace_id`) and create the state directory; `--new-id` gives a copied project its own `workspace_id`
+- `popsicle doctor [--format json]` — binary/workspace provenance check
+- `popsicle help` — top-level commands + full usage lines
+- `popsicle ui [--project <path>]` — open the web UI: reuses or starts the local daemon (`popsicle serve`) and opens the browser with the token (ADR-038)
+
+### Project（全局多项目，macOS DMG / `~/.local/bin` 安装）
+
+- `popsicle project list` — 已注册项目 + 默认项
+- `popsicle project add <path> [--name <n>]` — 注册已有 `.popsicle/` 工作区
+- `popsicle project use <name|path>` — 设置默认项目
+- `popsicle project remove <name> [--purge]` — 从注册表移除；`--purge` 同时删除该项目的工作目录
+- `popsicle project current` — 当前解析到的工作区与来源
+
+全局标志（任意命令）：`--project <path>`；环境变量 `POPSICLE_PROJECT`。注册表 `~/.popsicle/global.json`。
+
+### Issue
+
+- `popsicle issue create --type <t> --title "<t>" --spec <spec-id> [--pipeline <name>] [--priority <p>] [--description "<d>"] [--tasks T1,T2] [--proposed-task "title\|journey"] [--scope <glob,...>]` — `--scope` declares the paths the issue writes; `issue start` warns (or, with `workflow.scope_conflict: reject`, refuses) when tasks or scopes overlap another active run (`scope_warnings`)（`--epic-task` 已废弃）
+- `popsicle issue list`
+- `popsicle issue show <key>`
+- `popsicle issue start <key> [--spec <spec-id>] [--pipeline <name>] [--worktree [--path <dir>]]` — `--worktree` creates a git worktree (default `../<repo>.wt/<KEY>`) on branch `idd/<KEY>` for the run; `.popsicle/project.yaml` must be committed
+- `popsicle issue close <key> [--no-run "<reason>"]` — close after the run completes (fails while a run is active; with no completed run, `--no-run` must say why)
+- `popsicle issue link <key> --tasks T1,T2 [--replace] [--drop-proposed]` — add/replace linked tasks after create (proposed→linked promotion)
+
+### Pipeline
+
+- `popsicle pipeline status --run <run_id>` — stage list with statuses
+- `popsicle pipeline claim --run <run_id> --stage <stage>` / `pipeline release ...` — lease the current stage for your session (TTL `workflow.claim_ttl_minutes`, default 30, renewed by every command the session runs); while another session holds a live claim, `stage complete` fails with `claimed:`
+- `popsicle pipeline next --run <run_id>` — what to do next
+- `popsicle pipeline stage complete <stage> --run <run_id> [--confirm]` — complete a stage; `--confirm` required for stages with `requires_approval`. **Two independent axes gate completion**: (1) the **machine gate axis** — if the stage declares `gate:` in its pipeline yaml, the engine actually runs those checks (e.g. `cargo test` exit code, `baseline.yaml` number recompute, `realized_by` resolvable) BEFORE anything else and **`approval_mode: auto` cannot bypass them**; a failure returns `gate:<stage>:<name> — <evidence>`. (2) the **human approval axis** — `requires_approval` + `approval_mode`. Fix the gate condition, don't try to skip it.
+
+### Product（ADR-036）
+
+- `popsicle product pin <product> [--sha <commit>]` — set the product's pinned commit by hand. Stages marked
+  `promotes: true` in the pipeline yaml (`living-docs`, `cutover`, `doc-sync`, `adr-close`, or a pipeline's last
+  stage) pin it automatically when they complete. If your checkout does not contain the pinned commit, `pipeline next`
+  reports `rebase_required` and the promoting stage cannot complete until you rebase; after the rebase the engine
+  reruns the `spec` check before completing it.
+
+### Progress（ADR-037）
+
+- `popsicle context [--product <p>] [--format md|json]` — progress generated from the state db: active runs (stage,
+  worktree, claim, last note), recently closed issues with the one-line conclusion of their last document, open items
+  left in stage documents (`open_items`), the latest acceptance check. `pipeline next` attaches it on a run's first stage.
+- `popsicle run note --run <run_id> <text>` — record where you are in the current stage; `pipeline next` and
+  `pipeline claim` return the stage's latest 5 notes, so another session can pick up after a lease expires.
+
+### HTTP API（ADR-040）
+
+- `popsicle serve [--port <p>] [--open]` — local HTTP API v1 daemon: listens on `127.0.0.1` only, new random token per
+  start in `$POPSICLE_HOME/daemon.json` (mode 0600); every request needs `Authorization: Bearer <token>` and a local
+  `Host`/`Origin` (else 401/403). Requests run the same commands as the CLI, so responses are the CLI `--format json`
+  objects. `Popsicle-Project` header selects the project, `Popsicle-Session` acts as a session; `/v1/ws?token=` pushes
+  `{"type":"changed"}` on every state change. Endpoints: `crates/api-spec/openapi.yaml`; conformance suite:
+  `cargo test -p api-spec` with `POPSICLE_API_URL` / `POPSICLE_API_TOKEN` against any implementation.
+
+### Session（ADR-035）
+
+- `popsicle session start [--label <name>]` — register this agent / terminal; then `export POPSICLE_SESSION=<id>`
+- `popsicle session list` — open sessions with their live claims
+- `popsicle session end [--session <id>]` — end a session and release its claims
+
+Parallel work: one issue per worktree (`issue start <KEY> --worktree`), one session per agent; claim a stage before
+working on it so other sessions see it in `pipeline next` (`claimed_by`, `lease_expires_at`).
+
+### Document
+
+- `popsicle doc create <skill> --title "<t>" --run <run_id>` — create a stage artifact under `artifacts/<run_id>/` in the state directory (the response's `file_path` is absolute); `<skill>` is an intent-coder skill name (see Skill Catalog)
+- `popsicle doc list [--run <run_id>]`
+- `popsicle doc show <doc_id>`
+- `popsicle doc check <doc_id>` — validate frontmatter, filled body, placeholders (`[TBD`, `{{`), checkbox counts; exits 1 with `status: failed` until the document has real content. Run it after filling every stage document.
+
+### Tool & Admin
+
+- `popsicle tool run intent-validate [path=products] [format=<text|json>] [include_asis=true]` — `intent check <products/<p>/intents>` per product (needs intent >= 0.3; `--strict` for `intent.strict_products`)
+- `popsicle tool run telemetry action=<guide|record|flush|status|report> run=<run_id> [span=…] [format=<text|json>]` — Agent 观测旁路（fail-open）；`action=guide` 打印 `intent-coder/tools/telemetry/guide.md`
+- `popsicle tool run mermaid-diagram action=<guide|scaffold|validate> [type=…] [path=…] [title=…] [format=<text|json>]` — Mermaid 画图技能（PRD/task/RFC/ADR）；`action=guide` 打印 `intent-coder/tools/mermaid-diagram/guide.md`
+- `popsicle admin checkpoint [--workspace <path>]` — merge the state db's WAL into `state.db` (run before copying the state directory to another machine)
+
+Storage (ADR-013, ADR-033, ADR-034): the repository's `.popsicle/` holds only `project.yaml` (and optional
+`pipelines/`). Everything else is in `$POPSICLE_HOME/workspaces/<workspace_id>/`: `state.db` (WAL; issues, runs,
+stage progress, documents), `runs/<run>.evidence.json`, `artifacts/<run>/`, `cache/modules/intent-coder/`,
+`roots.json`; telemetry spans are rows in `state.db` (`telemetry_events`). Every command is its own transaction, so parallel sessions never overwrite each
+other or reuse an issue / doc number; run ids are ULIDs. `doctor` reports `workspace_id` and `state_path`.
+
+### Named checks (gates)
+
+Pipeline stages gate on named checks (`gate: - check: unit`). The project binds each name in
+`.popsicle/project.yaml`; the engine runs the command at `stage complete` (every approval mode)
+and records command, exit code, commit and evidence in `runs/<run>.evidence.json` in the state directory
+(`pipeline status` shows them under `checks`):
+
+```yaml
+checks:
+  spec:     {run: "popsicle tool run intent-validate path=products"}
+  unit:     {run: "make test"}
+  accept:   {run: "<acceptance command>", evidence: "{evidence_dir}/report.json",
+             assert: {field: gate.verdict, op: "!=", value: fail}}
+  contract: {skip: "<reason this project has no concept layer yet>"}
+```
+
+An unbound name fails the gate; `popsicle doctor` lists unbound names. Delivery pipelines may not
+change `products/**/*.intent`, spec pipelines may not change `*.intent.bind.toml` (checked against
+the run's base commit). A stage with a skill completes only when its document passes `doc check`
+(including the skill's guards).
+
+## Deferred & Removed Commands
+
+**Deferred from the self-host MVP** (fail with a `deferred` error; do not use):
+`module`, `skill`, `spec`, `namespace`, `prompt`, `git`, `memory`,
+`registry`, `completions`.
+
+**Removed permanently** (PDR-001): `checklist`, `item`, `sync`.
+
+Replacement practices until these are re-adjudicated:
+
+| Missing capability | Do this instead |
+|---|---|
+| `memory save/list` | record decisions as PDR/ADR files under `products/<product>/decisions/`, gotchas in `docs/PROJECT_CONTEXT.md` |
+| `context search` | `popsicle context` for progress; `rg` over `products/`, `docs/`, and the state directory's `artifacts/` for content |
+| `doc summarize` | write a `## Summary` section directly in the artifact document |
+| `git link` | reference the run id and doc ids in the commit message body |
+| `checklist check` | `popsicle doc check <doc_id>` validates content/checkboxes; check items off by editing `- [ ]` → `- [x]` in the document |
+| `pipeline verify` | `pipeline status --run <run_id> --format json` must show every stage `completed` and `run_status: completed`; then `issue close <key>` |
+| spec/namespace creation | specs are the product ids under `products/`; create `products/<name>/` before the first issue |

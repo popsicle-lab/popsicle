@@ -635,38 +635,56 @@ pub fn agents_md_section(config: &ProjectConfig) -> String {
     }
 }
 
-/// True when `AGENTS.md` is missing or only contains the legacy init stub.
-pub fn agents_md_needs_bootstrap(content: &str) -> bool {
-    let trimmed = content.trim();
-    if trimmed.is_empty() {
-        return true;
-    }
-    !(trimmed.contains("Command Reference")
-        && trimmed.contains("MANDATORY: Before Starting")
-        && trimmed.contains("popsicle issue list"))
+const AGENTS_START: &str = "<!-- popsicle:agents:start -->";
+const AGENTS_END: &str = "<!-- popsicle:agents:end -->";
+
+/// The managed AGENTS.md block (PDR-010): the workspace's live
+/// `intent-coder/templates/AGENTS.md` when present (popsicle's own repo), else
+/// the template embedded in the binary.
+fn agents_md_template(workspace_root: &Path) -> String {
+    fs::read_to_string(workspace_root.join("intent-coder/templates/AGENTS.md"))
+        .ok()
+        .or_else(|| crate::intent_coder_bundle::embedded_agents_md_template().map(str::to_string))
+        .map(|t| t.trim().to_string())
+        .unwrap_or_else(|| format!("{AGENTS_START}\n# Agent Instructions\n{AGENTS_END}"))
 }
 
-fn agents_md_bootstrap_body() -> String {
-    crate::intent_coder_bundle::embedded_agents_md_bootstrap()
-        .map(str::trim_end)
-        .map(str::to_string)
-        .unwrap_or_else(|| "# Agent Instructions\n".to_string())
-}
-
+/// Write the managed block and the project-preference block into `AGENTS.md`
+/// (AgentsMdManagedRegionSynced): both are replaced wholesale, everything
+/// outside them is kept. A file without the managed block gets it at the top.
 pub fn sync_agents_md(workspace_root: &Path, config: &ProjectConfig) -> Result<(), WorkspaceError> {
     let agents_path = workspace_root.join(AGENTS_MD);
-    let section = agents_md_section(config);
     let existing = if agents_path.is_file() {
         fs::read_to_string(&agents_path).map_err(io_err)?
     } else {
         String::new()
     };
-    let base = if agents_md_needs_bootstrap(&existing) {
-        agents_md_bootstrap_body()
+    let managed = agents_md_template(workspace_root);
+    let with_managed = if existing.contains(AGENTS_START) && existing.contains(AGENTS_END) {
+        upsert_marked_block(&existing, AGENTS_START, AGENTS_END, &managed)
+    } else if existing.trim().is_empty() {
+        format!("{managed}\n")
     } else {
-        existing
+        format!("{managed}\n\n{}", existing.trim_start())
     };
-    let content = upsert_marked_section(&base, &section);
+    let section = agents_md_section(config);
+    let content = if with_managed.contains(MARKER_START) && with_managed.contains(MARKER_END) {
+        upsert_marked_section(&with_managed, &section)
+    } else {
+        // Preferences go right after the managed block.
+        let end = with_managed
+            .find(AGENTS_END)
+            .map(|i| i + AGENTS_END.len())
+            .unwrap_or(0);
+        format!(
+            "{}\n\n{section}\n\n{}",
+            &with_managed[..end],
+            with_managed[end..].trim_start_matches('\n').trim_end()
+        )
+        .trim_end()
+        .to_string()
+            + "\n"
+    };
     fs::write(&agents_path, content).map_err(io_err)
 }
 
@@ -681,10 +699,7 @@ fn upsert_marked_block(existing: &str, start: &str, end: &str, section: &str) ->
         let mut out = String::new();
         out.push_str(before.trim_end());
         if !before.trim().is_empty() {
-            out.push('\n');
-            if !before.ends_with("\n\n") {
-                out.push('\n');
-            }
+            out.push_str("\n\n");
         }
         out.push_str(section);
         out.push_str(after);
@@ -703,13 +718,6 @@ fn io_err(e: impl ToString) -> WorkspaceError {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn agents_md_needs_bootstrap_detects_legacy_stub() {
-        let stub = "# Agent Instructions\n\n<!-- popsicle:project-config:start -->\nx\n<!-- popsicle:project-config:end -->\n";
-        assert!(super::agents_md_needs_bootstrap(stub));
-        assert!(super::agents_md_needs_bootstrap(""));
-    }
 
     #[test]
     fn upsert_replaces_existing_marker_block() {

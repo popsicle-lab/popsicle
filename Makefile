@@ -1,6 +1,5 @@
 # DevOps entry points (migrated from legacy/popsicle Makefile, ADR-014).
-# Differences from legacy: no UI bundle (build-ui dropped), golden/intent
-# targets added for the IDD verification chain.
+# golden / intent targets run the IDD verification chain; build-ui embeds the web UI.
 
 .PHONY: check fmt fmt-fix clippy test build build-ui ui-dev build-dmg install-intent golden intent install install-hooks
 
@@ -39,7 +38,7 @@ install-intent:
 
 # Full golden-baseline chain (self-host regression; ADR-031).
 golden:
-	bash docs/baseline/2026-06-11/cli-ux-sqlite-phase2/run-all.sh
+	bash tests/golden/cli-ux-sqlite-phase2/run-all.sh
 
 # Intent validation over product specs (requires intent >= 0.3 on PATH or INTENT_BIN).
 intent:

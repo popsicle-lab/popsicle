@@ -63,6 +63,6 @@ popsicle issue close <KEY>
 ## 验证
 
 ```bash
-docs/baseline/2026-06-23/cli-ux-weekly-health/run-all.sh
+tests/golden/cli-ux-weekly-health/run-all.sh
 make check
 ```

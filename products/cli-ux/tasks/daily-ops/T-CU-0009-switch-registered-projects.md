@@ -20,7 +20,7 @@ related_next_tasks:
   - T-CU-0010
   - T-CU-0002
 fact_cite:
-  - "docs/baseline/2026-06-11/cli-ux-global/golden-001-project-registry.sh"
+  - "tests/golden/cli-ux-global/golden-001-project-registry.sh"
   - "products/cli-ux/decisions/adr/ADR-016-ui-project-switcher.md § Context"
 ---
 

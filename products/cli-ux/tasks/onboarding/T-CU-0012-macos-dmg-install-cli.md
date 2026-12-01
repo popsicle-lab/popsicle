@@ -21,7 +21,7 @@ related_next_tasks:
   - T-CU-0010
 fact_cite:
   - "packaging/macos/README.md"
-  - "docs/baseline/2026-06-11/cli-ux-global/golden-002-macos-install-script.sh"
+  - "tests/golden/cli-ux-global/golden-002-macos-install-script.sh"
 ---
 
 # 我用 macOS DMG 安装 CLI 并能在终端运行 popsicle

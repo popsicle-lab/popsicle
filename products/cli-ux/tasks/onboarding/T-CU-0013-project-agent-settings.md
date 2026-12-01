@@ -52,5 +52,5 @@ fact_cite:
 ## 验证
 
 ```bash
-docs/baseline/2026-06-11/cli-ux-project-config/run-all.sh
+tests/golden/cli-ux-project-config/run-all.sh
 ```

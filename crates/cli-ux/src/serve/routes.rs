@@ -669,6 +669,7 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
         | Command::Help
         | Command::Version
         | Command::Ui { .. }
+        | Command::Guide { .. }
         | Command::Serve { .. } => {
             return Err(CliError::actionable(
                 "invalid-args",

@@ -45,10 +45,10 @@ pub fn embedded_pipeline_content(name: &str) -> Option<&'static [u8]> {
         .map(|file| file.contents())
 }
 
-/// Bootstrap `AGENTS.md` for new workspaces (`intent-coder/templates/AGENTS.bootstrap.md`).
-pub fn embedded_agents_md_bootstrap() -> Option<&'static str> {
+/// The managed `AGENTS.md` block (`intent-coder/templates/AGENTS.md`, PDR-010).
+pub fn embedded_agents_md_template() -> Option<&'static str> {
     EMBEDDED_INTENT_CODER
-        .get_file("templates/AGENTS.bootstrap.md")
+        .get_file("templates/AGENTS.md")
         .and_then(|file| file.contents_utf8())
 }
 

@@ -52,10 +52,10 @@ popsicle issue close PROJ-1
 popsicle context                                # 项目进度（进行中、最近关闭、遗留项）
 ```
 
-选 pipeline 先读 [`intent-coder/skills/issue-author/guide.md`](intent-coder/skills/issue-author/guide.md)。内置模板：
+选 pipeline 先读 [`intent-coder/skills/issue-author/guide.md`](intent-coder/skills/issue-author/guide.md)；`popsicle guide pipelines` 列出全部模板与阶段，`popsicle guide commands` 是完整命令参考，`popsicle guide skills` 是技能目录。内置模板：
 `feature-spec` · `feature-arch-spec` · `feature-delivery` · `fix-regression` · `platform-refactor` · `arch-decision` ·
 `doc-retro-spec` · `doc-sync-weekly` · `product-greenfield-spec`，以及迁移 legacy 系统用的 `migration-bootstrap` ·
-`migration-slice-spec` · `migration-slice-delivery` · `migration-preserve`。完整命令表见 [`AGENTS.md`](AGENTS.md)。
+`migration-slice-spec` · `migration-slice-delivery` · `migration-preserve`。agent 的工作流规则见 [`AGENTS.md`](AGENTS.md)。
 
 ## 并行协作
 
@@ -115,7 +115,7 @@ flowchart LR
 ```bash
 cargo build -p cli-ux            # ./target/debug/popsicle
 make check                       # fmt + clippy + test（-Dwarnings，CI 相同）
-make golden                      # golden 基线脚本
+make golden                      # golden 基线脚本（tests/golden/）
 make intent                      # products/ 的 Z3 intent 校验
 make build-ui                    # 网页 UI 构建并内嵌
 make ui-dev                      # Vite 开发服务器（代理到 popsicle serve --port 4100）

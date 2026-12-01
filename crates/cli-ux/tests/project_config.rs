@@ -29,8 +29,8 @@ fn ensure_writes_default_yaml_and_agents_md() {
     let agents = fs::read_to_string(root.join("AGENTS.md")).unwrap();
     assert!(agents.contains("popsicle:project-config:start"));
     assert!(agents.contains("products/"));
-    assert!(agents.contains("Command Reference"));
-    assert!(agents.contains("MANDATORY: Before Starting"));
+    assert!(agents.contains("popsicle guide commands"));
+    assert!(agents.contains("popsicle:agents:start"));
     let localized = match cfg.agent.language {
         AgentLanguage::ZhCn => agents.contains("产品文档目录"),
         AgentLanguage::En => agents.contains("Products directory"),
@@ -38,27 +38,14 @@ fn ensure_writes_default_yaml_and_agents_md() {
     assert!(localized);
 }
 
+/// AgentsMdManagedRegionSynced: the managed block and the preference block
+/// are replaced wholesale; everything else is kept.
 #[test]
-fn sync_upgrades_legacy_stub_agents_md() {
+fn sync_replaces_managed_and_preference_blocks_and_keeps_the_rest() {
     let root = temp_workspace();
     fs::write(
         root.join("AGENTS.md"),
-        "# Agent Instructions\n\n<!-- popsicle:project-config:start -->\nold\n<!-- popsicle:project-config:end -->\n",
-    )
-    .unwrap();
-    let cfg = ProjectConfig::default();
-    sync_agents_md(&root, &cfg).unwrap();
-    let agents = fs::read_to_string(root.join("AGENTS.md")).unwrap();
-    assert!(agents.contains("Command Reference"));
-    assert!(!agents.contains("\nold\n"));
-}
-
-#[test]
-fn sync_replaces_marker_block_on_full_agents_md() {
-    let root = temp_workspace();
-    fs::write(
-        root.join("AGENTS.md"),
-        "# Existing\n\n## Command Reference (complete)\n\npopsicle issue list\n\n## ⛔ MANDATORY: Before Starting ANY Development Task\n\n<!-- popsicle:project-config:start -->\nold\n<!-- popsicle:project-config:end -->\n",
+        "<!-- popsicle:agents:start -->\nstale rules\n<!-- popsicle:agents:end -->\n\n<!-- popsicle:project-config:start -->\nold\n<!-- popsicle:project-config:end -->\n\n## Our notes\n\nkeep me\n",
     )
     .unwrap();
     let mut cfg = ProjectConfig::default();
@@ -66,9 +53,35 @@ fn sync_replaces_marker_block_on_full_agents_md() {
     save_project_config(&root, &cfg).unwrap();
     sync_agents_md(&root, &cfg).unwrap();
     let agents = fs::read_to_string(root.join("AGENTS.md")).unwrap();
+    assert!(!agents.contains("stale rules"));
+    assert!(!agents.contains("\nold\n"));
+    assert!(agents.contains("popsicle guide commands"), "{agents}");
     assert!(agents.contains("English"));
-    assert!(!agents.contains("old"));
-    assert!(agents.contains("# Existing"));
+    assert!(agents.contains("## Our notes\n\nkeep me"));
+}
+
+/// A file without the managed block gets it on top; the old content stays below.
+#[test]
+fn sync_adds_managed_block_to_a_plain_agents_md() {
+    let root = temp_workspace();
+    fs::write(root.join("AGENTS.md"), "# Team notes\n\nmine\n").unwrap();
+    let cfg = ProjectConfig::default();
+    sync_agents_md(&root, &cfg).unwrap();
+    let agents = fs::read_to_string(root.join("AGENTS.md")).unwrap();
+    assert!(
+        agents.starts_with("<!-- popsicle:agents:start -->"),
+        "{agents}"
+    );
+    assert!(agents.contains("# Team notes\n\nmine"));
+    assert_eq!(
+        agents
+            .matches("<!-- popsicle:project-config:start -->")
+            .count(),
+        1
+    );
+    // Idempotent.
+    sync_agents_md(&root, &cfg).unwrap();
+    assert_eq!(fs::read_to_string(root.join("AGENTS.md")).unwrap(), agents);
 }
 
 #[test]

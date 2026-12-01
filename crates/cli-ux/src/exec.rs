@@ -19,6 +19,7 @@ pub fn needs_workspace(command: &Command) -> bool {
             | Command::ProjectRemove { .. }
             | Command::Ui { .. }
             | Command::Serve { .. }
+            | Command::Guide { .. }
     )
 }
 
@@ -30,6 +31,12 @@ pub fn execute(command: Command, project: Option<&str>) -> Result<CommandRespons
             .map(|d| d.project_language())
             .unwrap_or_else(|_| crate::project_config::detect_default_language());
         return Ok(help_response_for(lang));
+    }
+    if let Command::Guide { topic } = &command {
+        let root = WorkspaceDomain::open_with(project)
+            .ok()
+            .map(|d| d.workspace_root().to_path_buf());
+        return crate::guide::guide_response(topic, root.as_deref());
     }
     if !needs_workspace(&command) {
         return run_command_stateless(command);

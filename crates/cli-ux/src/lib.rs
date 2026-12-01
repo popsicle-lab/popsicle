@@ -3,6 +3,7 @@
 pub mod exec;
 pub mod gate;
 pub mod global_config;
+pub mod guide;
 pub mod i18n;
 pub mod intent_cli;
 mod intent_coder_bundle;
@@ -36,7 +37,8 @@ use storage::{DocumentRow, MemoryDocumentStore};
 /// The implemented workspace command surface (PROJ-17 re-adjudication of
 /// PDR-001). Help must only advertise commands that `parse_args` accepts.
 pub const TOP_LEVEL_COMMANDS: &[&str] = &[
-    "init", "doctor", "issue", "pipeline", "doc", "tool", "admin", "project", "ui",
+    "init", "doctor", "issue", "pipeline", "doc", "run", "session", "product", "context", "tool",
+    "admin", "project", "ui", "serve", "guide",
 ];
 
 /// Legacy commands PDR-001 marked "preserve" but that are not part of the
@@ -174,6 +176,10 @@ pub enum Command {
     ProjectCurrent,
     Ui {
         project: Option<String>,
+    },
+    /// `guide [commands|pipelines|skills]` (PDR-010).
+    Guide {
+        topic: String,
     },
     /// `serve [--port <p>] [--open]`: the local HTTP API daemon (ADR-040).
     Serve {
@@ -823,6 +829,13 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
         "project" if args.get(1).map(String::as_str) == Some("current") && args.len() == 2 => {
             Ok(Command::ProjectCurrent)
         }
+        "guide" => Ok(Command::Guide {
+            topic: args
+                .get(1)
+                .filter(|a| !a.starts_with("--"))
+                .cloned()
+                .unwrap_or_default(),
+        }),
         "ui" => Ok(Command::Ui {
             project: optional_flag_value(args, "--project"),
         }),
@@ -912,6 +925,7 @@ pub fn run_command<D: CliDomain>(
     match command {
         Command::Help => Ok(help_response()),
         Command::Version => Ok(version_response()),
+        Command::Guide { topic } => crate::guide::guide_response(&topic, None),
         Command::Doctor { format } => domain.doctor(format),
         Command::Init { new_id } => {
             let result = domain.init_workspace(new_id)?;
@@ -1498,6 +1512,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "project remove <name> [--purge]",
     "project current",
     "ui [--project <path>]",
+    "guide [commands|pipelines|skills]",
 ];
 
 /// Report the CLI package version. Workspace-free so `popsicle --version`

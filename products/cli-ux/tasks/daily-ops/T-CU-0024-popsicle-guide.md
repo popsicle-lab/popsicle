@@ -7,7 +7,7 @@ audience: ["ai-coding-agent", "maintainer"]
 task_type: 操作指南
 decision_ref: PDR-010
 last_updated: 2026-12-02
-last_verified: ~
+last_verified: 2026-12-02
 intent_kind: produce
 involved_features: ["guide", "AGENTS.md", "intent-coder"]
 prerequisites:
