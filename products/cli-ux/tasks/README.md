@@ -22,7 +22,7 @@
 | T-CU-0003 | daily-ops | 创建/查看/校验 stage 文档 | DocCommandWritesArtifact |
 | T-CU-0004 | daily-ops | 查询 pipeline 状态并推进 stage | StageAdvanceReflectsState |
 | T-CU-0005 | troubleshooting | guard/lock/not-found 错误可诊断 | ErrorsAreActionable |
-| T-CU-0006 | admin | 执行低频 admin migrate/reinit | AdminCommandsAreExplicit |
+| T-CU-0006 | admin | 执行低频 admin 维护命令 | AdminCommandsAreExplicit |
 | T-CU-0007 | lifecycle | 确认旧命令 disposition | RemovedCommandsStayRemoved |
 | T-CU-0008 | lifecycle | 自举运行 workflow 并确认 binary provenance | SelfHostedWorkflowSmokePasses / BinaryProvenanceVisible |
 | T-CU-0009 | daily-ops | 在多个已注册项目之间切换 | ProjectRegistryOverridesWorkspace |
@@ -73,5 +73,5 @@ task 文件命名：`<旅程阶段>/<动词-名词-短语>.md`（小写连字符
 | onboarding | 7 | 61 | T-CU-0001（约 175 天前）| 无 |
 | daily-ops | 9 | 67 | T-CU-0002–0004（约 175 天前）| 无 |
 | troubleshooting | 1 | 59 | T-CU-0005（约 175 天前）| 无 |
-| admin | 1 | 59 | T-CU-0006（约 175 天前）| 无 |
+| admin | 1 | 59 | T-CU-0006（2026-12-01）| 无 |
 | lifecycle | 3 | 54 | T-CU-0007（约 174 天前）| 无 |

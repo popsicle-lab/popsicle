@@ -165,11 +165,8 @@ pub enum OutputFormat {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AdminCommand {
-    Migrate { workspace: String },
-    Reinit { workspace: String },
     SyncIntentCoder,
     SyncProjectConfig,
-    BackfillPipelineNames { workspace: String, dry_run: bool },
     PurgeLegacyWorkspace { workspace: String, dry_run: bool },
     RelocateWorkspace { workspace: String, dry_run: bool },
 }
@@ -401,18 +398,11 @@ pub trait CliDomain {
         let _ = (tool, args);
         Err(not_workspace("tool run"))
     }
-    fn admin_migrate(&mut self, workspace: &str) -> Result<AdminResult, CliError>;
     fn project_language(&self) -> project_config::AgentLanguage {
         project_config::detect_default_language()
     }
-    fn admin_reinit(&mut self, workspace: &str) -> Result<AdminResult, CliError>;
     fn admin_sync_intent_coder(&mut self) -> Result<AdminResult, CliError>;
     fn admin_sync_project_config(&mut self) -> Result<AdminResult, CliError>;
-    fn admin_backfill_pipeline_names(
-        &mut self,
-        workspace: &str,
-        dry_run: bool,
-    ) -> Result<AdminResult, CliError>;
     fn admin_purge_legacy_workspace(
         &mut self,
         workspace: &str,
@@ -649,16 +639,6 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 args: parse_kv_args(&args[3..]),
             })
         }
-        "admin" if args.get(1).map(String::as_str) == Some("migrate") => {
-            Ok(Command::Admin(AdminCommand::Migrate {
-                workspace: flag_value_or(args, "--workspace", ""),
-            }))
-        }
-        "admin" if args.get(1).map(String::as_str) == Some("reinit") => {
-            Ok(Command::Admin(AdminCommand::Reinit {
-                workspace: flag_value_or(args, "--workspace", ""),
-            }))
-        }
         "admin"
             if args.get(1).map(String::as_str) == Some("sync-intent-coder") && args.len() == 2 =>
         {
@@ -669,12 +649,6 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 && args.len() == 2 =>
         {
             Ok(Command::Admin(AdminCommand::SyncProjectConfig))
-        }
-        "admin" if args.get(1).map(String::as_str) == Some("backfill-pipeline-names") => {
-            Ok(Command::Admin(AdminCommand::BackfillPipelineNames {
-                workspace: flag_value_or(args, "--workspace", ""),
-                dry_run: args.iter().any(|a| a == "--dry-run"),
-            }))
         }
         "admin" if args.get(1).map(String::as_str) == Some("purge-legacy-workspace") => {
             Ok(Command::Admin(AdminCommand::PurgeLegacyWorkspace {
@@ -720,12 +694,6 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
         "ui" => Ok(Command::Ui {
             project: optional_flag_value(args, "--project"),
         }),
-        "migrate" | "reinit" => Err(CliError::actionable(
-            "invalid-args",
-            args[0].clone(),
-            format!("run `popsicle admin {}` with --workspace", args[0]),
-            "maintenance commands must be explicit admin subcommands",
-        )),
         other => Err(CliError::actionable(
             "invalid-args",
             other,
@@ -1057,20 +1025,11 @@ pub fn run_command<D: CliDomain>(
                 fields,
             })
         }
-        Command::Admin(AdminCommand::Migrate { workspace }) => {
-            admin_response(domain.admin_migrate(&workspace)?)
-        }
-        Command::Admin(AdminCommand::Reinit { workspace }) => {
-            admin_response(domain.admin_reinit(&workspace)?)
-        }
         Command::Admin(AdminCommand::SyncIntentCoder) => {
             admin_response(domain.admin_sync_intent_coder()?)
         }
         Command::Admin(AdminCommand::SyncProjectConfig) => {
             admin_response(domain.admin_sync_project_config()?)
-        }
-        Command::Admin(AdminCommand::BackfillPipelineNames { workspace, dry_run }) => {
-            admin_response(domain.admin_backfill_pipeline_names(&workspace, dry_run)?)
         }
         Command::Admin(AdminCommand::PurgeLegacyWorkspace { workspace, dry_run }) => {
             admin_response(domain.admin_purge_legacy_workspace(&workspace, dry_run)?)
@@ -1358,11 +1317,8 @@ pub const COMMAND_USAGE: &[&str] = &[
     "doc show <doc_id>",
     "doc check <doc_id>",
     "tool run <name> key=value ...  # intent-validate path=products; telemetry action=guide; mermaid-diagram action=guide",
-    "admin migrate [--workspace <path>]",
-    "admin reinit [--workspace <path>]",
     "admin sync-intent-coder",
     "admin sync-project-config",
-    "admin backfill-pipeline-names [--dry-run] [--workspace <path>]",
     "admin purge-legacy-workspace [--dry-run] [--workspace <path>]",
     "admin relocate-workspace [--dry-run] [--workspace <path>]",
     "project list",

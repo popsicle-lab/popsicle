@@ -224,14 +224,12 @@ removed (see below).
 - `popsicle tool run intent-validate [path=products] [format=<text|json>] [include_asis=true]` — `intent check <products/<p>/intents>` per product (needs intent >= 0.3; `--strict` for `intent.strict_products`)
 - `popsicle tool run telemetry action=<guide|record|flush|status|report> run=<run_id> [span=…] [format=<text|json>]` — Agent 观测旁路（fail-open）；`action=guide` 打印 `intent-coder/tools/telemetry/guide.md`
 - `popsicle tool run mermaid-diagram action=<guide|scaffold|validate> [type=…] [path=…] [title=…] [format=<text|json>]` — Mermaid 画图技能（PRD/task/RFC/ADR）；`action=guide` 打印 `intent-coder/tools/mermaid-diagram/guide.md`
-- `popsicle admin migrate [--workspace <path>]` — migrate legacy TSV state to the SQLite backend (`.popsicle/state.db`); idempotent, keeps `state.tsv.migrated` for rollback
 - `popsicle admin relocate-workspace [--dry-run] [--workspace <path>]` — lift `.popsicle/self-host/` to flat layout (ADR-032)
-- `popsicle admin reinit [--workspace <path>]`
-- `popsicle admin backfill-pipeline-names [--dry-run] [--workspace <path>]` — ADR-029：canonicalize issues/runs pipeline 名；删除废弃 pipeline YAML
 - `popsicle admin purge-legacy-workspace [--dry-run] [--workspace <path>]` — ADR-031：删除 `.popsicle/popsicle.db` 等 legacy workspace 文件
 
-Storage (ADR-013, ADR-032): fresh workspaces use SQLite at `.popsicle/state.db`;
-legacy TSV is import-only (`admin migrate` or open-time auto-import). `doctor` reports the
+Storage (ADR-013, ADR-032, ADR-033): SQLite at `.popsicle/state.db` in WAL mode; every
+command is its own transaction (writes take the db write lock), so parallel sessions never
+overwrite each other or reuse an issue / run / doc number. `doctor` reports the
 active backend in `storage_backend`. Do NOT use `.popsicle/popsicle.db` — legacy binary only.
 
 ### Named checks (gates)

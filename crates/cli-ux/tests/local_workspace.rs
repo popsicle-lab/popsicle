@@ -130,32 +130,6 @@ fn fresh_workspace_defaults_to_sqlite_backend() {
         )
         .expect("create issue");
     assert!(root.join(".popsicle/state.db").is_file());
-    assert!(!root.join(".popsicle/state.tsv").is_file());
-
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn legacy_tsv_imports_to_sqlite_on_open() {
-    let root = temp_workspace();
-    let dir = root.join(".popsicle/self-host");
-    fs::create_dir_all(&dir).expect("layout");
-    fs::write(
-        dir.join("state.tsv"),
-        "meta\tnext_issue_num\t2\nmeta\tnext_run_num\t1\nmeta\tnext_doc_num\t1\nissue\tPROJ-1\tbug\tmedium\topen\tlegacy issue\tcli-ux\ttest-open\tdesc\n",
-    )
-    .expect("write tsv");
-
-    let store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
-    assert_eq!(store.backend(), StateBackend::Sqlite);
-    assert_eq!(
-        store.get_issue("PROJ-1").expect("legacy issue").title,
-        "legacy issue"
-    );
-    assert!(root.join(".popsicle/state.db").is_file());
-    assert!(root.join(".popsicle/state.tsv.migrated").is_file());
-    assert!(!root.join(".popsicle/state.tsv").is_file());
-    assert!(!dir.exists());
 
     let _ = fs::remove_dir_all(root);
 }
@@ -190,52 +164,6 @@ fn legacy_self_host_layout_relocates_on_open() {
     assert!(root.join(".popsicle/state.db").is_file());
     assert!(!legacy.exists());
     assert_eq!(store.list_issues().expect("issues").len(), 1);
-
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn migrate_to_sqlite_preserves_rows_and_is_idempotent() {
-    let root = temp_workspace();
-    let dir = root.join(".popsicle/self-host");
-    fs::create_dir_all(&dir).expect("layout");
-    fs::write(
-        dir.join("state.tsv"),
-        "meta\tnext_issue_num\t3\nmeta\tnext_run_num\t1\nmeta\tnext_doc_num\t1\nissue\tPROJ-1\tbug\tmedium\topen\tfirst\tslice-3-cli-ux\ttest-open\t\nissue\tPROJ-2\ttechnical\thigh\tdone\tsecond\tslice-3-cli-ux\t\t\n",
-    )
-    .expect("write tsv");
-
-    let mut store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
-    // open_at auto-imports TSV; migrate is idempotent cleanup.
-    assert_eq!(store.backend(), StateBackend::Sqlite);
-    assert!(!store.migrate_to_sqlite().expect("idempotent migrate"));
-    assert!(root.join(".popsicle/state.db").is_file());
-    assert!(root.join(".popsicle/state.tsv.migrated").is_file());
-    assert!(!root.join(".popsicle/state.tsv").is_file());
-    assert!(!dir.exists());
-
-    drop(store);
-    let mut reloaded = LocalWorkspace::open_at(root.clone()).expect("reload");
-    assert_eq!(reloaded.backend(), StateBackend::Sqlite);
-    assert_eq!(reloaded.list_issues().expect("list").len(), 2);
-    assert_eq!(reloaded.get_issue("PROJ-2").expect("issue").status, "done");
-    // Counter preserved: next issue gets PROJ-3.
-    let next = reloaded
-        .create_issue(
-            "bug",
-            "post-migration",
-            "cli-ux",
-            Some("test-open"),
-            "medium",
-            "",
-            None,
-            &[],
-            &[],
-        )
-        .expect("create issue");
-    assert_eq!(next.key, "PROJ-3");
-    // Idempotent: second migrate reports false.
-    assert!(!reloaded.migrate_to_sqlite().expect("re-migrate"));
 
     let _ = fs::remove_dir_all(root);
 }
@@ -1011,36 +939,6 @@ fn issue_tasks_multi_linked_and_proposed_persist() {
     let reloaded = LocalWorkspace::open_at(root.clone()).expect("reload");
     let again = reloaded.list_issue_tasks(&issue.key).expect("reload links");
     assert_eq!(again.len(), 3);
-
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn admin_backfill_removes_deprecated_pipeline_installs() {
-    use cli_ux::{parse_args, run_command, WorkspaceDomain};
-
-    let root = temp_workspace();
-    let pipelines_dir = root.join(".popsicle/pipelines");
-    fs::create_dir_all(&pipelines_dir).expect("pipelines dir");
-    fs::write(
-        pipelines_dir.join("bugfix.pipeline.yaml"),
-        "name: bugfix\nstages: []\n",
-    )
-    .expect("deprecated yaml");
-
-    let mut domain = WorkspaceDomain::open_with(Some(root.to_str().unwrap())).expect("open");
-
-    let command = parse_args(["admin", "backfill-pipeline-names", "--dry-run"]).expect("parse");
-    let resp = run_command(&mut domain, command).expect("dry-run");
-    assert_eq!(
-        resp.fields.get("deprecated_files_removed"),
-        Some(&"bugfix".to_string())
-    );
-    assert!(pipelines_dir.join("bugfix.pipeline.yaml").is_file());
-
-    let command = parse_args(["admin", "backfill-pipeline-names"]).expect("parse");
-    run_command(&mut domain, command).expect("apply");
-    assert!(!pipelines_dir.join("bugfix.pipeline.yaml").exists());
 
     let _ = fs::remove_dir_all(root);
 }

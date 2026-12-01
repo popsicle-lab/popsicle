@@ -50,24 +50,6 @@ impl CliDomain for TestDomain {
         complete_pipeline_stage(stage, run_id, confirm)
     }
 
-    fn admin_migrate(&mut self, workspace: &str) -> Result<AdminResult, CliError> {
-        Ok(AdminResult {
-            under_admin_tree: true,
-            explicit_workspace: !workspace.is_empty(),
-            workspace: workspace.to_string(),
-            details: Default::default(),
-        })
-    }
-
-    fn admin_reinit(&mut self, workspace: &str) -> Result<AdminResult, CliError> {
-        Ok(AdminResult {
-            under_admin_tree: true,
-            explicit_workspace: !workspace.is_empty(),
-            workspace: workspace.to_string(),
-            details: Default::default(),
-        })
-    }
-
     fn admin_sync_intent_coder(&mut self) -> Result<AdminResult, CliError> {
         Ok(AdminResult {
             under_admin_tree: true,
@@ -83,19 +65,6 @@ impl CliDomain for TestDomain {
             explicit_workspace: false,
             workspace: "/tmp".into(),
             details: Default::default(),
-        })
-    }
-
-    fn admin_backfill_pipeline_names(
-        &mut self,
-        workspace: &str,
-        dry_run: bool,
-    ) -> Result<AdminResult, CliError> {
-        Ok(AdminResult {
-            under_admin_tree: true,
-            explicit_workspace: !workspace.is_empty(),
-            workspace: workspace.to_string(),
-            details: BTreeMap::from([("dry_run".into(), dry_run.to_string())]),
         })
     }
 
@@ -211,10 +180,16 @@ fn errors_are_actionable() {
 
 #[test]
 fn admin_commands_are_explicit() {
-    let command = parse_args(["admin", "migrate", "--workspace", "/tmp/popsicle"]).unwrap();
+    let command = parse_args([
+        "admin",
+        "purge-legacy-workspace",
+        "--workspace",
+        "/tmp/popsicle",
+    ])
+    .unwrap();
     assert!(matches!(
         command,
-        Command::Admin(AdminCommand::Migrate { ref workspace }) if workspace == "/tmp/popsicle"
+        Command::Admin(AdminCommand::PurgeLegacyWorkspace { ref workspace, .. }) if workspace == "/tmp/popsicle"
     ));
 
     let mut domain = TestDomain::default();
@@ -222,9 +197,8 @@ fn admin_commands_are_explicit() {
     assert_eq!(response.fields["under_admin_tree"], "true");
     assert_eq!(response.fields["explicit_workspace"], "true");
 
-    let top_level = parse_args(["migrate"]).unwrap_err();
+    let top_level = parse_args(["purge-legacy-workspace"]).unwrap_err();
     assert_eq!(top_level.category, "invalid-args");
-    assert!(top_level.next_step.contains("admin migrate"));
 }
 
 #[test]

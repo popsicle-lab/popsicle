@@ -258,24 +258,6 @@ pub fn resolve_product_id(workspace_root: &Path, input: &str) -> Result<String, 
     )))
 }
 
-/// Backfill `product_id` on legacy rows; normalize `spec_id` to the lock key.
-pub fn backfill_issue_products(
-    workspace_root: &Path,
-    product_id: &mut String,
-    spec_id: &mut String,
-) {
-    let products = list_products(workspace_root).unwrap_or_default();
-    let raw = if !product_id.is_empty() {
-        product_id.as_str()
-    } else if !spec_id.is_empty() {
-        spec_id.as_str()
-    } else {
-        return;
-    };
-    *product_id = product_for_spec(raw, &products).unwrap_or_else(|| raw.to_string());
-    *spec_id = product_id.clone();
-}
-
 /// Resolve configured default product id (accepts legacy spec-style values).
 pub fn resolve_default_product(workspace_root: &Path, raw: &str) -> Option<String> {
     let trimmed = raw.trim();

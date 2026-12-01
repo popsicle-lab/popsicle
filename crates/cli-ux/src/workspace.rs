@@ -1,5 +1,5 @@
 //! Local workspace store: SQLite at `.popsicle/state.db` (ADR-013, ADR-031,
-//! ADR-032). Legacy TSV is import-only on open / `admin migrate`; legacy
+//! ADR-032), one transaction per operation (ADR-033); legacy
 //! `.popsicle/popsicle.db` is not read (purge via `admin purge-legacy-workspace`).
 //! Opening a workspace auto-lifts `.popsicle/self-host/` when present.
 //! Pipeline session working files stay as per-run JSON under `.popsicle/runs/`.
@@ -14,9 +14,11 @@ use skill_runtime::domain::{PipelineRunStatus, StageStatus};
 use skill_runtime::loader::PipelineDef;
 use skill_runtime::pipeline_session::PipelineSession;
 use skill_runtime::{Issue, IssueType};
+use storage::Counter;
 use storage::{
     DocCheckRow, DocCreateRow, DocumentRow, IssueRow, IssueTaskLink, PipelineStatusRow, RunRow,
-    RunStartRow, SqliteStateDb, StageCompleteRow, StateSnapshot, WorkspaceError, WorkspaceStore,
+    RunStartRow, SqliteStateDb, StageCompleteRow, StateRead, WorkspaceError, WorkspaceStore,
+    WriteTx,
 };
 
 use crate::global_config::{
@@ -34,7 +36,6 @@ use crate::project_config::{
 
 const POPSICLE_DIR: &str = ".popsicle";
 const LEGACY_SELF_HOST_DIR: &str = ".popsicle/self-host";
-const STATE_FILE: &str = "state.tsv";
 const LEGACY_DB_REL: &str = ".popsicle/popsicle.db";
 const DB_FILE: &str = "state.db";
 const RUNS_DIR: &str = "runs";
@@ -89,10 +90,6 @@ impl Workspace {
     /// Pre-ADR-032 nested layout; kept for one-time relocation only.
     pub fn legacy_self_host_dir(&self) -> PathBuf {
         self.root.join(LEGACY_SELF_HOST_DIR)
-    }
-
-    pub fn state_path(&self) -> PathBuf {
-        self.popsicle_dir().join(STATE_FILE)
     }
 
     pub fn db_path(&self) -> PathBuf {
@@ -258,54 +255,6 @@ pub fn intent_coder_module_version(workspace: &Workspace) -> Option<String> {
     }
 }
 
-struct StoreState {
-    next_issue_num: u32,
-    next_run_num: u32,
-    next_doc_num: u32,
-    issues: BTreeMap<String, IssueRow>,
-    issue_tasks: Vec<IssueTaskLink>,
-    runs: BTreeMap<String, RunRow>,
-    documents: BTreeMap<String, DocumentRow>,
-}
-
-impl StoreState {
-    fn to_snapshot(&self) -> StateSnapshot {
-        StateSnapshot {
-            next_issue_num: self.next_issue_num,
-            next_run_num: self.next_run_num,
-            next_doc_num: self.next_doc_num,
-            issues: self.issues.values().cloned().collect(),
-            issue_tasks: self.issue_tasks.clone(),
-            runs: self.runs.values().cloned().collect(),
-            documents: self.documents.values().cloned().collect(),
-        }
-    }
-
-    fn from_snapshot(snap: StateSnapshot) -> Self {
-        Self {
-            next_issue_num: snap.next_issue_num,
-            next_run_num: snap.next_run_num,
-            next_doc_num: snap.next_doc_num,
-            issues: snap
-                .issues
-                .into_iter()
-                .map(|i| (i.key.clone(), i))
-                .collect(),
-            issue_tasks: snap.issue_tasks,
-            runs: snap
-                .runs
-                .into_iter()
-                .map(|r| (r.run_id.clone(), r))
-                .collect(),
-            documents: snap
-                .documents
-                .into_iter()
-                .map(|d| (d.id.clone(), d))
-                .collect(),
-        }
-    }
-}
-
 /// On-disk format backing indexed state (ADR-031: SQLite only).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StateBackend {
@@ -325,27 +274,15 @@ fn rel_display(workspace: &Workspace, path: &std::path::Path) -> String {
         .unwrap_or_else(|_| path.display().to_string())
 }
 
-impl Default for StoreState {
-    fn default() -> Self {
-        Self {
-            next_issue_num: 1,
-            next_run_num: 1,
-            next_doc_num: 1,
-            issues: BTreeMap::new(),
-            issue_tasks: Vec::new(),
-            runs: BTreeMap::new(),
-            documents: BTreeMap::new(),
-        }
-    }
-}
-
-/// Local workspace store (ADR-009): SQLite Phase 2 backend with TSV Phase 1
-/// read compatibility. Implements [`WorkspaceStore`].
+/// Local workspace store (ADR-033): every operation reads or writes the
+/// SQLite state db directly, one transaction per operation. Implements
+/// [`WorkspaceStore`].
 pub struct LocalWorkspace {
     pub workspace: Workspace,
     pub workspace_source: WorkspaceSource,
     backend: StateBackend,
-    state: StoreState,
+    /// `None` until the workspace has a state db (opened lazily on first write).
+    db: Option<SqliteStateDb>,
 }
 
 impl LocalWorkspace {
@@ -424,6 +361,7 @@ impl LocalWorkspace {
             return Ok(out);
         };
         let root = &self.workspace.root;
+        let run_docs = self.run_documents(run_id)?;
         let rel = |p: &Path| {
             p.strip_prefix(root)
                 .unwrap_or(p)
@@ -441,15 +379,9 @@ impl LocalWorkspace {
             let dir = skills_dir.join(skill);
             let loaded = skill_runtime::load_skill(&dir.join("skill.yaml")).ok();
             let guide = dir.join("guide.md");
-            let docs: Vec<String> = self
-                .state
-                .documents
-                .values()
-                .filter(|d| {
-                    d.doc_type == skill
-                        && d.file_path
-                            .starts_with(&format!(".popsicle/artifacts/{run_id}/"))
-                })
+            let docs: Vec<String> = run_docs
+                .iter()
+                .filter(|d| d.doc_type == skill)
                 .map(|d| d.id.clone())
                 .collect();
             skills.push(serde_json::json!({
@@ -479,15 +411,9 @@ impl LocalWorkspace {
             .iter()
             .flat_map(|s| s.skill_names())
             .collect();
-        let upstream: Vec<serde_json::Value> = self
-            .state
-            .documents
-            .values()
-            .filter(|d| {
-                earlier.contains(&d.doc_type.as_str())
-                    && d.file_path
-                        .starts_with(&format!(".popsicle/artifacts/{run_id}/"))
-            })
+        let upstream: Vec<serde_json::Value> = run_docs
+            .iter()
+            .filter(|d| earlier.contains(&d.doc_type.as_str()))
             .map(|d| serde_json::json!({"id": d.id, "skill": d.doc_type, "path": d.file_path}))
             .collect();
         out.insert(
@@ -579,13 +505,11 @@ impl LocalWorkspace {
         let Some(def) = session.pipeline.stages.get(idx) else {
             return Ok(());
         };
-        let prefix = format!(".popsicle/artifacts/{run_id}/");
+        let run_docs = self.run_documents(run_id)?;
         for skill in def.skill_names() {
-            let docs: Vec<String> = self
-                .state
-                .documents
-                .values()
-                .filter(|d| d.doc_type == skill && d.file_path.starts_with(&prefix))
+            let docs: Vec<String> = run_docs
+                .iter()
+                .filter(|d| d.doc_type == skill)
                 .map(|d| d.id.clone())
                 .collect();
             if docs.is_empty() {
@@ -634,20 +558,46 @@ impl LocalWorkspace {
     ) -> Result<Self, WorkspaceError> {
         relocate_legacy_self_host_if_needed(&workspace)?;
         cleanup_stale_legacy_self_host_subdir(&workspace, false)?;
-        import_legacy_tsv_if_needed(&workspace)?;
-        let mut state = load_state_sqlite(&workspace)?;
-        let normalized = normalize_issue_rows(&workspace, &mut state);
-        normalize_issue_tasks(&mut state);
-        let store = Self {
+        let db = if workspace.db_path().is_file() {
+            Some(SqliteStateDb::open(&workspace.db_path())?)
+        } else {
+            None
+        };
+        Ok(Self {
             workspace,
             workspace_source,
             backend: StateBackend::Sqlite,
-            state,
-        };
-        if normalized {
-            store.save()?;
+            db,
+        })
+    }
+
+    /// Read from the state db; a workspace without one reads as empty.
+    fn read<T: Default>(
+        &self,
+        f: impl FnOnce(&SqliteStateDb) -> Result<T, WorkspaceError>,
+    ) -> Result<T, WorkspaceError> {
+        self.db.as_ref().map_or_else(|| Ok(T::default()), f)
+    }
+
+    /// Run `f` in one write transaction, creating the state db if needed.
+    fn write<T>(
+        &mut self,
+        f: impl FnOnce(&WriteTx<'_>) -> Result<T, WorkspaceError>,
+    ) -> Result<T, WorkspaceError> {
+        if self.db.is_none() {
+            self.workspace.ensure_layout()?;
+            self.db = Some(SqliteStateDb::open(&self.workspace.db_path())?);
         }
-        Ok(store)
+        self.db.as_mut().expect("state db opened above").write(f)
+    }
+
+    fn run_row(&self, run_id: &str) -> Result<Option<RunRow>, WorkspaceError> {
+        self.read(|db| db.get_run(run_id))
+    }
+
+    /// Documents of `run_id` (artifacts under `.popsicle/artifacts/<run_id>/`).
+    fn run_documents(&self, run_id: &str) -> Result<Vec<DocumentRow>, WorkspaceError> {
+        self.read(|db| db.list_documents(&format!(".popsicle/artifacts/{run_id}/")))
     }
 
     pub fn backend(&self) -> StateBackend {
@@ -663,77 +613,49 @@ impl LocalWorkspace {
     }
 
     pub fn pipeline_name_for_run(&self, run_id: &str) -> Result<String, WorkspaceError> {
-        self.state
-            .runs
-            .get(run_id)
-            .map(|r| r.pipeline_name.clone())
+        self.run_row(run_id)?
+            .map(|r| r.pipeline_name)
             .ok_or_else(|| WorkspaceError::NotFound(run_id.into()))
     }
 
     pub fn issue_key_for_run(&self, run_id: &str) -> Option<String> {
-        self.state.runs.get(run_id).map(|r| r.issue_key.clone())
-    }
-
-    /// Import legacy TSV into SQLite. Idempotent when `state.db` already exists.
-    pub fn migrate_to_sqlite(&mut self) -> Result<bool, WorkspaceError> {
-        relocate_legacy_self_host_if_needed(&self.workspace)?;
-        if self.workspace.db_path().is_file() {
-            let tsv = self.workspace.state_path();
-            if tsv.is_file() {
-                fs::rename(&tsv, tsv.with_extension("tsv.migrated")).map_err(io_err)?;
-                return Ok(true);
-            }
-            return Ok(false);
-        }
-        if !self.workspace.state_path().is_file() {
-            let legacy_tsv = self.workspace.legacy_self_host_dir().join(STATE_FILE);
-            if !legacy_tsv.is_file() {
-                return Ok(false);
-            }
-        }
-        self.state = load_state_tsv(&self.workspace)?;
-        self.backend = StateBackend::Sqlite;
-        self.save()?;
-        let tsv = self.workspace.state_path();
-        if tsv.is_file() {
-            fs::rename(&tsv, tsv.with_extension("tsv.migrated")).map_err(io_err)?;
-        }
-        Ok(true)
-    }
-
-    fn save(&self) -> Result<(), WorkspaceError> {
-        self.workspace.ensure_layout()?;
-        let mut db = SqliteStateDb::open(&self.workspace.db_path())?;
-        db.save(&self.state.to_snapshot())
+        self.run_row(run_id).ok().flatten().map(|r| r.issue_key)
     }
 
     pub fn active_run_id(&self, issue_key: &str) -> Result<Option<String>, WorkspaceError> {
-        for run in self.state.runs.values() {
-            if run.issue_key != issue_key {
-                continue;
-            }
-            let session = load_session(&self.workspace, &run.run_id)?;
-            if session.run.status != PipelineRunStatus::RunCompleted {
-                return Ok(Some(run.run_id.clone()));
-            }
+        match &self.db {
+            Some(db) => active_run(db, &self.workspace, issue_key),
+            None => Ok(None),
         }
-        Ok(None)
     }
 
     pub fn run_ids_for_issue(&self, issue_key: &str) -> Vec<String> {
-        self.state
-            .runs
-            .values()
-            .filter(|run| run.issue_key == issue_key)
-            .map(|run| run.run_id.clone())
+        self.read(|db| db.runs_for_issue(issue_key))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|r| r.run_id)
             .collect()
     }
 }
 
+/// The run of `issue_key` that has not completed yet, if any.
+fn active_run(
+    db: &impl StateRead,
+    workspace: &Workspace,
+    issue_key: &str,
+) -> Result<Option<String>, WorkspaceError> {
+    for run in db.runs_for_issue(issue_key)? {
+        let session = load_session(workspace, &run.run_id)?;
+        if session.run.status != PipelineRunStatus::RunCompleted {
+            return Ok(Some(run.run_id));
+        }
+    }
+    Ok(None)
+}
+
 impl WorkspaceStore for LocalWorkspace {
     fn init(&mut self) -> Result<(), WorkspaceError> {
-        self.workspace.ensure_layout()?;
-        self.save()
+        self.write(|_| Ok(()))
     }
 
     fn create_issue(
@@ -760,9 +682,6 @@ impl WorkspaceStore for LocalWorkspace {
         } else {
             crate::workspace_readers::resolve_product_id(&self.workspace.root, product_id)?
         };
-        let key = format!("PROJ-{}", self.state.next_issue_num);
-        self.state.next_issue_num += 1;
-
         let mut linked: Vec<String> = linked_task_ids
             .iter()
             .map(|s| s.trim())
@@ -791,70 +710,63 @@ impl WorkspaceStore for LocalWorkspace {
                 .filter(|s| !s.is_empty())
                 .map(str::to_string)
         });
+        let pipeline = pipeline.map(canonical_pipeline_name).map(str::to_string);
 
-        let row = IssueRow {
-            key: key.clone(),
-            issue_type: issue_type.into(),
-            priority: priority.into(),
-            status: "open".into(),
-            title: title.into(),
-            product_id: product_id.clone(),
-            spec_id: product_id,
-            pipeline: pipeline.map(canonical_pipeline_name).map(str::to_string),
-            description: description.into(),
-            epic_task_id: legacy_epic,
-        };
-        self.state.issues.insert(key.clone(), row.clone());
-
-        let mut sort_order = 0u32;
-        for task_id in &linked {
-            self.state.issue_tasks.push(IssueTaskLink {
-                issue_key: key.clone(),
-                role: "linked".into(),
-                task_id: Some(task_id.clone()),
-                proposed_title: None,
-                journey_stage: None,
-                source: "issue-create".into(),
-                sort_order,
-            });
-            sort_order += 1;
-        }
-        for (proposed_title, journey_stage) in proposed_tasks {
-            let title = proposed_title.trim();
-            if title.is_empty() {
-                continue;
+        self.write(|tx| {
+            let key = format!("PROJ-{}", tx.next_counter(Counter::Issue)?);
+            let row = IssueRow {
+                key: key.clone(),
+                issue_type: issue_type.into(),
+                priority: priority.into(),
+                status: "open".into(),
+                title: title.into(),
+                product_id: product_id.clone(),
+                spec_id: product_id,
+                pipeline,
+                description: description.into(),
+                epic_task_id: legacy_epic,
+            };
+            tx.put_issue(&row)?;
+            let mut sort_order = 0u32;
+            for task_id in &linked {
+                tx.insert_issue_task(&IssueTaskLink {
+                    issue_key: key.clone(),
+                    role: "linked".into(),
+                    task_id: Some(task_id.clone()),
+                    proposed_title: None,
+                    journey_stage: None,
+                    source: "issue-create".into(),
+                    sort_order,
+                })?;
+                sort_order += 1;
             }
-            self.state.issue_tasks.push(IssueTaskLink {
-                issue_key: key.clone(),
-                role: "proposed".into(),
-                task_id: None,
-                proposed_title: Some(title.to_string()),
-                journey_stage: journey_stage
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_string),
-                source: "issue-author".into(),
-                sort_order,
-            });
-            sort_order += 1;
-        }
-
-        self.save()?;
-        Ok(row)
+            for (proposed_title, journey_stage) in proposed_tasks {
+                let title = proposed_title.trim();
+                if title.is_empty() {
+                    continue;
+                }
+                tx.insert_issue_task(&IssueTaskLink {
+                    issue_key: key.clone(),
+                    role: "proposed".into(),
+                    task_id: None,
+                    proposed_title: Some(title.to_string()),
+                    journey_stage: journey_stage
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string),
+                    source: "issue-author".into(),
+                    sort_order,
+                })?;
+                sort_order += 1;
+            }
+            Ok(row)
+        })
     }
 
     fn list_issue_tasks(&self, issue_key: &str) -> Result<Vec<IssueTaskLink>, WorkspaceError> {
         let _ = self.get_issue(issue_key)?;
-        let mut links: Vec<_> = self
-            .state
-            .issue_tasks
-            .iter()
-            .filter(|l| l.issue_key == issue_key)
-            .cloned()
-            .collect();
-        links.sort_by_key(|l| l.sort_order);
-        Ok(links)
+        self.read(|db| db.list_issue_tasks(issue_key))
     }
 
     fn link_issue_tasks(
@@ -882,68 +794,57 @@ impl WorkspaceStore for LocalWorkspace {
         for tid in &normalized {
             crate::workspace_readers::read_task(&self.workspace.root, tid, Some(&product_id))?;
         }
-        if drop_proposed {
-            self.state
-                .issue_tasks
-                .retain(|l| !(l.issue_key == issue_key && l.role == "proposed"));
-        }
-        if replace {
-            self.state
-                .issue_tasks
-                .retain(|l| !(l.issue_key == issue_key && l.role == "linked"));
-        }
-        let mut sort_order = self
-            .state
-            .issue_tasks
-            .iter()
-            .filter(|l| l.issue_key == issue_key)
-            .map(|l| l.sort_order)
-            .max()
-            .unwrap_or(0)
-            .saturating_add(1);
-        for tid in &normalized {
-            let exists = self.state.issue_tasks.iter().any(|l| {
-                l.issue_key == issue_key
-                    && l.role == "linked"
-                    && l.task_id.as_deref() == Some(tid.as_str())
-            });
-            if exists {
-                continue;
+        self.write(|tx| {
+            let mut issue = tx
+                .get_issue(issue_key)?
+                .ok_or_else(|| WorkspaceError::NotFound(issue_key.into()))?;
+            if drop_proposed {
+                tx.delete_issue_tasks(issue_key, "proposed")?;
             }
-            self.state.issue_tasks.push(IssueTaskLink {
-                issue_key: issue_key.to_string(),
-                role: "linked".into(),
-                task_id: Some(tid.clone()),
-                proposed_title: None,
-                journey_stage: None,
-                source: "issue-link".into(),
-                sort_order,
-            });
-            sort_order += 1;
-        }
-        let first_linked = self
-            .state
-            .issue_tasks
-            .iter()
-            .filter(|l| l.issue_key == issue_key && l.role == "linked")
-            .min_by_key(|l| l.sort_order)
-            .and_then(|l| l.task_id.clone());
-        if let Some(row) = self.state.issues.get_mut(issue_key) {
-            row.epic_task_id = first_linked;
-        }
-        self.save()?;
-        self.list_issue_tasks(issue_key)
+            if replace {
+                tx.delete_issue_tasks(issue_key, "linked")?;
+            }
+            let existing = tx.list_issue_tasks(issue_key)?;
+            let mut sort_order = existing
+                .iter()
+                .map(|l| l.sort_order)
+                .max()
+                .unwrap_or(0)
+                .saturating_add(1);
+            for tid in &normalized {
+                let exists = existing
+                    .iter()
+                    .any(|l| l.role == "linked" && l.task_id.as_deref() == Some(tid.as_str()));
+                if exists {
+                    continue;
+                }
+                tx.insert_issue_task(&IssueTaskLink {
+                    issue_key: issue_key.to_string(),
+                    role: "linked".into(),
+                    task_id: Some(tid.clone()),
+                    proposed_title: None,
+                    journey_stage: None,
+                    source: "issue-link".into(),
+                    sort_order,
+                })?;
+                sort_order += 1;
+            }
+            let links = tx.list_issue_tasks(issue_key)?;
+            issue.epic_task_id = links
+                .iter()
+                .find(|l| l.role == "linked")
+                .and_then(|l| l.task_id.clone());
+            tx.put_issue(&issue)?;
+            Ok(links)
+        })
     }
 
     fn list_issues(&self) -> Result<Vec<IssueRow>, WorkspaceError> {
-        Ok(self.state.issues.values().cloned().collect())
+        self.read(|db| db.list_issues())
     }
 
     fn get_issue(&self, key: &str) -> Result<IssueRow, WorkspaceError> {
-        self.state
-            .issues
-            .get(key)
-            .cloned()
+        self.read(|db| db.get_issue(key))?
             .ok_or_else(|| WorkspaceError::NotFound(key.into()))
     }
 
@@ -952,43 +853,37 @@ impl WorkspaceStore for LocalWorkspace {
         key: &str,
         no_run_reason: Option<&str>,
     ) -> Result<IssueRow, WorkspaceError> {
-        let _ = self.get_issue(key)?;
-        if let Some(active) = self.active_run_id(key)? {
-            return Err(WorkspaceError::InvalidState(format!(
-                "active-run:{active}:complete all stages of the active run before closing"
-            )));
-        }
-        let completed = self
-            .state
-            .runs
-            .values()
-            .filter(|r| r.issue_key == key)
-            .any(|r| {
-                load_session(&self.workspace, &r.run_id)
+        let reason = no_run_reason.map(str::trim).filter(|r| !r.is_empty());
+        let workspace = self.workspace.clone();
+        self.write(|tx| {
+            let mut row = tx
+                .get_issue(key)?
+                .ok_or_else(|| WorkspaceError::NotFound(key.into()))?;
+            if let Some(active) = active_run(tx, &workspace, key)? {
+                return Err(WorkspaceError::InvalidState(format!(
+                    "active-run:{active}:complete all stages of the active run before closing"
+                )));
+            }
+            let completed = tx.runs_for_issue(key)?.iter().any(|r| {
+                load_session(&workspace, &r.run_id)
                     .map(|s| s.snapshot().run_status == PipelineRunStatus::RunCompleted)
                     .unwrap_or(false)
             });
-        let reason = no_run_reason.map(str::trim).filter(|r| !r.is_empty());
-        if !completed && reason.is_none() {
-            return Err(WorkspaceError::InvalidState(format!(
-                "no-completed-run:{key}:this issue has no completed run; if it is closed without one (duplicate, won't do, done elsewhere), say why: `popsicle issue close {key} --no-run \"<reason>\"`"
-            )));
-        }
-        let row = self
-            .state
-            .issues
-            .get_mut(key)
-            .ok_or_else(|| WorkspaceError::NotFound(key.into()))?;
-        row.status = "done".into();
-        if let Some(r) = reason.filter(|_| !completed) {
-            row.description = format!(
-                "{}\n\n关闭说明（无已完成的 run）：{r}",
-                row.description.trim_end()
-            );
-        }
-        let row = row.clone();
-        self.save()?;
-        Ok(row)
+            if !completed && reason.is_none() {
+                return Err(WorkspaceError::InvalidState(format!(
+                    "no-completed-run:{key}:this issue has no completed run; if it is closed without one (duplicate, won't do, done elsewhere), say why: `popsicle issue close {key} --no-run \"<reason>\"`"
+                )));
+            }
+            row.status = "done".into();
+            if let Some(r) = reason.filter(|_| !completed) {
+                row.description = format!(
+                    "{}\n\n关闭说明（无已完成的 run）：{r}",
+                    row.description.trim_end()
+                );
+            }
+            tx.put_issue(&row)?;
+            Ok(row)
+        })
     }
 
     fn start_issue(
@@ -1032,38 +927,47 @@ impl WorkspaceStore for LocalWorkspace {
             )?;
         }
         let pipeline_def = load_pipeline_def(&self.workspace, &pipeline_name)?;
-        let run_id = alloc_run_id(&mut self.state.next_run_num);
-        let span_sink = crate::telemetry_bridge::session_span_sink(&self.workspace.root, key);
-        let mut session =
-            PipelineSession::new_pending(&run_id, pipeline_def).with_span_sink(span_sink);
-        session
-            .start()
-            .map_err(|e| WorkspaceError::InvalidState(format!("pipeline start failed: {e:?}")))?;
-        save_session(&self.workspace, &session)?;
-        let (base_sha, _) = crate::gate::head_commit(&self.workspace.root);
-        save_evidence(
-            &self.workspace,
-            &RunEvidence {
-                run_id: run_id.clone(),
-                base_sha: base_sha.unwrap_or_default(),
-                checks: Vec::new(),
-            },
-        )?;
-        self.state.runs.insert(
-            run_id.clone(),
-            RunRow {
+        let workspace = self.workspace.clone();
+        let run_id = self.write(|tx| {
+            // Re-checked under the write lock: two concurrent `issue start`
+            // calls serialize here, so at most one run becomes active (I1).
+            if let Some(active) = active_run(tx, &workspace, key)? {
+                return Err(WorkspaceError::InvalidState(format!(
+                    "active-run:{active}:complete or cancel the active run before starting another"
+                )));
+            }
+            let mut issue = tx
+                .get_issue(key)?
+                .ok_or_else(|| WorkspaceError::NotFound(key.into()))?;
+            let run_id = run_id_from_counter(tx.next_counter(Counter::Run)?);
+            let span_sink = crate::telemetry_bridge::session_span_sink(&workspace.root, key);
+            let mut session =
+                PipelineSession::new_pending(&run_id, pipeline_def).with_span_sink(span_sink);
+            session.start().map_err(|e| {
+                WorkspaceError::InvalidState(format!("pipeline start failed: {e:?}"))
+            })?;
+            save_session(&workspace, &session)?;
+            let (base_sha, _) = crate::gate::head_commit(&workspace.root);
+            save_evidence(
+                &workspace,
+                &RunEvidence {
+                    run_id: run_id.clone(),
+                    base_sha: base_sha.unwrap_or_default(),
+                    checks: Vec::new(),
+                },
+            )?;
+            tx.insert_run(&RunRow {
                 run_id: run_id.clone(),
                 issue_key: key.to_string(),
                 pipeline_name,
                 spec_id: resolved_spec.clone(),
                 spec_locked: true,
-            },
-        );
-        if let Some(row) = self.state.issues.get_mut(key) {
-            row.status = "in_progress".into();
-            row.spec_id = resolved_spec;
-        }
-        self.save()?;
+            })?;
+            issue.status = "in_progress".into();
+            issue.spec_id = resolved_spec;
+            tx.put_issue(&issue)?;
+            Ok(run_id)
+        })?;
         Ok(RunStartRow {
             run_id,
             spec_locked: true,
@@ -1076,34 +980,36 @@ impl WorkspaceStore for LocalWorkspace {
         title: &str,
         run_id: &str,
     ) -> Result<DocCreateRow, WorkspaceError> {
-        if !self.state.runs.contains_key(run_id) {
-            return Err(WorkspaceError::NotFound(format!("run {run_id}")));
-        }
-        let doc_id = format!("doc-{}", self.state.next_doc_num);
-        self.state.next_doc_num += 1;
-        let mut doc = Document::new(&doc_id, skill, title);
-        doc.extra_frontmatter
-            .insert("pipeline_run_id".into(), run_id.to_string());
+        let run_row = self
+            .run_row(run_id)?
+            .ok_or_else(|| WorkspaceError::NotFound(format!("run {run_id}")))?;
         // Project preferences are returned in the CLI response (see the
         // `agent_context` field), NOT written into the artifact. The block is
         // multi-line and can contain `---` (from PROJECT_CONTEXT.md); injecting
         // it into the line-oriented YAML frontmatter prematurely closes the
         // frontmatter and makes `doc check` report frontmatter_complete:false.
         let agent_context = crate::project_config::agent_prompt_context(&self.workspace.root);
-        doc.body = format!("# {title}\n{}", self.template_body(skill));
-        let rel_path = format!(".popsicle/artifacts/{run_id}/{doc_id}.{skill}.md");
-        let abs_path = self.workspace.root.join(&rel_path);
-        if let Some(parent) = abs_path.parent() {
-            fs::create_dir_all(parent).map_err(io_err)?;
-        }
-        fs::write(&abs_path, doc.to_file_content()).map_err(io_err)?;
-        let row = DocumentRow::from_document(&doc, rel_path.clone());
-        self.state.documents.insert(doc_id.clone(), row);
-        self.save()?;
+        let body = format!("# {title}\n{}", self.template_body(skill));
+        let root = self.workspace.root.clone();
+        let (doc_id, rel_path, abs_path) = self.write(|tx| {
+            let doc_id = format!("doc-{}", tx.next_counter(Counter::Doc)?);
+            let mut doc = Document::new(&doc_id, skill, title);
+            doc.extra_frontmatter
+                .insert("pipeline_run_id".into(), run_id.to_string());
+            doc.body = body;
+            let rel_path = format!(".popsicle/artifacts/{run_id}/{doc_id}.{skill}.md");
+            let abs_path = root.join(&rel_path);
+            if let Some(parent) = abs_path.parent() {
+                fs::create_dir_all(parent).map_err(io_err)?;
+            }
+            fs::write(&abs_path, doc.to_file_content()).map_err(io_err)?;
+            tx.insert_document(&DocumentRow::from_document(&doc, rel_path.clone()))?;
+            Ok((doc_id, rel_path, abs_path))
+        })?;
         crate::telemetry_bridge::orchestration_span(
             &self.workspace.root,
             run_id,
-            self.state.runs.get(run_id),
+            Some(&run_row),
             "popsicle.doc.create",
             &[("popsicle.doc_id", &doc_id), ("popsicle.skill", skill)],
         );
@@ -1116,25 +1022,14 @@ impl WorkspaceStore for LocalWorkspace {
     }
 
     fn list_docs(&self, run_id: Option<&str>) -> Result<Vec<DocumentRow>, WorkspaceError> {
-        Ok(self
-            .state
-            .documents
-            .values()
-            .filter(|d| {
-                run_id.is_none_or(|rid| {
-                    d.file_path
-                        .starts_with(&format!(".popsicle/artifacts/{rid}/"))
-                })
-            })
-            .cloned()
-            .collect())
+        match run_id {
+            Some(rid) => self.run_documents(rid),
+            None => self.read(|db| db.list_documents("")),
+        }
     }
 
     fn get_doc(&self, doc_id: &str) -> Result<DocumentRow, WorkspaceError> {
-        self.state
-            .documents
-            .get(doc_id)
-            .cloned()
+        self.read(|db| db.get_document(doc_id))?
             .ok_or_else(|| WorkspaceError::NotFound(doc_id.into()))
     }
 
@@ -1196,8 +1091,12 @@ impl WorkspaceStore for LocalWorkspace {
             passed,
         };
         if let Some(run_id) = crate::telemetry_bridge::run_id_from_artifact_path(&row.file_path) {
-            let run_row = self.state.runs.get(&run_id);
-            crate::telemetry_bridge::doc_check_span(&self.workspace.root, run_row, &result);
+            let run_row = self.run_row(&run_id)?;
+            crate::telemetry_bridge::doc_check_span(
+                &self.workspace.root,
+                run_row.as_ref(),
+                &result,
+            );
         }
         Ok(result)
     }
@@ -1291,13 +1190,13 @@ impl WorkspaceStore for LocalWorkspace {
         let idx = session.run.current_stage_index as usize;
         // Machine gate axis: evaluated for EVERY approval_mode BEFORE the human
         // approval axis; `auto` cannot bypass it. Fail-closed.
-        let product = self
-            .state
-            .runs
-            .get(run_id)
-            .map(|r| r.issue_key.clone())
-            .and_then(|key| self.state.issues.get(&key).map(|i| i.product_id.clone()))
-            .unwrap_or_default();
+        let product = match self.issue_key_for_run(run_id) {
+            Some(key) => self
+                .get_issue(&key)
+                .map(|i| i.product_id)
+                .unwrap_or_default(),
+            None => String::new(),
+        };
         self.require_stage_documents(&session, idx, run_id, stage)?;
         self.require_boundary(&session, run_id, stage)?;
         let gates = session
@@ -1348,15 +1247,10 @@ impl WorkspaceStore for LocalWorkspace {
                 .approve_current(1)
                 .map_err(|e| WorkspaceError::InvalidState(format!("approve failed: {e:?}")))?;
         }
-        let issue_key = self
-            .state
-            .runs
-            .get(run_id)
-            .map(|r| r.issue_key.as_str())
-            .unwrap_or("");
+        let issue_key = self.issue_key_for_run(run_id).unwrap_or_default();
         session.set_span_sink(crate::telemetry_bridge::session_span_sink(
             &self.workspace.root,
-            issue_key,
+            &issue_key,
         ));
         session
             .complete_current()
@@ -1555,33 +1449,6 @@ pub fn run_tool(
     Ok(status.code().unwrap_or(1))
 }
 
-/// One-time import when a workspace still has Phase 1 `state.tsv` but no `state.db`.
-fn import_legacy_tsv_if_needed(workspace: &Workspace) -> Result<(), WorkspaceError> {
-    if workspace.db_path().is_file() {
-        return Ok(());
-    }
-    let tsv = if workspace.state_path().is_file() {
-        workspace.state_path()
-    } else {
-        let legacy_tsv = workspace.legacy_self_host_dir().join(STATE_FILE);
-        if legacy_tsv.is_file() {
-            legacy_tsv
-        } else {
-            return Ok(());
-        }
-    };
-    workspace.ensure_layout()?;
-    let state = load_state_tsv_from(&tsv)?;
-    let mut db = SqliteStateDb::open(&workspace.db_path())?;
-    db.save(&state.to_snapshot())?;
-    if tsv == workspace.state_path() {
-        fs::rename(&tsv, tsv.with_extension("tsv.migrated")).map_err(io_err)?;
-    } else {
-        fs::rename(&tsv, workspace.state_path().with_extension("tsv.migrated")).map_err(io_err)?;
-    }
-    Ok(())
-}
-
 fn relocate_legacy_self_host_if_needed(workspace: &Workspace) -> Result<bool, WorkspaceError> {
     let legacy_dir = workspace.legacy_self_host_dir();
     if !legacy_dir.is_dir() || workspace.db_path().is_file() {
@@ -1683,22 +1550,10 @@ fn remove_dir_if_empty(path: &Path) -> Result<(), WorkspaceError> {
     fs::remove_dir(path).map_err(io_err)
 }
 
-fn load_state_sqlite(workspace: &Workspace) -> Result<StoreState, WorkspaceError> {
-    workspace.ensure_layout()?;
-    if !workspace.db_path().is_file() {
-        return Ok(StoreState::default());
-    }
-    let db = SqliteStateDb::open(&workspace.db_path())?;
-    Ok(StoreState::from_snapshot(db.load()?))
-}
-
 fn legacy_workspace_artifacts(workspace: &Workspace) -> Vec<&'static str> {
     let mut out = Vec::new();
     if workspace.legacy_db_path().is_file() {
         out.push("legacy_popsicle_db");
-    }
-    if workspace.state_path().is_file() {
-        out.push("legacy_state_tsv");
     }
     if workspace.legacy_self_host_dir().is_dir() {
         out.push("legacy_self_host_subdir");
@@ -1721,100 +1576,6 @@ fn purge_legacy_workspace_files(
     Ok(removed)
 }
 
-fn load_state_tsv(workspace: &Workspace) -> Result<StoreState, WorkspaceError> {
-    load_state_tsv_from(&workspace.state_path())
-}
-
-fn load_state_tsv_from(path: &Path) -> Result<StoreState, WorkspaceError> {
-    if !path.is_file() {
-        return Ok(StoreState::default());
-    }
-    let content = fs::read_to_string(path).map_err(io_err)?;
-    let mut state = StoreState::default();
-    for line in content.lines() {
-        if line.trim().is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let cols: Vec<&str> = line.split('\t').collect();
-        match cols.first().copied() {
-            Some("meta") if cols.len() >= 3 => match cols[1] {
-                "next_issue_num" => state.next_issue_num = cols[2].parse().unwrap_or(1),
-                "next_run_num" => state.next_run_num = cols[2].parse().unwrap_or(1),
-                "next_doc_num" => state.next_doc_num = cols[2].parse().unwrap_or(1),
-                _ => {}
-            },
-            Some("issue") if cols.len() >= 9 => {
-                let key = cols[1].to_string();
-                let legacy = cols[6].to_string();
-                state.issues.insert(
-                    key.clone(),
-                    IssueRow {
-                        key,
-                        issue_type: cols[2].into(),
-                        priority: cols[3].into(),
-                        status: cols[4].into(),
-                        title: cols[5].into(),
-                        product_id: legacy.clone(),
-                        spec_id: legacy,
-                        pipeline: if cols[7].is_empty() {
-                            None
-                        } else {
-                            Some(cols[7].into())
-                        },
-                        description: cols[8].into(),
-                        epic_task_id: cols
-                            .get(9)
-                            .filter(|s| !s.is_empty())
-                            .map(|s| (*s).to_string()),
-                    },
-                );
-            }
-            Some("run") if cols.len() >= 6 => {
-                let run_id = cols[1].to_string();
-                state.runs.insert(
-                    run_id.clone(),
-                    RunRow {
-                        run_id,
-                        issue_key: cols[2].into(),
-                        pipeline_name: cols[3].into(),
-                        spec_id: cols[4].into(),
-                        spec_locked: cols[5] == "true",
-                    },
-                );
-            }
-            Some("issue_task") if cols.len() >= 8 => {
-                state.issue_tasks.push(IssueTaskLink {
-                    issue_key: cols[1].into(),
-                    sort_order: cols[2].parse().unwrap_or(0),
-                    role: cols[3].into(),
-                    task_id: optional_tsv_field(cols[4]),
-                    proposed_title: optional_tsv_field(cols[5]),
-                    journey_stage: optional_tsv_field(cols[6]),
-                    source: cols[7].into(),
-                });
-            }
-            Some("doc") if cols.len() >= 7 => {
-                let id = cols[1].to_string();
-                state.documents.insert(
-                    id.clone(),
-                    DocumentRow {
-                        id,
-                        doc_type: cols[2].into(),
-                        title: cols[3].into(),
-                        status: cols[4].into(),
-                        version: cols[5].parse().unwrap_or(1),
-                        parent_id: None,
-                        file_path: cols[6].into(),
-                        body: String::new(),
-                    },
-                );
-            }
-            _ => {}
-        }
-    }
-    Ok(state)
-}
-
 fn io_err(e: impl ToString) -> WorkspaceError {
     WorkspaceError::Io(e.to_string())
 }
@@ -1830,62 +1591,6 @@ fn parse_issue_type(raw: &str) -> Result<(), WorkspaceError> {
 
 fn count_occurrences(haystack: &str, needle: &str) -> usize {
     haystack.matches(needle).count()
-}
-
-fn normalize_issue_rows(workspace: &Workspace, state: &mut StoreState) -> bool {
-    let mut changed = false;
-    for row in state.issues.values_mut() {
-        let before_product = row.product_id.clone();
-        let before_spec = row.spec_id.clone();
-        crate::workspace_readers::backfill_issue_products(
-            &workspace.root,
-            &mut row.product_id,
-            &mut row.spec_id,
-        );
-        if row.product_id != before_product || row.spec_id != before_spec {
-            changed = true;
-        }
-    }
-    for run in state.runs.values_mut() {
-        let before = run.spec_id.clone();
-        if let Ok(resolved) =
-            crate::workspace_readers::resolve_product_id(&workspace.root, &run.spec_id)
-        {
-            run.spec_id = resolved;
-        }
-        if run.spec_id != before {
-            changed = true;
-        }
-    }
-    changed
-}
-
-fn normalize_issue_tasks(state: &mut StoreState) {
-    for issue in state.issues.values() {
-        let has_links = state.issue_tasks.iter().any(|l| l.issue_key == issue.key);
-        if has_links {
-            continue;
-        }
-        if let Some(epic) = issue.epic_task_id.as_ref().filter(|s| !s.is_empty()) {
-            state.issue_tasks.push(IssueTaskLink {
-                issue_key: issue.key.clone(),
-                role: "linked".into(),
-                task_id: Some(epic.clone()),
-                proposed_title: None,
-                journey_stage: None,
-                source: "epic-migrate".into(),
-                sort_order: 0,
-            });
-        }
-    }
-}
-
-fn optional_tsv_field(raw: &str) -> Option<String> {
-    if raw.is_empty() {
-        None
-    } else {
-        Some(raw.to_string())
-    }
 }
 
 fn issue_row_to_domain(row: &IssueRow) -> Issue {
@@ -2082,9 +1787,7 @@ pub(crate) fn load_session(
     Ok(session)
 }
 
-fn alloc_run_id(counter: &mut u32) -> String {
-    let n = *counter;
-    *counter += 1;
+fn run_id_from_counter(n: u32) -> String {
     format!(
         "{:08x}-{:04x}-4{:03x}-8{:03x}-{:012x}",
         n,
@@ -2871,31 +2574,6 @@ impl crate::CliDomain for WorkspaceDomain {
         })
     }
 
-    fn admin_migrate(&mut self, workspace: &str) -> Result<crate::AdminResult, crate::CliError> {
-        let migrated = self.store.migrate_to_sqlite().map_err(ws_err)?;
-        let details = BTreeMap::from([
-            ("migrated".into(), migrated.to_string()),
-            (
-                "storage_backend".into(),
-                self.store.backend().describe(&self.store.workspace),
-            ),
-        ]);
-        Ok(crate::AdminResult {
-            under_admin_tree: true,
-            explicit_workspace: !workspace.is_empty(),
-            workspace: if workspace.is_empty() {
-                self.store.workspace.root.display().to_string()
-            } else {
-                workspace.to_string()
-            },
-            details,
-        })
-    }
-
-    fn admin_reinit(&mut self, workspace: &str) -> Result<crate::AdminResult, crate::CliError> {
-        self.admin_migrate(workspace)
-    }
-
     fn admin_sync_intent_coder(&mut self) -> Result<crate::AdminResult, crate::CliError> {
         let result = install_intent_coder_module(&self.store.workspace, true).map_err(ws_err)?;
         let mut details = BTreeMap::from([
@@ -2946,76 +2624,6 @@ impl crate::CliDomain for WorkspaceDomain {
             under_admin_tree: true,
             explicit_workspace: false,
             workspace: root.display().to_string(),
-            details,
-        })
-    }
-
-    fn admin_backfill_pipeline_names(
-        &mut self,
-        workspace: &str,
-        dry_run: bool,
-    ) -> Result<crate::AdminResult, crate::CliError> {
-        let _ = workspace;
-        let store = &mut self.store;
-        let mut issues_updated = 0usize;
-        let mut runs_updated = 0usize;
-        for row in store.state.issues.values_mut() {
-            if let Some(name) = row.pipeline.as_deref() {
-                if let Some(canonical) = crate::pipeline_taxonomy::canonicalize_if_deprecated(name)
-                {
-                    issues_updated += 1;
-                    if !dry_run {
-                        row.pipeline = Some(canonical.to_string());
-                    }
-                }
-            }
-        }
-        for run in store.state.runs.values_mut() {
-            if let Some(canonical) =
-                crate::pipeline_taxonomy::canonicalize_if_deprecated(&run.pipeline_name)
-            {
-                runs_updated += 1;
-                if !dry_run {
-                    run.pipeline_name = canonical.to_string();
-                }
-            }
-        }
-        let mut removed_files = Vec::new();
-        let pipelines_dir = store.workspace.pipelines_dir();
-        for stem in crate::pipeline_taxonomy::deprecated_pipeline_install_stems() {
-            let path = pipelines_dir.join(format!("{stem}.pipeline.yaml"));
-            if path.is_file() {
-                removed_files.push(stem.to_string());
-                if !dry_run {
-                    fs::remove_file(&path).map_err(|e| ws_err(io_err(e)))?;
-                }
-            }
-        }
-        if !dry_run && (issues_updated > 0 || runs_updated > 0) {
-            store.save().map_err(ws_err)?;
-        }
-        let root = store.workspace.root.display().to_string();
-        let details = BTreeMap::from([
-            ("dry_run".into(), dry_run.to_string()),
-            ("issues_updated".into(), issues_updated.to_string()),
-            ("runs_updated".into(), runs_updated.to_string()),
-            (
-                "deprecated_files_removed".into(),
-                if removed_files.is_empty() {
-                    String::new()
-                } else {
-                    removed_files.join(",")
-                },
-            ),
-        ]);
-        Ok(crate::AdminResult {
-            under_admin_tree: true,
-            explicit_workspace: !workspace.is_empty(),
-            workspace: if workspace.is_empty() {
-                root
-            } else {
-                workspace.to_string()
-            },
             details,
         })
     }

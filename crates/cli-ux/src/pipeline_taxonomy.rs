@@ -77,18 +77,6 @@ pub fn pipeline_domain(name: &str) -> &'static str {
     "other"
 }
 
-/// If `name` is a deprecated alias, return its canonical id; otherwise `None`.
-pub fn canonicalize_if_deprecated(name: &str) -> Option<&'static str> {
-    PIPELINE_ALIASES
-        .iter()
-        .find_map(|(old, new)| (*old == name).then_some(*new))
-}
-
-/// Stems of deprecated `.pipeline.yaml` files that may linger in `.popsicle/pipelines/`.
-pub fn deprecated_pipeline_install_stems() -> impl Iterator<Item = &'static str> {
-    PIPELINE_ALIASES.iter().map(|(old, _)| *old)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,14 +100,5 @@ mod tests {
         assert_eq!(pipeline_domain("feature-delivery"), "feature");
         assert_eq!(pipeline_domain("feature-arch-spec"), "feature");
         assert_eq!(pipeline_domain("doc-sync-weekly"), "doc");
-    }
-
-    #[test]
-    fn canonicalize_if_deprecated_maps_aliases() {
-        assert_eq!(
-            canonicalize_if_deprecated("slice-delivery"),
-            Some("migration-slice-delivery")
-        );
-        assert_eq!(canonicalize_if_deprecated("migration-slice-spec"), None);
     }
 }

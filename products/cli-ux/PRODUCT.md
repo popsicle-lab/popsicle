@@ -52,7 +52,7 @@
 - ADR-010：self-host Phase 1（TSV workspace + IDD workflow + doctor provenance）。
 - ADR-011：命令面对齐——help 收敛到实现面、`--format json` 全局化、工具解析仓库内严格化、根 AGENTS.md 与实现面绑定。
 - ADR-012：可用性闭环——`doc check` / `issue close` 落地、默认管线 bundled 化（D-101）+ 模板自愈、smoke 隔离与残留清理（O-102）。
-- ADR-013 / ADR-032：SQLite 存储——`.popsicle/state.db` + `.popsicle/runs/`（自动从 legacy `self-host/` 上提）、TSV 兼容、`admin migrate` / `admin relocate-workspace`、doctor 动态报告。PROJ-11 / PROJ-62 关闭。
+- ADR-013 / ADR-032 / ADR-033：SQLite 存储——`.popsicle/state.db`（WAL，每个命令一个事务，写操作 `BEGIN IMMEDIATE`，计数器原子自增）+ `.popsicle/runs/`（自动从 legacy `self-host/` 上提）、`admin relocate-workspace`、doctor 动态报告。PROJ-11 / PROJ-62 关闭。
 - ADR-014：DevOps 工具链迁移——Makefile（check/golden/intent）、install.sh（裁剪 UI/completions）、pre-commit hook、CI/Release workflows（纯 Rust 矩阵）；fmt/clippy 欠账清零。
 - ADR-015：Tauri 2 桌面 UI（MVP+）— `popsicle ui`，Cargo feature `ui`，直连 `WorkspaceDomain`。
 - ADR-016：UI 项目切换器 + MRU，桥接 `global.json`；`.app` 零参数启动 UI。

@@ -28,7 +28,7 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/main.rs` | thin `popsicle` binary entrypoint | cutover-done（ADR-008）|
 | `crates/cli-ux/src/workspace.rs` | `.popsicle/` runtime store + `WorkspaceDomain` + doctor + tool run | runtime |
 | `crates/storage/src/workspace.rs` | `WorkspaceStore` trait | accepted（Phase 2 PROJ-11）|
-| `.popsicle/state.db` | Issue/run/doc index (SQLite) | runtime |
+| `.popsicle/state.db` | Issue/run/doc index (SQLite, WAL) | runtime |
 | `.popsicle/runs/*.json` | Pipeline session working files | runtime |
 | `products/cli-ux/decisions/adr/ADR-010-self-hosting-phase1-cutover.md` | self-host Phase 1 cutover | Accepted |
 | `products/cli-ux/intents/contracts.intent` | `CliShellDelegatesToDomainCrates` | accepted（ADR-007）|
@@ -36,7 +36,8 @@ cli-ux (bin: popsicle)
 | `products/cli-ux/decisions/adr/ADR-008-cli-ux-cutover.md` | cli-ux cutover | Accepted |
 | `crates/cli-ux/src/project_config.rs` | `WorkflowProfile` + approval hints | cutover-done（ADR-022）|
 | `crates/cli-ux/src/workspace_readers.rs` | `scan_product_health` | cutover-done（ADR-022）|
-| `crates/storage/src/sqlite.rs` | `issues.epic_task_id` + `issue_tasks` table | cutover-done（ADR-022/023）|
+| `crates/storage/src/sqlite.rs` | 行级读写：`StateRead` 读、`write()` 内 `BEGIN IMMEDIATE` 写、`next_counter` 原子计数；`issue_tasks` 表 | cutover-done（ADR-022/023/033）|
+| `crates/cli-ux/tests/concurrency.rs` | 多进程并发 `issue create` / `doc create` / `issue start`（CollabI1、CollabI8） | cutover-done（ADR-033）|
 | `intent-coder/skills/issue-author/` | 独立 Issue 创建 + task 语义关联 | cutover-done（ADR-023）|
 | `ui/src/components/ProductHealthPanel.tsx` | Products 健康仪表盘 | cutover-done（ADR-022）|
 | `ui/src/components/MarkdownWithMermaid.tsx` | task 正文 mermaid | cutover-done（ADR-022）|
