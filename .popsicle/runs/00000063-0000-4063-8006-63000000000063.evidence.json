@@ -1,0 +1,29 @@
+{
+  "run_id": "00000063-0000-4063-8006-63000000000063",
+  "base_sha": "5f4892bdb40ba034ddc64284d639bf8f46f2e8d2",
+  "checks": [
+    {
+      "stage": "intent-check",
+      "check": "spec",
+      "status": "passed",
+      "command": "make intent",
+      "exit_code": 0,
+      "started_at": 1796134330,
+      "finished_at": 1796134334,
+      "commit": "c7c2aedf4980591936fe0d78de3a14b8d5446c0f",
+      "dirty": true,
+      "log": ".popsicle/artifacts/00000063-0000-4063-8006-63000000000063/evidence/intent-check/spec.log",
+      "detail": "exit 0"
+    },
+    {
+      "stage": "intent-check",
+      "check": "contract",
+      "status": "skipped",
+      "started_at": 1796134334,
+      "finished_at": 1796134334,
+      "commit": "c7c2aedf4980591936fe0d78de3a14b8d5446c0f",
+      "dirty": true,
+      "detail": "skipped by project config: 本仓库没有概念层"
+    }
+  ]
+}
