@@ -202,7 +202,7 @@ removed (see below).
 
 ### Issue
 
-- `popsicle issue create --type <t> --title "<t>" --spec <spec-id> [--pipeline <name>] [--priority <p>] [--description "<d>"] [--tasks T1,T2] [--proposed-task "title\|journey"]`（`--epic-task` 已废弃）
+- `popsicle issue create --type <t> --title "<t>" --spec <spec-id> [--pipeline <name>] [--priority <p>] [--description "<d>"] [--tasks T1,T2] [--proposed-task "title\|journey"] [--scope <glob,...>]` — `--scope` declares the paths the issue writes; `issue start` warns (or, with `workflow.scope_conflict: reject`, refuses) when tasks or scopes overlap another active run (`scope_warnings`)（`--epic-task` 已废弃）
 - `popsicle issue list`
 - `popsicle issue show <key>`
 - `popsicle issue start <key> [--spec <spec-id>] [--pipeline <name>] [--worktree [--path <dir>]]` — `--worktree` creates a git worktree (default `../<repo>.wt/<KEY>`) on branch `idd/<KEY>` for the run; `.popsicle/project.yaml` must be committed
@@ -215,6 +215,14 @@ removed (see below).
 - `popsicle pipeline claim --run <run_id> --stage <stage>` / `pipeline release ...` — lease the current stage for your session (TTL `workflow.claim_ttl_minutes`, default 30, renewed by every command the session runs); while another session holds a live claim, `stage complete` fails with `claimed:`
 - `popsicle pipeline next --run <run_id>` — what to do next
 - `popsicle pipeline stage complete <stage> --run <run_id> [--confirm]` — complete a stage; `--confirm` required for stages with `requires_approval`. **Two independent axes gate completion**: (1) the **machine gate axis** — if the stage declares `gate:` in its pipeline yaml, the engine actually runs those checks (e.g. `cargo test` exit code, `baseline.yaml` number recompute, `realized_by` resolvable) BEFORE anything else and **`approval_mode: auto` cannot bypass them**; a failure returns `gate:<stage>:<name> — <evidence>`. (2) the **human approval axis** — `requires_approval` + `approval_mode`. Fix the gate condition, don't try to skip it.
+
+### Product（ADR-036）
+
+- `popsicle product pin <product> [--sha <commit>]` — set the product's pinned commit by hand. Stages marked
+  `promotes: true` in the pipeline yaml (`living-docs`, `cutover`, `doc-sync`, `adr-close`, or a pipeline's last
+  stage) pin it automatically when they complete. If your checkout does not contain the pinned commit, `pipeline next`
+  reports `rebase_required` and the promoting stage cannot complete until you rebase; after the rebase the engine
+  reruns the `spec` check before completing it.
 
 ### Session（ADR-035）
 
@@ -242,7 +250,7 @@ working on it so other sessions see it in `pipeline next` (`claimed_by`, `lease_
 Storage (ADR-013, ADR-033, ADR-034): the repository's `.popsicle/` holds only `project.yaml` (and optional
 `pipelines/`). Everything else is in `$POPSICLE_HOME/workspaces/<workspace_id>/`: `state.db` (WAL; issues, runs,
 stage progress, documents), `runs/<run>.evidence.json`, `artifacts/<run>/`, `cache/modules/intent-coder/`,
-`telemetry/`, `roots.json`. Every command is its own transaction, so parallel sessions never overwrite each
+`roots.json`; telemetry spans are rows in `state.db` (`telemetry_events`). Every command is its own transaction, so parallel sessions never overwrite each
 other or reuse an issue / doc number; run ids are ULIDs. `doctor` reports `workspace_id` and `state_path`.
 
 ### Named checks (gates)

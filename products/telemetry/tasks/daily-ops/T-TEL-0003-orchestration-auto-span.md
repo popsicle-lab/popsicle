@@ -36,7 +36,7 @@ fact_cite:
 ## 完成路径
 
 1. 运行 `popsicle issue start <key> --format json`（`PipelineSession::start` 经 `SessionSpanSink` 写 span）。
-2. 检查 `.popsicle/telemetry/{run_id}/spans.wal.jsonl` 是否含 `popsicle.run.start` / `popsicle.stage.complete` / `popsicle.doc.check` 及 `popsicle.skill`、`popsicle.trace_id`。
+2. 用 `popsicle tool run telemetry action=report run=<run_id>` 检查是否含 `popsicle.run.start` / `popsicle.stage.complete` / `popsicle.doc.check` 及 `popsicle.skill`、`popsicle.trace_id`。
 3. 完成一个 stage 后检查 span 树 `popsicle.trace_id`（= run_id）一致。
 4. 在云端按 `popsicle.issue_key` 聚合耗时。
 

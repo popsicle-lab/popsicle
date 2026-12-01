@@ -1,6 +1,7 @@
 # ADR-001 · Telemetry OTel 旁路数据平面
 
 > **Status**: Accepted
+> **Superseded-By**: cli-ux/ADR-034 Decision 6（存储路径：spans 改存状态库 `telemetry_events` 表）
 > **Date**: 2026-06-26
 > **Product**: telemetry
 > **Source-Issue**: PROJ-67

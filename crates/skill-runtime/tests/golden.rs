@@ -153,6 +153,7 @@ fn golden_006_pipeline_session_stage_advance() {
                 depends_on: vec![],
                 requires_approval: true,
                 gate: vec![],
+                promotes: false,
             },
             skill_runtime::PipelineStageDef {
                 name: "b".into(),
@@ -162,6 +163,7 @@ fn golden_006_pipeline_session_stage_advance() {
                 depends_on: vec!["a".into()],
                 requires_approval: false,
                 gate: vec![],
+                promotes: false,
             },
         ],
         keywords: vec![],

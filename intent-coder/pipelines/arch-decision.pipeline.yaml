@@ -26,6 +26,7 @@ stages:
     requires_approval: true
 
   - name: adr
+    promotes: true
     skill: adr-writer
     description: >-
       固化 ADR(Accepted)，解锁 contracts 种子（如有）。

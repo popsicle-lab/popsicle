@@ -17,7 +17,7 @@ telemetry 拥有旁路观测数据平面：WAL、OTLP exporter、redaction、OTe
 ```
 cli-ux / skill-runtime
   └─ inject → crates/telemetry/ (TelemetrySink)
-                ├─ WAL (<state dir>/telemetry/{run_id}/)
+                ├─ state.db telemetry_events
                 ├─ report (action=report, ADR-002)
                 └─ OTLP exporter (HTTP/protobuf + 后台 flush, fail-open)
 ```
@@ -27,7 +27,7 @@ cli-ux / skill-runtime
 | 路径 | 责任 | ADR | 状态 |
 |------|------|-----|------|
 | `crates/telemetry/src/lib.rs` | record_span、run_tool、fail-open | ADR-001 | ✅ |
-| `crates/telemetry/src/wal.rs` | spans.wal.jsonl append + redaction + read | ADR-001 | ✅ |
+| `crates/telemetry/src/wal.rs` | span 写入状态库 `telemetry_events` + redaction + read | ADR-001、cli-ux/ADR-034 | ✅ |
 | `crates/telemetry/src/config.rs` | `.popsicle/otel.yaml` 加载 | ADR-001 | ✅ |
 | `crates/telemetry/src/otlp.rs` | WAL → SpanData → OTLP http/protobuf | ADR-001 | ✅ |
 | `crates/telemetry/src/background.rs` | 后台 batch flush | ADR-001 | ✅ |

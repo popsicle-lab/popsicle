@@ -59,17 +59,7 @@ fn background_loop(workspace_root: PathBuf, interval: Duration) {
 }
 
 fn flush_all_runs(workspace_root: &Path) {
-    let Some(telemetry_root) = crate::wal::telemetry_root(workspace_root) else {
-        return;
-    };
-    let Ok(entries) = std::fs::read_dir(&telemetry_root) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        if !entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-            continue;
-        }
-        let run_id = entry.file_name().to_string_lossy().into_owned();
+    for run_id in crate::wal::recent_run_ids(workspace_root, usize::MAX >> 1) {
         let _ = flush_run_internal(workspace_root, &run_id, false);
     }
 }

@@ -19,5 +19,8 @@ pub fn checkout(label: &str) -> PathBuf {
         format!("workspace_id: test-{label}-{n}-{}\n", std::process::id()),
     )
     .unwrap();
+    let state = storage::workspace_dir::state_dir(&root).unwrap();
+    std::fs::create_dir_all(&state).unwrap();
+    storage::SqliteStateDb::open(&state.join("state.db")).unwrap();
     root
 }

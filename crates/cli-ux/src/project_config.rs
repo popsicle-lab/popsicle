@@ -239,6 +239,14 @@ pub struct WorkflowConfig {
     /// claiming session runs.
     #[serde(default = "default_claim_ttl_minutes")]
     pub claim_ttl_minutes: u32,
+    /// `issue start` when its tasks or write scope overlap another active run
+    /// (ADR-036): `warn` (default) or `reject`.
+    #[serde(default = "default_scope_conflict")]
+    pub scope_conflict: String,
+}
+
+fn default_scope_conflict() -> String {
+    "warn".into()
 }
 
 fn default_claim_ttl_minutes() -> u32 {
@@ -379,6 +387,7 @@ impl Default for WorkflowConfig {
             approval_mode: ApprovalMode::default(),
             pipeline_overrides: Vec::new(),
             claim_ttl_minutes: default_claim_ttl_minutes(),
+            scope_conflict: default_scope_conflict(),
         }
     }
 }

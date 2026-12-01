@@ -31,6 +31,7 @@ stages:
       - check: accept
 
   - name: adr-close
+    promotes: true
     skill: adr-writer
     description: >-
       固化 Accepted ADR，更新 ARCHITECTURE File Manifest。

@@ -1,10 +1,9 @@
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use storage::StateRead;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WalLine {
@@ -14,83 +13,77 @@ pub struct WalLine {
     pub attributes: BTreeMap<String, String>,
 }
 
-/// `<state dir>/telemetry` of the checkout (ADR-034); `None` without a `workspace_id`.
-pub fn telemetry_root(workspace_root: &Path) -> Option<PathBuf> {
-    storage::workspace_dir::state_dir(workspace_root)
-        .ok()
-        .map(|d| d.join("telemetry"))
-}
-
-pub fn telemetry_run_dir(workspace_root: &Path, run_id: &str) -> Option<PathBuf> {
-    telemetry_root(workspace_root).map(|d| d.join(run_id))
-}
-
-pub fn wal_path(workspace_root: &Path, run_id: &str) -> Option<PathBuf> {
-    telemetry_run_dir(workspace_root, run_id).map(|d| d.join("spans.wal.jsonl"))
-}
-
 pub(crate) const NO_WORKSPACE_ID: &str =
-    "no workspace_id in .popsicle/project.yaml; run `popsicle init`";
+    "no workspace state: run `popsicle init` (needs a workspace_id in .popsicle/project.yaml)";
 
+/// The checkout's state db (ADR-034 Decision 6: telemetry lives in the
+/// `telemetry_events` table); `None` until the workspace has one.
+pub(crate) fn state_db(workspace_root: &Path) -> Option<storage::SqliteStateDb> {
+    let db = storage::workspace_dir::state_dir(workspace_root)
+        .ok()?
+        .join("state.db");
+    db.is_file()
+        .then(|| storage::SqliteStateDb::open(&db).ok())
+        .flatten()
+}
+
+/// Record one span for `run_id`; returns where it was stored.
 pub fn append_span(
     workspace_root: &Path,
     run_id: &str,
     span_name: &str,
     attributes: &BTreeMap<String, String>,
 ) -> Result<String, String> {
-    let dir = telemetry_run_dir(workspace_root, run_id).ok_or(NO_WORKSPACE_ID)?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join("spans.wal.jsonl");
+    let mut db = state_db(workspace_root).ok_or(NO_WORKSPACE_ID)?;
     let now = SystemTime::now();
     let mut attrs = redact_attributes(attributes);
-    if let Some(ms) = duration_since_last_span(&path, now) {
+    let last = db
+        .telemetry_events(run_id)
+        .map_err(|e| e.to_string())?
+        .pop()
+        .and_then(|e| parse_wal_ts(&e.at));
+    if let Some(ms) = last
+        .and_then(|prev| now.duration_since(prev).ok())
+        .map(|d| d.as_millis() as u64)
+    {
         attrs.insert("popsicle.duration_ms".into(), ms.to_string());
     }
-    let line = WalLine {
-        ts: format_system_time(now),
+    let event = storage::TelemetryEventRow {
+        id: 0,
+        at: format_system_time(now),
+        session_id: std::env::var("POPSICLE_SESSION")
+            .ok()
+            .filter(|s| !s.is_empty()),
+        run_id: run_id.to_string(),
         span: span_name.to_string(),
-        attributes: attrs,
+        payload: serde_json::to_string(&attrs).map_err(|e| e.to_string())?,
     };
-    let json = serde_json::to_string(&line).map_err(|e| e.to_string())?;
-    let mut file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)
+    db.write(|tx| tx.insert_telemetry_event(&event))
         .map_err(|e| e.to_string())?;
-    writeln!(file, "{json}").map_err(|e| e.to_string())?;
-    Ok(path.display().to_string())
+    Ok(format!("state.db#telemetry_events/{run_id}"))
 }
 
-/// Read all WAL lines for a run; missing file → empty vec (fail-open).
+/// All spans of a run, in order; no workspace state → empty (fail-open).
 pub fn read_wal_lines(workspace_root: &Path, run_id: &str) -> Vec<WalLine> {
-    let Some(path) = wal_path(workspace_root, run_id).filter(|p| p.is_file()) else {
+    let Some(db) = state_db(workspace_root) else {
         return vec![];
     };
-    let Ok(file) = fs::File::open(&path) else {
-        return vec![];
-    };
-    BufReader::new(file)
-        .lines()
-        .map_while(Result::ok)
-        .filter(|l| !l.trim().is_empty())
-        .filter_map(|l| serde_json::from_str(&l).ok())
+    db.telemetry_events(run_id)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|e| WalLine {
+            ts: e.at,
+            span: e.span,
+            attributes: serde_json::from_str(&e.payload).unwrap_or_default(),
+        })
         .collect()
 }
 
-fn duration_since_last_span(path: &Path, now: SystemTime) -> Option<u64> {
-    let last = read_last_line(path)?;
-    let prev_line: WalLine = serde_json::from_str(&last).ok()?;
-    let prev = parse_wal_ts(&prev_line.ts)?;
-    now.duration_since(prev).ok().map(|d| d.as_millis() as u64)
-}
-
-fn read_last_line(path: &Path) -> Option<String> {
-    if !path.is_file() {
-        return None;
-    }
-    let file = fs::File::open(path).ok()?;
-    let reader = BufReader::new(file);
-    reader.lines().map_while(Result::ok).last()
+/// Runs with telemetry, most recently active first.
+pub fn recent_run_ids(workspace_root: &Path, limit: usize) -> Vec<String> {
+    state_db(workspace_root)
+        .and_then(|db| db.telemetry_run_ids(limit).ok())
+        .unwrap_or_default()
 }
 
 fn parse_wal_ts(ts: &str) -> Option<SystemTime> {
@@ -148,8 +141,7 @@ mod tests {
         attrs.insert("output_tokens".into(), "400".into());
         attrs.insert("access_token".into(), "secret-value".into());
         append_span(&tmp, run, "gen_ai.chat", &attrs).unwrap();
-        let content = fs::read_to_string(wal_path(&tmp, run).unwrap()).unwrap();
-        let line: WalLine = serde_json::from_str(content.lines().next().unwrap()).unwrap();
+        let line = read_wal_lines(&tmp, run).remove(0);
         assert_eq!(
             line.attributes.get("input_tokens").map(String::as_str),
             Some("1200")
@@ -172,9 +164,9 @@ mod tests {
         a.insert("k".into(), "v".into());
         append_span(&tmp, run, "first", &a).unwrap();
         append_span(&tmp, run, "second", &a).unwrap();
-        let content = fs::read_to_string(wal_path(&tmp, run).unwrap()).unwrap();
-        assert!(content.lines().count() >= 2);
-        let last: WalLine = serde_json::from_str(content.lines().last().unwrap()).unwrap();
+        let lines = read_wal_lines(&tmp, run);
+        assert!(lines.len() >= 2);
+        let last = lines.last().unwrap();
         assert!(last.attributes.contains_key("popsicle.duration_ms"));
     }
 }

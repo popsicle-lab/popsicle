@@ -11,7 +11,7 @@ last_verified: 2026-06-26
 intent_kind: observe
 involved_features: ["tool-run-telemetry", "run-report"]
 prerequisites:
-  - "目标 run 已有 `.popsicle/telemetry/{run_id}/spans.wal.jsonl`（Phase A–C）"
+  - "目标 run 在状态库 `telemetry_events` 中已有 span（Phase A–C）"
 limits:
   - "报告不进 doc check / pipeline gate"
   - "默认 stdout；不自动 git 提交"

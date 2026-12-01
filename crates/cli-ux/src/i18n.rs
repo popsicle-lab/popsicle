@@ -60,7 +60,7 @@ pub fn command_usage(lang: AgentLanguage) -> &'static [&'static str] {
 const COMMAND_USAGE_EN: &[&str] = &[
     "popsicle init",
     "popsicle doctor [--format json]",
-    "popsicle issue create --type <product|technical|bug|idea> --title \"<t>\" --product <id> [--pipeline <name>]",
+    "popsicle issue create --type <product|technical|bug|idea> --title \"<t>\" --product <id> [--pipeline <name>] [--scope <glob,...>]",
     "popsicle issue list",
     "popsicle issue show <key>",
     "popsicle issue start <key> [--product <id>] [--pipeline <name>] [--worktree [--path <dir>]]",
@@ -81,6 +81,7 @@ const COMMAND_USAGE_EN: &[&str] = &[
     "popsicle session end [--session <id>]",
     "popsicle pipeline claim --run <run_id> --stage <stage>",
     "popsicle pipeline release --run <run_id> --stage <stage>",
+    "popsicle product pin <product> [--sha <commit>]",
     "popsicle project list",
     "popsicle project add <path> [--name <name>]",
     "popsicle project use <name|path>",
@@ -92,7 +93,7 @@ const COMMAND_USAGE_EN: &[&str] = &[
 const COMMAND_USAGE_ZH: &[&str] = &[
     "popsicle init",
     "popsicle doctor [--format json]",
-    "popsicle issue create --type <product|technical|bug|idea> --title \"<标题>\" --product <产品> [--pipeline <名称>]",
+    "popsicle issue create --type <product|technical|bug|idea> --title \"<标题>\" --product <产品> [--pipeline <名称>] [--scope <glob,...>]",
     "popsicle issue list",
     "popsicle issue show <key>",
     "popsicle issue start <key> [--product <产品>] [--pipeline <名称>] [--worktree [--path <目录>]]",
@@ -113,6 +114,7 @@ const COMMAND_USAGE_ZH: &[&str] = &[
     "popsicle session end [--session <id>]",
     "popsicle pipeline claim --run <run_id> --stage <stage>",
     "popsicle pipeline release --run <run_id> --stage <stage>",
+    "popsicle product pin <product> [--sha <commit>]",
     "popsicle project list",
     "popsicle project add <path> [--name <名称>]",
     "popsicle project use <名称|路径>",

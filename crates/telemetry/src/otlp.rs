@@ -1,23 +1,15 @@
 //! WAL → OpenTelemetry SpanData → OTLP HTTP/protobuf export.
 
-use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use opentelemetry::trace::{SpanContext, SpanId, SpanKind, TraceFlags, TraceId, TraceState};
 use opentelemetry::KeyValue;
 use opentelemetry_sdk::export::trace::{SpanData, SpanExporter};
 use opentelemetry_sdk::trace::{SpanEvents, SpanLinks};
-use serde::Deserialize;
 
 use crate::config::ExporterConfig;
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct WalLine {
-    pub ts: String,
-    pub span: String,
-    #[serde(flatten)]
-    pub attributes: BTreeMap<String, String>,
-}
+pub use crate::wal::WalLine;
 
 /// Parse WAL JSONL lines into OTel `SpanData` (one span per WAL line, shared trace).
 pub fn wal_lines_to_span_data(run_id: &str, lines: &[WalLine]) -> Vec<SpanData> {
@@ -153,12 +145,6 @@ pub fn export_span_batch(
     })
 }
 
-pub fn parse_wal_json_lines(raw: &[String]) -> Vec<WalLine> {
-    raw.iter()
-        .filter_map(|l| serde_json::from_str::<WalLine>(l).ok())
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,7 +160,10 @@ mod tests {
         let line = WalLine {
             ts: "1000.500Z".into(),
             span: "popsicle.run.start".into(),
-            attributes: BTreeMap::from([("popsicle.issue_key".into(), "PROJ-70".into())]),
+            attributes: std::collections::BTreeMap::from([(
+                "popsicle.issue_key".into(),
+                "PROJ-70".into(),
+            )]),
         };
         let trace = trace_id_from_run("run-1");
         let sd = wal_line_to_span_data(trace, 0, &line);

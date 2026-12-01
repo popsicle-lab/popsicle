@@ -14,8 +14,8 @@ use std::time::Duration;
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
 use crate::{
-    ClaimRow, DocumentRow, IssueRow, IssueTaskLink, RunRow, RunStateRow, SessionRow, StageRow,
-    WorkspaceError,
+    ClaimRow, DocumentRow, IssueRow, IssueTaskLink, ProductPinRow, RunRow, RunStateRow, SessionRow,
+    StageRow, TelemetryEventRow, WorkspaceError,
 };
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
@@ -35,8 +35,24 @@ CREATE TABLE IF NOT EXISTS issues (
     pipeline     TEXT,
     description  TEXT NOT NULL,
     product_id   TEXT NOT NULL DEFAULT '',
-    epic_task_id TEXT
+    epic_task_id TEXT,
+    scope        TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS product_pins (
+    product_id     TEXT PRIMARY KEY,
+    pinned_sha     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    updated_by_run TEXT
+);
+CREATE TABLE IF NOT EXISTS telemetry_events (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    at         TEXT NOT NULL,
+    session_id TEXT,
+    run_id     TEXT NOT NULL,
+    span       TEXT NOT NULL,
+    payload    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS telemetry_events_by_run ON telemetry_events (run_id, id);
 CREATE TABLE IF NOT EXISTS runs (
     run_id              TEXT PRIMARY KEY,
     issue_key           TEXT NOT NULL,
@@ -195,8 +211,8 @@ impl WriteTx<'_> {
     pub fn put_issue(&self, issue: &IssueRow) -> Result<(), WorkspaceError> {
         self.0
             .execute(
-                "INSERT OR REPLACE INTO issues (key, issue_type, priority, status, title, product_id, spec_id, pipeline, description, epic_task_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "INSERT OR REPLACE INTO issues (key, issue_type, priority, status, title, product_id, spec_id, pipeline, description, epic_task_id, scope)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     issue.key,
                     issue.issue_type,
@@ -208,6 +224,7 @@ impl WriteTx<'_> {
                     issue.pipeline,
                     issue.description,
                     issue.epic_task_id,
+                    issue.scope.join("\n"),
                 ],
             )
             .map(|_| ())
@@ -413,6 +430,48 @@ impl WriteTx<'_> {
             .map_err(db_err)
     }
 
+    /// Move a run's base commit (after a rebase was revalidated).
+    pub fn set_run_base_sha(&self, run_id: &str, sha: &str) -> Result<(), WorkspaceError> {
+        self.0
+            .execute(
+                "UPDATE runs SET base_sha = ?2 WHERE run_id = ?1",
+                params![run_id, sha],
+            )
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
+    pub fn put_product_pin(&self, pin: &ProductPinRow) -> Result<(), WorkspaceError> {
+        self.0
+            .execute(
+                "INSERT OR REPLACE INTO product_pins (product_id, pinned_sha, updated_at, updated_by_run) VALUES (?1, ?2, ?3, ?4)",
+                params![pin.product_id, pin.pinned_sha, pin.updated_at, pin.updated_by_run],
+            )
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
+    pub fn insert_telemetry_event(&self, e: &TelemetryEventRow) -> Result<(), WorkspaceError> {
+        self.0
+            .execute(
+                "INSERT INTO telemetry_events (at, session_id, run_id, span, payload) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![e.at, e.session_id, e.run_id, e.span, e.payload],
+            )
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
+    /// Set an integer in `meta` (free-form keys, e.g. export progress).
+    pub fn set_meta(&self, key: &str, value: i64) -> Result<(), WorkspaceError> {
+        self.0
+            .execute(
+                "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
     pub fn insert_document(&self, doc: &DocumentRow) -> Result<(), WorkspaceError> {
         self.0
             .execute(
@@ -589,6 +648,69 @@ pub trait StateRead {
         )
     }
 
+    fn get_product_pin(&self, product_id: &str) -> Result<Option<ProductPinRow>, WorkspaceError> {
+        self.conn()
+            .query_row(
+                "SELECT product_id, pinned_sha, updated_at, updated_by_run FROM product_pins WHERE product_id = ?1",
+                [product_id],
+                |row| {
+                    Ok(ProductPinRow {
+                        product_id: row.get(0)?,
+                        pinned_sha: row.get(1)?,
+                        updated_at: row.get(2)?,
+                        updated_by_run: row.get(3)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(db_err)
+    }
+
+    fn telemetry_events(&self, run_id: &str) -> Result<Vec<TelemetryEventRow>, WorkspaceError> {
+        let mut stmt = self
+            .conn()
+            .prepare(
+                "SELECT id, at, session_id, run_id, span, payload FROM telemetry_events WHERE run_id = ?1 ORDER BY id",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([run_id], |row| {
+                Ok(TelemetryEventRow {
+                    id: row.get(0)?,
+                    at: row.get(1)?,
+                    session_id: row.get(2)?,
+                    run_id: row.get(3)?,
+                    span: row.get(4)?,
+                    payload: row.get(5)?,
+                })
+            })
+            .map_err(db_err)?;
+        rows.collect::<Result<_, _>>().map_err(db_err)
+    }
+
+    /// Runs with telemetry, most recent activity first.
+    fn telemetry_run_ids(&self, limit: usize) -> Result<Vec<String>, WorkspaceError> {
+        let mut stmt = self
+            .conn()
+            .prepare(
+                "SELECT run_id FROM telemetry_events GROUP BY run_id ORDER BY MAX(id) DESC LIMIT ?1",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([limit as i64], |row| row.get(0))
+            .map_err(db_err)?;
+        rows.collect::<Result<_, _>>().map_err(db_err)
+    }
+
+    fn get_meta(&self, key: &str) -> Result<Option<i64>, WorkspaceError> {
+        self.conn()
+            .query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(db_err)
+    }
+
     fn get_document(&self, id: &str) -> Result<Option<DocumentRow>, WorkspaceError> {
         Ok(query_documents(self.conn(), "WHERE id = ?1", [id])?
             .into_iter()
@@ -615,7 +737,7 @@ fn query_issues<P: rusqlite::Params>(
 ) -> Result<Vec<IssueRow>, WorkspaceError> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT key, issue_type, priority, status, title, product_id, spec_id, pipeline, description, epic_task_id FROM issues {tail}"
+            "SELECT key, issue_type, priority, status, title, product_id, spec_id, pipeline, description, epic_task_id, scope FROM issues {tail}"
         ))
         .map_err(db_err)?;
     let rows = stmt
@@ -631,6 +753,12 @@ fn query_issues<P: rusqlite::Params>(
                 pipeline: row.get(7)?,
                 description: row.get(8)?,
                 epic_task_id: row.get(9)?,
+                scope: row
+                    .get::<_, String>(10)?
+                    .lines()
+                    .filter(|l| !l.is_empty())
+                    .map(str::to_string)
+                    .collect(),
             })
         })
         .map_err(db_err)?;
@@ -765,6 +893,7 @@ mod tests {
             pipeline: None,
             description: String::new(),
             epic_task_id: None,
+            scope: vec![],
         }
     }
 

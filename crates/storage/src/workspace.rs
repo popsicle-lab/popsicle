@@ -40,6 +40,8 @@ pub struct IssueRow {
     pub description: String,
     /// Deprecated: use [`IssueTaskLink`] with role `linked`. Kept for TSV/SQLite compat.
     pub epic_task_id: Option<String>,
+    /// Paths the issue expects to write (globs, `issue create --scope`, ADR-036).
+    pub scope: Vec<String>,
 }
 
 /// Many-to-many association between an issue and product tasks (PROJ-43).
@@ -60,6 +62,8 @@ pub struct IssueTaskLink {
 pub struct RunStartRow {
     pub run_id: String,
     pub spec_locked: bool,
+    /// Task / write-scope overlaps with other active runs (ADR-036).
+    pub warnings: Vec<String>,
 }
 
 /// Run index row persisted in workspace storage (issue ↔ pipeline run link).
@@ -78,6 +82,27 @@ pub struct RunRow {
     pub worktree_path: Option<String>,
     /// RFC 3339 UTC.
     pub created_at: String,
+}
+
+/// The last promoted commit of a product (ADR-036).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProductPinRow {
+    pub product_id: String,
+    pub pinned_sha: String,
+    pub updated_at: String,
+    pub updated_by_run: Option<String>,
+}
+
+/// One telemetry span (ADR-034 Decision 6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TelemetryEventRow {
+    pub id: i64,
+    pub at: String,
+    pub session_id: Option<String>,
+    pub run_id: String,
+    pub span: String,
+    /// JSON object of span attributes.
+    pub payload: String,
 }
 
 /// An agent or terminal working on the workspace (ADR-035).

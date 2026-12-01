@@ -204,6 +204,11 @@ pub struct PipelineStageDef {
     /// Machine-enforced gates. Empty = no gate.
     #[serde(default)]
     pub gate: Vec<GateSpec>,
+    /// Lands conclusions in `products/` on the main line (ADR-036): completing
+    /// it pins the product's commit, and a run whose checkout does not contain
+    /// the pinned commit must rebase first.
+    #[serde(default)]
+    pub promotes: bool,
 }
 
 impl PipelineStageDef {

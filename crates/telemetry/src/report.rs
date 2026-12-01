@@ -1,12 +1,11 @@
 //! WAL → RunReport aggregation (ADR-002 / T-TEL-0004).
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use serde::Serialize;
 
-use crate::wal::{read_wal_lines, telemetry_root, WalLine};
+use crate::wal::{read_wal_lines, WalLine};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct StageReport {
@@ -140,7 +139,7 @@ pub fn health_summary_line(workspace_root: &Path, limit: usize) -> String {
 }
 
 fn wal_exists(workspace_root: &Path, run_id: &str) -> bool {
-    crate::wal::wal_path(workspace_root, run_id).is_some_and(|p| p.is_file())
+    !read_wal_lines(workspace_root, run_id).is_empty()
 }
 
 fn empty_run_report(run_id: &str, status: &'static str) -> RunReport {
@@ -293,26 +292,7 @@ fn build_agent_gaps(
 }
 
 fn list_run_ids(workspace_root: &Path, limit: usize) -> Vec<String> {
-    let Some(root) = telemetry_root(workspace_root) else {
-        return vec![];
-    };
-    let Ok(entries) = fs::read_dir(&root) else {
-        return vec![];
-    };
-    let mut dirs: Vec<(std::time::SystemTime, String)> = entries
-        .filter_map(|e| e.ok())
-        .filter(|e| e.path().is_dir())
-        .filter_map(|e| {
-            let modified = e.metadata().ok()?.modified().ok()?;
-            let name = e.file_name().to_string_lossy().into_owned();
-            Some((modified, name))
-        })
-        .collect();
-    dirs.sort_by_key(|d| std::cmp::Reverse(d.0));
-    dirs.into_iter()
-        .take(limit.max(1))
-        .map(|(_, id)| id)
-        .collect()
+    crate::wal::recent_run_ids(workspace_root, limit.max(1))
 }
 
 #[cfg(test)]

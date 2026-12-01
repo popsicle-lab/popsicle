@@ -98,6 +98,7 @@ stages:
       - check: contract
 
   - name: living-docs
+    promotes: true
     skill: living-doc-author
     description: >-
       首切片 delivery 三 target：implementation-status, architecture-manifest,

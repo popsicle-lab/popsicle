@@ -24,6 +24,7 @@ stages:
       - check: unit
 
   - name: verify
+    promotes: true
     skill: acceptance-verifier
     description: >-
       可执行验收：按改动涉及的 intent 起草 / 更新绑定，引擎执行 accept 检查（intent.acceptance_report），按子句处理失败、阻塞与人工项。

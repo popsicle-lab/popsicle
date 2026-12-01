@@ -17,8 +17,8 @@ use skill_runtime::{Issue, IssueType};
 use storage::Counter;
 use storage::{
     ClaimRow, DocCheckRow, DocCreateRow, DocumentRow, IssueRow, IssueTaskLink, PipelineStatusRow,
-    RunRow, RunStartRow, RunStateRow, SessionRow, SqliteStateDb, StageCompleteRow, StageRow,
-    StateRead, WorkspaceError, WorkspaceStore, WriteTx,
+    ProductPinRow, RunRow, RunStartRow, RunStateRow, SessionRow, SqliteStateDb, StageCompleteRow,
+    StageRow, StateRead, WorkspaceError, WorkspaceStore, WriteTx,
 };
 
 use crate::global_config::{
@@ -97,10 +97,6 @@ impl Workspace {
     /// relative to the state directory).
     pub fn doc_path(&self, file_path: &str) -> PathBuf {
         self.state.join(file_path)
-    }
-
-    pub fn telemetry_dir(&self) -> PathBuf {
-        self.state.join("telemetry")
     }
 
     pub fn roots_path(&self) -> PathBuf {
@@ -436,6 +432,10 @@ impl LocalWorkspace {
         };
         let root = &self.workspace.root;
         let run_docs = self.run_documents(run_id)?;
+        if let Promotion::RebaseRequired { pinned } = self.promotion_state(&session, idx, run_id)? {
+            out.insert("rebase_required".into(), "true".into());
+            out.insert("pinned_sha".into(), pinned);
+        }
         if let Some((claim, label)) = self.stage_claim(run_id, &def.name)? {
             out.insert("claimed_by".into(), claim.session_id);
             out.insert("claimed_by_label".into(), label);
@@ -824,6 +824,7 @@ impl WorkspaceStore for LocalWorkspace {
                 pipeline,
                 description: description.into(),
                 epic_task_id: legacy_epic,
+                scope: Vec::new(),
             };
             tx.put_issue(&row)?;
             let mut sort_order = 0u32;
@@ -1170,6 +1171,13 @@ impl WorkspaceStore for LocalWorkspace {
             String::new()
         };
         if current.status == StageStatus::StageInProgress {
+            if let Promotion::RebaseRequired { pinned } =
+                self.promotion_state(&session, idx, run_id)?
+            {
+                return Ok(format!(
+                    "rebase_required: `{stage}` promotes and this checkout does not contain the product's pinned commit {pinned}; `git rebase {pinned}`, then `popsicle pipeline stage complete {stage} --run {run_id}` (the engine reruns the spec check)"
+                ));
+            }
             if is_gate_only {
                 return Ok(format!(
                     "run gate: `popsicle pipeline stage complete {stage} --run {run_id}`（本 stage 仅机验 gate，无 artifact）{gate_hint}"
@@ -1229,12 +1237,24 @@ impl WorkspaceStore for LocalWorkspace {
         })?;
         self.require_stage_documents(&session, idx, run_id, stage)?;
         self.require_boundary(&session, run_id, stage)?;
-        let gates = session
+        let promotion = self.promotion_state(&session, idx, run_id)?;
+        if let Promotion::RebaseRequired { pinned } = &promotion {
+            return Err(WorkspaceError::InvalidState(format!(
+                "rebase-required:{stage}:product {product} was promoted at {pinned}; rebase onto it (`git rebase {pinned}`) and rerun `popsicle pipeline stage complete {stage} --run {run_id}`"
+            )));
+        }
+        let mut gates = session
             .pipeline
             .stages
             .get(idx)
             .map(|s| s.gate.clone())
             .unwrap_or_default();
+        // A rebased run re-proves its requirements before it promotes (CollabI5).
+        if matches!(promotion, Promotion::Revalidate { .. })
+            && !gates.iter().any(|g| g.check_name() == Some("spec"))
+        {
+            gates.push(skill_runtime::GateSpec::Check("spec".into()));
+        }
         if !gates.is_empty() {
             let config = load_project_config(&self.workspace.root).unwrap_or_default();
             let mut evidence = load_evidence(&self.workspace, run_id);
@@ -1291,11 +1311,13 @@ impl WorkspaceStore for LocalWorkspace {
             .complete_current()
             .map_err(|e| WorkspaceError::InvalidState(format!("complete failed: {e:?}")))?;
         let skills = session.pipeline.stages[idx].skill_names();
+        let promotes = session.pipeline.stages[idx].promotes;
+        let head_sha = crate::gate::head_commit(&self.workspace.root)
+            .0
+            .unwrap_or_default();
         let completion = StageCompletion {
             index: idx,
-            head_sha: crate::gate::head_commit(&self.workspace.root)
-                .0
-                .unwrap_or_default(),
+            head_sha: head_sha.clone(),
             doc_ids: self
                 .run_documents(run_id)?
                 .into_iter()
@@ -1318,13 +1340,172 @@ impl WorkspaceStore for LocalWorkspace {
             let now = storage::time::now_rfc3339();
             ensure_may_complete(tx, run_id, stage, &now, caller.as_deref())?;
             save_session(tx, &session, Some(completion))?;
-            tx.release_claims(run_id, stage, &now)
+            tx.release_claims(run_id, stage, &now)?;
+            if let Promotion::Revalidate { head } = &promotion {
+                tx.set_run_base_sha(run_id, head)?;
+            }
+            if promotes && !head_sha.is_empty() && !product.is_empty() {
+                tx.put_product_pin(&ProductPinRow {
+                    product_id: product.clone(),
+                    pinned_sha: head_sha.clone(),
+                    updated_at: now.clone(),
+                    updated_by_run: Some(run_id.to_string()),
+                })?;
+            }
+            Ok(())
         })?;
         let snap = session.snapshot();
         Ok(StageCompleteRow {
             current_stage: snap.current_stage_name().unwrap_or("done").into(),
             downstream_ready: snap.run_status != PipelineRunStatus::RunCompleted,
         })
+    }
+}
+
+/// Where a promoting stage stands against its product's pinned commit (ADR-036).
+enum Promotion {
+    /// Not a promoting stage, no pin yet, or the run already contains the pin.
+    Clear,
+    /// The checkout does not contain the pinned commit: rebase first (CollabI5).
+    RebaseRequired { pinned: String },
+    /// Rebased onto the pin since the run started: rerun the spec check.
+    Revalidate { head: String },
+}
+
+fn git_is_ancestor(root: &Path, ancestor: &str, descendant: &str) -> bool {
+    ProcessCommand::new("git")
+        .args(["merge-base", "--is-ancestor", ancestor, descendant])
+        .current_dir(root)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+/// Literal part of a glob before its first wildcard.
+fn glob_prefix(glob: &str) -> &str {
+    let end = glob.find(['*', '?', '[', '{']).unwrap_or(glob.len());
+    &glob[..end]
+}
+
+/// Two write scopes may touch the same files when one literal prefix contains
+/// the other (`services/catalog/**` vs `services/**`).
+fn scopes_overlap(a: &str, b: &str) -> bool {
+    let (pa, pb) = (glob_prefix(a), glob_prefix(b));
+    pa.starts_with(pb) || pb.starts_with(pa)
+}
+
+impl LocalWorkspace {
+    /// `issue create --scope`: the paths the issue expects to write.
+    pub fn set_issue_scope(&mut self, key: &str, scope: &[String]) -> Result<(), WorkspaceError> {
+        self.write(|tx| {
+            let mut issue = tx
+                .get_issue(key)?
+                .ok_or_else(|| WorkspaceError::NotFound(key.into()))?;
+            issue.scope = scope.to_vec();
+            tx.put_issue(&issue)
+        })
+    }
+
+    /// Task and write-scope overlaps between `issue` and other issues with an
+    /// active run.
+    fn overlap_warnings(&self, issue: &IssueRow) -> Result<Vec<String>, WorkspaceError> {
+        let mine: Vec<String> = self
+            .list_issue_tasks(&issue.key)?
+            .into_iter()
+            .filter(|l| l.role == "linked")
+            .filter_map(|l| l.task_id)
+            .collect();
+        let mut out = Vec::new();
+        for other in self.list_issues()? {
+            if other.key == issue.key || self.active_run_id(&other.key)?.is_none() {
+                continue;
+            }
+            let theirs: Vec<String> = self
+                .list_issue_tasks(&other.key)?
+                .into_iter()
+                .filter(|l| l.role == "linked")
+                .filter_map(|l| l.task_id)
+                .collect();
+            let shared: Vec<&String> = mine.iter().filter(|t| theirs.contains(t)).collect();
+            if !shared.is_empty() {
+                out.push(format!(
+                    "task-overlap:{} also works on {}",
+                    other.key,
+                    shared
+                        .iter()
+                        .map(|s| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                ));
+            }
+            for a in &issue.scope {
+                for b in other.scope.iter().filter(|b| scopes_overlap(a, b)) {
+                    out.push(format!(
+                        "scope-overlap:{} writes {b} (this issue: {a})",
+                        other.key
+                    ));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn promotion_state(
+        &self,
+        session: &PipelineSession,
+        idx: usize,
+        run_id: &str,
+    ) -> Result<Promotion, WorkspaceError> {
+        if !session.pipeline.stages.get(idx).is_some_and(|s| s.promotes) {
+            return Ok(Promotion::Clear);
+        }
+        let Some(run) = self.run_row(run_id)? else {
+            return Ok(Promotion::Clear);
+        };
+        let product = self.get_issue(&run.issue_key)?.product_id;
+        let Some(pin) = self.read(|db| db.get_product_pin(&product))? else {
+            return Ok(Promotion::Clear);
+        };
+        let root = &self.workspace.root;
+        let Some(head) = crate::gate::head_commit(root).0 else {
+            return Ok(Promotion::Clear);
+        };
+        if !git_is_ancestor(root, &pin.pinned_sha, &head) {
+            return Ok(Promotion::RebaseRequired {
+                pinned: pin.pinned_sha,
+            });
+        }
+        if !run.base_sha.is_empty() && !git_is_ancestor(root, &pin.pinned_sha, &run.base_sha) {
+            return Ok(Promotion::Revalidate { head });
+        }
+        Ok(Promotion::Clear)
+    }
+
+    /// `product pin`: set a product's pinned commit by hand (default HEAD).
+    pub fn pin_product(
+        &mut self,
+        product: &str,
+        sha: Option<&str>,
+    ) -> Result<ProductPinRow, WorkspaceError> {
+        let product = crate::workspace_readers::resolve_product_id(&self.workspace.root, product)?;
+        let sha = match sha {
+            Some(s) => s.to_string(),
+            None => crate::gate::head_commit(&self.workspace.root)
+                .0
+                .ok_or_else(|| {
+                    WorkspaceError::InvalidState(
+                        "product-pin:not a git checkout; pass --sha".into(),
+                    )
+                })?,
+        };
+        let pin = ProductPinRow {
+            product_id: product,
+            pinned_sha: sha,
+            updated_at: storage::time::now_rfc3339(),
+            updated_by_run: None,
+        };
+        self.write(|tx| tx.put_product_pin(&pin))?;
+        Ok(pin)
     }
 }
 
@@ -1704,7 +1885,20 @@ impl LocalWorkspace {
             )?;
         }
         let pipeline_def = load_pipeline_def(&self.workspace, &pipeline_name)?;
+        let warnings = self.overlap_warnings(&issue)?;
+        let reject = load_project_config(&self.workspace.root)
+            .map(|c| c.workflow.scope_conflict == "reject")
+            .unwrap_or(false);
+        if reject && !warnings.is_empty() {
+            return Err(WorkspaceError::InvalidState(format!(
+                "scope-conflict:{key}:{}; finish or narrow the other run, or set workflow.scope_conflict: warn",
+                warnings.join("; ")
+            )));
+        }
         let workspace = self.workspace.clone();
+        let spans = crate::telemetry_bridge::DeferredSpans::new(
+            crate::telemetry_bridge::session_span_sink(&workspace.root, key),
+        );
         let run_id = self.write(|tx| {
             // Re-checked under the write lock: two concurrent `issue start`
             // calls serialize here, so at most one run becomes active (I1).
@@ -1717,9 +1911,8 @@ impl LocalWorkspace {
                 .get_issue(key)?
                 .ok_or_else(|| WorkspaceError::NotFound(key.into()))?;
             let run_id = ulid::Ulid::generate().to_string();
-            let span_sink = crate::telemetry_bridge::session_span_sink(&workspace.root, key);
             let mut session =
-                PipelineSession::new_pending(&run_id, pipeline_def).with_span_sink(span_sink);
+                PipelineSession::new_pending(&run_id, pipeline_def).with_span_sink(spans.clone());
             session.start().map_err(|e| {
                 WorkspaceError::InvalidState(format!("pipeline start failed: {e:?}"))
             })?;
@@ -1743,9 +1936,11 @@ impl LocalWorkspace {
             tx.put_issue(&issue)?;
             Ok(run_id)
         })?;
+        spans.flush();
         Ok(RunStartRow {
             run_id,
             spec_locked: true,
+            warnings,
         })
     }
 }
@@ -2585,6 +2780,28 @@ impl crate::CliDomain for WorkspaceDomain {
             has_run_id: !run.run_id.is_empty(),
             run_id: run.run_id,
             agent_context,
+            warnings: run.warnings.clone(),
+        })
+    }
+
+    fn set_issue_scope(&mut self, key: &str, scope: &[String]) -> Result<(), crate::CliError> {
+        self.store.set_issue_scope(key, scope).map_err(ws_err)
+    }
+
+    fn pin_product(
+        &mut self,
+        product: &str,
+        sha: Option<&str>,
+    ) -> Result<crate::CommandResponse, crate::CliError> {
+        let pin = self.store.pin_product(product, sha).map_err(ws_err)?;
+        Ok(crate::CommandResponse {
+            status: "ok",
+            next_step: None,
+            fields: BTreeMap::from([
+                ("product".into(), pin.product_id),
+                ("pinned_sha".into(), pin.pinned_sha),
+                ("updated_at".into(), pin.updated_at),
+            ]),
         })
     }
 
@@ -2610,6 +2827,7 @@ impl crate::CliDomain for WorkspaceDomain {
                 has_run_id: !run.run_id.is_empty(),
                 run_id: run.run_id,
                 agent_context,
+                warnings: run.warnings.clone(),
             },
             fields,
         ))

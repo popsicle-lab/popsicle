@@ -81,6 +81,8 @@ pub enum Command {
         epic_task_id: Option<String>,
         linked_task_ids: Vec<String>,
         proposed_tasks: Vec<(String, Option<String>)>,
+        /// `--scope <glob,...>`: paths the issue expects to write (ADR-036).
+        scope: Vec<String>,
     },
     IssueList,
     IssueShow {
@@ -114,6 +116,10 @@ pub enum Command {
     StageClaim {
         run_id: String,
         stage: String,
+    },
+    ProductPin {
+        product: String,
+        sha: Option<String>,
     },
     StageRelease {
         run_id: String,
@@ -219,6 +225,8 @@ pub struct IssueStartResult {
     pub run_id: String,
     /// Project preferences for agent prompts when `inject_on_run` is enabled.
     pub agent_context: String,
+    /// Task / write-scope overlaps with other active runs (ADR-036).
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -317,6 +325,20 @@ pub trait CliDomain {
         Err(not_workspace("workspace"))
     }
     fn init_workspace(&mut self, new_id: bool) -> Result<InitResult, CliError>;
+    /// Record an issue's write scope (`issue create --scope`).
+    fn set_issue_scope(&mut self, key: &str, scope: &[String]) -> Result<(), CliError> {
+        let _ = (key, scope);
+        Err(not_workspace("issue create --scope"))
+    }
+    /// `product pin <product> [--sha <commit>]` (ADR-036).
+    fn pin_product(
+        &mut self,
+        product: &str,
+        sha: Option<&str>,
+    ) -> Result<CommandResponse, CliError> {
+        let _ = (product, sha);
+        Err(not_workspace("product pin"))
+    }
     #[allow(clippy::too_many_arguments)]
     fn create_issue(
         &mut self,
@@ -574,6 +596,7 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 epic_task_id: optional_flag_value(args, "--epic-task"),
                 linked_task_ids: parse_tasks_flag(args),
                 proposed_tasks: parse_proposed_task_flags(args),
+                scope: parse_list_flag(args, "--scope"),
             })
         }
         "issue" if args.get(1).map(String::as_str) == Some("list") && args.len() == 2 => {
@@ -634,6 +657,15 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
         "session" if args.get(1).map(String::as_str) == Some("end") => Ok(Command::SessionEnd {
             session: optional_flag_value(args, "--session"),
         }),
+        "product" if args.get(1).map(String::as_str) == Some("pin") => {
+            let product = args
+                .get(2)
+                .ok_or_else(|| missing("product", "product pin"))?;
+            Ok(Command::ProductPin {
+                product: product.clone(),
+                sha: optional_flag_value(args, "--sha"),
+            })
+        }
         "pipeline" if args.get(1).map(String::as_str) == Some("claim") => Ok(Command::StageClaim {
             run_id: flag_value(args, "--run")?,
             stage: flag_value(args, "--stage")?,
@@ -856,6 +888,7 @@ pub fn run_command<D: CliDomain>(
             epic_task_id,
             linked_task_ids,
             proposed_tasks,
+            scope,
         } => {
             let linked_refs: Vec<&str> = linked_task_ids.iter().map(String::as_str).collect();
             let result = domain.create_issue(
@@ -870,6 +903,10 @@ pub fn run_command<D: CliDomain>(
                 &proposed_tasks,
             )?;
             let mut fields = BTreeMap::new();
+            if !scope.is_empty() {
+                domain.set_issue_scope(&result.key, &scope)?;
+                fields.insert("scope".into(), scope.join(","));
+            }
             fields.insert("key".into(), result.key.clone());
             fields.insert("product".into(), result.product_id);
             if let Some(p) = result.pipeline {
@@ -950,6 +987,9 @@ pub fn run_command<D: CliDomain>(
             if !result.agent_context.is_empty() {
                 fields.insert("agent_context".into(), result.agent_context);
             }
+            if !result.warnings.is_empty() {
+                fields.insert("scope_warnings".into(), result.warnings.join("; "));
+            }
             let next = match fields.get("worktree_path") {
                 Some(path) => format!("cd {path} && popsicle pipeline next --run <run_id>"),
                 None => "popsicle pipeline next --run <run_id>".into(),
@@ -965,6 +1005,7 @@ pub fn run_command<D: CliDomain>(
         | Command::SessionEnd { .. }
         | Command::StageClaim { .. }
         | Command::StageRelease { .. } => domain.session_command(&command),
+        Command::ProductPin { product, sha } => domain.pin_product(&product, sha.as_deref()),
         Command::DocCreate {
             skill,
             title,
@@ -1216,6 +1257,7 @@ pub fn start_issue_run(
         has_run_id: !session.run.id.is_empty(),
         run_id: session.run.id,
         agent_context: String::new(),
+        warnings: Vec::new(),
     })
 }
 
@@ -1298,7 +1340,12 @@ fn collect_flag_values(args: &[String], flag: &str) -> Vec<String> {
 }
 
 fn parse_tasks_flag(args: &[String]) -> Vec<String> {
-    optional_flag_value(args, "--tasks")
+    parse_list_flag(args, "--tasks")
+}
+
+/// Comma-separated flag value → trimmed, non-empty items.
+fn parse_list_flag(args: &[String], flag: &str) -> Vec<String> {
+    optional_flag_value(args, flag)
         .map(|raw| {
             raw.split(',')
                 .map(str::trim)
@@ -1374,7 +1421,7 @@ fn removed_command_next_step(command: &str) -> &'static str {
 pub const COMMAND_USAGE: &[&str] = &[
     "init",
     "doctor [--format json]",
-    "issue create --type <product|technical|bug|idea> --title <t> --product <products-dir-name> [--pipeline <name>] [--tasks T1,T2] [--proposed-task <title|journey>] [--priority <p>] [--description <d>]",
+    "issue create --type <product|technical|bug|idea> --title <t> --product <products-dir-name> [--pipeline <name>] [--tasks T1,T2] [--proposed-task <title|journey>] [--priority <p>] [--description <d>] [--scope <glob,...>]",
     "issue list",
     "issue show <key>",
     "issue start <key> [--spec <spec-id>] [--pipeline <name>] [--worktree [--path <dir>]]",
@@ -1395,6 +1442,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "session list",
     "session end [--session <id>]",
     "pipeline claim --run <run_id> --stage <stage>",
+    "product pin <product> [--sha <commit>]",
     "pipeline release --run <run_id> --stage <stage>",
     "project list",
     "project add <path> [--name <n>]",
@@ -1469,6 +1517,7 @@ fn one_stage_pipeline(name: &str) -> PipelineDef {
             depends_on: vec![],
             requires_approval: false,
             gate: vec![],
+            promotes: false,
         }],
         keywords: vec![],
         scale: None,
@@ -1489,6 +1538,7 @@ fn two_stage_pipeline() -> PipelineDef {
                 depends_on: vec![],
                 requires_approval: true,
                 gate: vec![],
+                promotes: false,
             },
             PipelineStageDef {
                 name: "next".into(),
@@ -1498,6 +1548,7 @@ fn two_stage_pipeline() -> PipelineDef {
                 depends_on: vec!["current".into()],
                 requires_approval: false,
                 gate: vec![],
+                promotes: false,
             },
         ],
         keywords: vec![],

@@ -55,6 +55,40 @@ pub fn doc_check_span(workspace_root: &Path, run_row: Option<&RunRow>, check: &D
 }
 
 /// Sink wired into [`skill_runtime::PipelineSession`] (session.start / complete_current).
+/// Holds spans emitted while a state-db write transaction is open (telemetry
+/// writes to the same db, so it must wait for the commit) and replays them on
+/// [`DeferredSpans::flush`].
+pub struct DeferredSpans {
+    inner: SessionSpanSinkHandle,
+    queue: std::sync::Mutex<Vec<(SessionSpanContext, SessionSpanEvent)>>,
+}
+
+impl DeferredSpans {
+    pub fn new(inner: SessionSpanSinkHandle) -> Arc<Self> {
+        Arc::new(Self {
+            inner,
+            queue: std::sync::Mutex::new(Vec::new()),
+        })
+    }
+
+    /// Emit everything queued so far; call after the transaction committed.
+    pub fn flush(&self) {
+        let queued = std::mem::take(&mut *self.queue.lock().unwrap_or_else(|e| e.into_inner()));
+        for (ctx, event) in queued {
+            self.inner.emit(&ctx, event);
+        }
+    }
+}
+
+impl SessionSpanSink for DeferredSpans {
+    fn emit(&self, ctx: &SessionSpanContext, event: SessionSpanEvent) {
+        self.queue
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((ctx.clone(), event));
+    }
+}
+
 pub fn session_span_sink(workspace_root: &Path, issue_key: &str) -> SessionSpanSinkHandle {
     Arc::new(TelemetrySessionSpanSink {
         workspace_root: workspace_root.to_path_buf(),

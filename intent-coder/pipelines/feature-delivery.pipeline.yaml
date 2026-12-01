@@ -30,6 +30,7 @@ stages:
       - check: accept
 
   - name: doc-sync
+    promotes: true
     skill: living-doc-author
     description: >-
       --target implementation-status,architecture-manifest,product-header。

@@ -12,6 +12,7 @@ keywords:
 
 stages:
   - name: health-sync
+    promotes: true
     skill: living-doc-author
     description: >-
       运行 living-doc-author，--target tasks-index,product-context。

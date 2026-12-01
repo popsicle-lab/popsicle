@@ -32,7 +32,7 @@ fact_cite:
 
 ## 前提与限制
 
-Active run 可选关联 `run_id` / `doc_id`。写入 `.popsicle/telemetry/{run_id}/spans.wal.jsonl`；失败 fail-open。
+Active run 可选关联 `run_id` / `doc_id`。写入工作目录状态库的 `telemetry_events` 表；失败 fail-open。
 
 ## 完成路径
 
