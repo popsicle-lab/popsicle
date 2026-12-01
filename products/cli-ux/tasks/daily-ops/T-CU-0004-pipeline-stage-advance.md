@@ -18,8 +18,7 @@ related_intents:
   - "acceptance.intent#StageAdvanceReflectsState"
 related_next_tasks:
   - T-CU-0005
-fact_cite:
-  - "docs/baseline/2026-06-08/api-contracts.md § pipeline"
+fact_cite: []
 ---
 
 # 我查询 pipeline 状态并推进 stage

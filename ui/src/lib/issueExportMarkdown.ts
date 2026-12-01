@@ -9,10 +9,7 @@ export interface IssueExportContext {
 }
 
 function linkedTaskIds(issue: IssueInfo): string[] {
-  const fromLinks = getLinkedTaskIds(issue);
-  if (fromLinks.length > 0) return fromLinks;
-  if (issue.epic_task_id) return [issue.epic_task_id];
-  return [];
+  return getLinkedTaskIds(issue);
 }
 
 export function formatIssuesMarkdownBrief(

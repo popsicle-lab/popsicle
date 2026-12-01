@@ -18,8 +18,7 @@ related_intents:
   - "acceptance.intent#ErrorsAreActionable"
 related_next_tasks:
   - T-CU-0004
-fact_cite:
-  - "docs/baseline/2026-06-08/api-contracts.md § CLI 子命令清单"
+fact_cite: []
 ---
 
 # 我遇到 guard lock not-found 错误时知道怎么修

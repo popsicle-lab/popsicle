@@ -4,9 +4,7 @@ use artifact_system::document::Document;
 
 /// A document row suitable for index / file-backed storage (ADR-004).
 ///
-/// Field set is a deliberate subset of legacy `documents` table columns needed
-/// for in-shadow round-trip; extra legacy columns (summary, tags, …) land with
-/// full SQLite cutover.
+/// The `documents` table row (`file_path` is relative to the state directory).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentRow {
     pub id: String,

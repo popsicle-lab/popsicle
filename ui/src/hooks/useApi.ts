@@ -93,8 +93,6 @@ export interface IssueInfo {
   product_id: string;
   pipeline: string | null;
   description: string;
-  /** @deprecated use task_links */
-  epic_task_id: string | null;
   task_links: IssueTaskLink[];
   active_run_id: string | null;
   run_ids: string[];
@@ -358,8 +356,6 @@ export async function createIssue(params: {
   pipeline?: string;
   priority?: string;
   description?: string;
-  /** @deprecated use linkedTaskIds */
-  epicTaskId?: string;
   linkedTaskIds?: string[];
   proposedTasks?: [string, string | null][];
 }): Promise<IssueInfo> {
@@ -370,7 +366,6 @@ export async function createIssue(params: {
     pipeline: params.pipeline,
     priority: params.priority,
     description: params.description,
-    epicTaskId: params.epicTaskId ?? null,
     linkedTaskIds: params.linkedTaskIds ?? null,
     proposedTasks: params.proposedTasks ?? null,
   });

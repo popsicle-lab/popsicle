@@ -21,7 +21,6 @@ related_next_tasks:
   - T-AS-0003
 fact_cite:
   - "fact-extraction-report b27c5ea6 § Bounded Contexts"
-  - "docs/baseline/2026-06-09/api-contracts.md § model/document"
 ---
 
 # 我第一次读懂 artifact-system 怎么生产和读回一份文档制品

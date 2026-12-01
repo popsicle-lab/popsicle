@@ -76,7 +76,6 @@ pub enum Command {
         pipeline: Option<String>,
         priority: String,
         description: String,
-        epic_task_id: Option<String>,
         linked_task_ids: Vec<String>,
         proposed_tasks: Vec<(String, Option<String>)>,
         /// `--scope <glob,...>`: paths the issue expects to write (ADR-036).
@@ -361,7 +360,6 @@ pub trait CliDomain {
         pipeline: Option<&str>,
         priority: &str,
         description: &str,
-        epic_task_id: Option<&str>,
         linked_task_ids: &[&str],
         proposed_tasks: &[(String, Option<String>)],
     ) -> Result<IssueCreateResult, CliError> {
@@ -372,7 +370,6 @@ pub trait CliDomain {
             pipeline,
             priority,
             description,
-            epic_task_id,
             linked_task_ids,
             proposed_tasks,
         );
@@ -612,7 +609,6 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 pipeline,
                 priority: flag_value_or(args, "--priority", "medium"),
                 description: flag_value_or(args, "--description", ""),
-                epic_task_id: optional_flag_value(args, "--epic-task"),
                 linked_task_ids: parse_tasks_flag(args),
                 proposed_tasks: parse_proposed_task_flags(args),
                 scope: parse_list_flag(args, "--scope"),
@@ -937,7 +933,6 @@ pub fn run_command<D: CliDomain>(
             pipeline,
             priority,
             description,
-            epic_task_id,
             linked_task_ids,
             proposed_tasks,
             scope,
@@ -950,7 +945,6 @@ pub fn run_command<D: CliDomain>(
                 pipeline.as_deref(),
                 &priority,
                 &description,
-                epic_task_id.as_deref(),
                 &linked_refs,
                 &proposed_tasks,
             )?;

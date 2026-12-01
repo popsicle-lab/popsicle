@@ -1,11 +1,7 @@
 [workspace]
 resolver = "2"
 
-# Member crates live at the workspace root under crates/<slice>/ (crate = slice),
-# per ADR-003 (workspace layout, Accepted 2026-06-08). The three slices
-# (skill-runtime / artifact-system / cli-ux) belong to the single popsicle product;
-# products/<slice>/ holds IDD docs in parallel. The glob is empty until the first
-# crate (crates/skill-runtime) lands during the in-shadow phase (see migration/progress.md).
+# Member crates live under crates/<name>/ (ADR-003); products/<name>/ holds their living docs.
 members = ["crates/*"]
 
 [workspace.package]

@@ -211,7 +211,7 @@ intent GateTestIntent(r: GateTestResult) {
     #[test]
     fn create_rejects_slice_delivery_with_proposed() {
         let err = validate_slice_delivery_create(
-            Some("slice-delivery"),
+            Some("migration-slice-delivery"),
             &[("new capability".into(), Some("daily-ops".into()))],
         )
         .expect_err("expected reject");
@@ -222,7 +222,7 @@ intent GateTestIntent(r: GateTestResult) {
     fn bugfix_rejects_product_type() {
         let err = validate_bugfix_create(
             "product",
-            Some("bugfix"),
+            Some("fix-regression"),
             "补 realized_by",
             "改 products/foo/intents",
         )
@@ -234,7 +234,7 @@ intent GateTestIntent(r: GateTestResult) {
     fn bugfix_rejects_skill_chain() {
         let err = validate_bugfix_create(
             "technical",
-            Some("bugfix"),
+            Some("fix-regression"),
             "技能",
             "更新 intent-coder/skills/intent-spec-writer/guide.md",
         )
@@ -246,7 +246,7 @@ intent GateTestIntent(r: GateTestResult) {
     fn bugfix_rejects_visualizer_capability() {
         let err = validate_bugfix_create(
             "bug",
-            Some("bugfix"),
+            Some("fix-regression"),
             "接入 visualizer",
             "接入 intent-lang-visualizer 完善 UI",
         )
@@ -260,7 +260,7 @@ intent GateTestIntent(r: GateTestResult) {
     fn bugfix_allows_ui_regression_fix() {
         validate_bugfix_create(
             "bug",
-            Some("bugfix"),
+            Some("fix-regression"),
             "修复关系图缩放",
             "修复 Products 关系图 Mermaid 缩放与对比度",
         )
@@ -271,7 +271,7 @@ intent GateTestIntent(r: GateTestResult) {
     fn bugfix_allows_gate_meta_issue() {
         validate_bugfix_create(
             "technical",
-            Some("bugfix"),
+            Some("fix-regression"),
             "bugfix-gate",
             "实现 pipeline_gate bugfix-gate；触达 products/intents 关键词仅用于门禁本身",
         )

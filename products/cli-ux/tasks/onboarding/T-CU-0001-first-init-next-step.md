@@ -18,8 +18,7 @@ related_intents:
   - "acceptance.intent#InitShowsNextStep"
 related_next_tasks:
   - T-CU-0002
-fact_cite:
-  - "docs/baseline/2026-06-08/api-contracts.md § popsicle-cli 子命令清单"
+fact_cite: []
 ---
 
 # 我第一次初始化 popsicle-new 并看到下一步

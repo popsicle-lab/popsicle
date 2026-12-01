@@ -19,7 +19,6 @@ related_intents:
 related_next_tasks:
   - T-AS-0003
 fact_cite:
-  - "docs/baseline/2026-06-09/api-contracts.md § model/document (to_file_content/from_file_content)"
   - "legacy document.rs:85-114"
 ---
 

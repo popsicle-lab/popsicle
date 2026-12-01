@@ -6,7 +6,8 @@ test -f ui/src/components/ProductHealthPanel.tsx
 test -f ui/src/components/MarkdownWithMermaid.tsx
 test -f ui/src/lib/issueGroup.ts
 grep -q 'workflow_profile' ui/src/pages/SettingsView.tsx
-grep -q 'epic_task_id' ui/src/lib/issueListUtils.ts
+# Amended (PROJ-112): epic_task_id removed; issues link tasks via task_links.
+grep -q 'getLinkedTaskIds' ui/src/lib/issueListUtils.ts
 
 cd ui && npm run build --silent
 

@@ -35,7 +35,6 @@ CREATE TABLE IF NOT EXISTS issues (
     pipeline     TEXT,
     description  TEXT NOT NULL,
     product_id   TEXT NOT NULL DEFAULT '',
-    epic_task_id TEXT,
     scope        TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS product_pins (
@@ -227,8 +226,8 @@ impl WriteTx<'_> {
     pub fn put_issue(&self, issue: &IssueRow) -> Result<(), WorkspaceError> {
         self.0
             .execute(
-                "INSERT OR REPLACE INTO issues (key, issue_type, priority, status, title, product_id, spec_id, pipeline, description, epic_task_id, scope)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                "INSERT OR REPLACE INTO issues (key, issue_type, priority, status, title, product_id, spec_id, pipeline, description, scope)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     issue.key,
                     issue.issue_type,
@@ -239,7 +238,6 @@ impl WriteTx<'_> {
                     issue.spec_id,
                     issue.pipeline,
                     issue.description,
-                    issue.epic_task_id,
                     issue.scope.join("\n"),
                 ],
             )
@@ -827,7 +825,7 @@ fn query_issues<P: rusqlite::Params>(
 ) -> Result<Vec<IssueRow>, WorkspaceError> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT key, issue_type, priority, status, title, product_id, spec_id, pipeline, description, epic_task_id, scope FROM issues {tail}"
+            "SELECT key, issue_type, priority, status, title, product_id, spec_id, pipeline, description, scope FROM issues {tail}"
         ))
         .map_err(db_err)?;
     let rows = stmt
@@ -842,9 +840,8 @@ fn query_issues<P: rusqlite::Params>(
                 spec_id: row.get(6)?,
                 pipeline: row.get(7)?,
                 description: row.get(8)?,
-                epic_task_id: row.get(9)?,
                 scope: row
-                    .get::<_, String>(10)?
+                    .get::<_, String>(9)?
                     .lines()
                     .filter(|l| !l.is_empty())
                     .map(str::to_string)
@@ -982,7 +979,6 @@ mod tests {
             spec_id: "p".into(),
             pipeline: None,
             description: String::new(),
-            epic_task_id: None,
             scope: vec![],
         }
     }

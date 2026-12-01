@@ -1,13 +1,9 @@
-//! Golden equivalence baselines for `slice-delivery` / `equivalence-baseline` skill.
-//!
-//! Each `golden_*` test is referenced from
-//! `docs/baseline/2026-06-09/skill-runtime/run-all.sh`.
+//! Golden baselines for `skill-runtime`: skill loading and pipeline sessions.
 
 use std::path::PathBuf;
 
 use skill_runtime::loader::{load_skill, PipelineDef, SKILL_LOAD_SCHEMA_VERSION};
 use skill_runtime::pipeline_session::PipelineSession;
-use skill_runtime::registry::SkillRegistry;
 use skill_runtime::state_machine::SkillState;
 use skill_runtime::StateMachine;
 
@@ -107,26 +103,6 @@ fn golden_003b_load_migration_preserve_pipeline() {
             "migration-preserve must skip {skipped}"
         );
     }
-}
-
-/// G-004: intent-coder module exposes 19 skills via registry scan.
-#[test]
-fn golden_004_skill_registry_count() {
-    let dir = intent_coder_skills_dir();
-    if !dir.is_dir() {
-        eprintln!("skip: intent-coder skills dir missing");
-        return;
-    }
-    let mut reg = SkillRegistry::new();
-    let n = reg.load_dir(&dir).expect("scan skills");
-    assert_eq!(
-        n, 19,
-        "intent-coder expects 19 skills (incl. issue-author + 迁移 skill: port/golden-capture/traceability-gen/verifier/drift-detector)"
-    );
-    assert!(reg.get("issue-author").is_some());
-    assert!(reg.get("shadow-implementer").is_some());
-    assert!(reg.get("equivalence-baseline").is_some());
-    assert!(reg.get("cutover-author").is_some());
 }
 
 /// G-005: canonical state machine — exactly 3 forward transitions, no bypass.

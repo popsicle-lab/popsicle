@@ -19,8 +19,7 @@ related_intents:
 related_next_tasks:
   - T-CU-0004
   - T-CU-0005
-fact_cite:
-  - "docs/baseline/2026-06-08/api-contracts.md § doc"
+fact_cite: []
 ---
 
 # 我创建查看和校验 stage 文档

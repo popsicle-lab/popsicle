@@ -1,4 +1,4 @@
-//! In-memory document store for in-shadow tests and golden baselines.
+//! In-memory document store for tests.
 
 use std::collections::BTreeMap;
 

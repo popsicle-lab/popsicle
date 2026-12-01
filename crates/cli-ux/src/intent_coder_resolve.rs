@@ -16,7 +16,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::intent_coder_bundle::{embedded_pipeline_content, embedded_pipeline_names};
-use crate::pipeline_taxonomy::{canonical_pipeline_name, deprecated_aliases_for};
 
 const LEGACY_PIPELINES_REL: &str = ".popsicle/pipelines";
 const MODULE_CACHE_REL: &str = "cache/modules/intent-coder";
@@ -83,32 +82,15 @@ fn overrides(root: &Path) -> Vec<String> {
     crate::project_config::load_project_config(root)
         .map(|c| c.workflow.pipeline_overrides)
         .unwrap_or_default()
-        .iter()
-        .map(|n| canonical_pipeline_name(n).to_string())
-        .collect()
-}
-
-fn candidates(name: &str) -> Vec<&str> {
-    let canonical = canonical_pipeline_name(name);
-    let mut out = vec![canonical, name];
-    for alias in deprecated_aliases_for(canonical) {
-        if !out.contains(&alias) {
-            out.push(alias);
-        }
-    }
-    out
 }
 
 fn file_in(dir: &Path, name: &str) -> Option<PathBuf> {
-    candidates(name)
-        .into_iter()
-        .map(|c| dir.join(format!("{c}.pipeline.yaml")))
-        .find(|p| p.is_file())
+    Some(dir.join(format!("{name}.pipeline.yaml"))).filter(|p| p.is_file())
 }
 
 /// Resolve a pipeline to its source and YAML content.
 pub fn resolve_pipeline(root: &Path, name: &str) -> Option<(PipelineSource, String)> {
-    let canonical = canonical_pipeline_name(name).to_string();
+    let canonical = name.to_string();
     let read = |p: &Path| fs::read_to_string(p).ok();
     if has_live_intent_coder_root(root) {
         if let Some(p) = file_in(&root.join(LIVE_REL).join("pipelines"), name) {
@@ -143,10 +125,7 @@ pub fn ignored_local_pipelines(root: &Path) -> Vec<String> {
     let overrides = overrides(root);
     let mut out: Vec<String> = names
         .into_iter()
-        .filter(|n| {
-            let c = canonical_pipeline_name(n).to_string();
-            bundled.contains(&c) && !overrides.contains(&c)
-        })
+        .filter(|n| bundled.contains(n) && !overrides.contains(n))
         .collect();
     out.sort();
     out
@@ -191,10 +170,6 @@ pub fn list_pipeline_template_names(root: &Path) -> Vec<String> {
     for dir in pipeline_search_dirs(root) {
         collect_pipeline_names_in_dir(&dir, &mut names);
     }
-    names = names
-        .into_iter()
-        .map(|n| canonical_pipeline_name(&n).to_string())
-        .collect();
     names.sort();
     names.dedup();
     names

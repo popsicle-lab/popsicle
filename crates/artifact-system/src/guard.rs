@@ -21,8 +21,7 @@ pub enum GuardOutcome {
     GuardInvalid,
 }
 
-/// Outcome of a guard evaluation (legacy `GuardResult` shape, sans the engine
-/// types the port must not reference).
+/// Outcome of a guard evaluation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuardResult {
     pub passed: bool,
@@ -30,9 +29,8 @@ pub struct GuardResult {
     pub message: String,
 }
 
-/// Guard evaluation error. The single variant mirrors legacy
-/// `PopsicleError::InvalidSkillDef` (guard.rs:92-95) — returned (never panicked)
-/// for any unrecognized guard string or a missing upstream checker.
+/// Guard evaluation error: returned (never panicked) for any unrecognized guard
+/// string or a missing upstream checker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuardError {
     InvalidSkillDef(String),
@@ -266,7 +264,7 @@ fn check_checklist_complete(doc: &Document, section: Option<&str>) -> GuardResul
     let (checked, unchecked) = count_checkboxes(&text);
     let total = checked + unchecked;
 
-    // Legacy policy: a section with zero checkboxes is not "complete". This is an
+    // Policy: a section with zero checkboxes is not "complete". This is an
     // emptiness gate orthogonal to the pure `checklist_outcome` logic.
     if total == 0 {
         return GuardResult {
@@ -291,7 +289,6 @@ fn check_checklist_complete(doc: &Document, section: Option<&str>) -> GuardResul
 }
 
 /// Count `- [x]`/`- [X]` (checked) and `- [ ]` (unchecked) checkboxes.
-/// Mirrors legacy `count_checkboxes` (guard.rs:270-282).
 pub fn count_checkboxes(text: &str) -> (usize, usize) {
     let mut checked = 0usize;
     let mut unchecked = 0usize;
@@ -307,7 +304,6 @@ pub fn count_checkboxes(text: &str) -> (usize, usize) {
 }
 
 /// Content between an `## H2` header line and the next `## ` header.
-/// Mirrors legacy `markdown::extract_section_content`.
 fn extract_section_content(after_header: &str) -> String {
     let mut content = Vec::new();
     for (i, line) in after_header.lines().enumerate() {
@@ -323,7 +319,6 @@ fn extract_section_content(after_header: &str) -> String {
 }
 
 /// Heuristic: does `content` look like an unfilled template?
-/// Mirrors legacy `markdown::is_template_placeholder`.
 fn is_template_placeholder(content: &str) -> bool {
     let trimmed = content.trim();
     if trimmed.is_empty() {

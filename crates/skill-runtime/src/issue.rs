@@ -11,8 +11,7 @@ pub enum IssueType {
 
 impl IssueType {
     /// Default pipeline per issue type. Every name must exist in the bundled
-    /// templates (ADR-012 closes D-101: the legacy `full-sdlc`/`tech-sdlc`/
-    /// `test-only`/`design-only` names were never shipped).
+    /// templates (ADR-012).
     pub fn default_pipeline(&self) -> Option<&'static str> {
         match self {
             Self::Product => Some("product-greenfield-spec"),

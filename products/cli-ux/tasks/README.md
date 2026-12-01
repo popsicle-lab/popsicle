@@ -61,7 +61,7 @@ task 文件命名：`<旅程阶段>/<动词-名词-短语>.md`（小写连字符
 ## 何时新增 task
 
 - 由 prd-writer 在产出 PRD 五件套时铺；不在 bootstrap 期间手工添加
-- 已存在的 task 进入 in-progress / done / blocked 由 `migration/progress.md` 同步追踪
+- 已存在的 task 的进度由 `popsicle context --product cli-ux` 汇总
 - retro 增量（如 PROJ-42）可先记在 README Roadmap + 本表，正式 task 化走 prd-writer
 
 ## 健康度统计

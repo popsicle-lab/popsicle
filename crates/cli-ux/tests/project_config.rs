@@ -72,18 +72,6 @@ fn sync_replaces_marker_block_on_full_agents_md() {
 }
 
 #[test]
-fn default_spec_alias_deserializes_as_default_product() {
-    let root = temp_workspace();
-    fs::write(
-        root.join(".popsicle/project.yaml"),
-        "paths:\n  default_spec: cli-ux\n",
-    )
-    .unwrap();
-    let cfg = load_project_config(&root).unwrap();
-    assert_eq!(cfg.paths.default_product, "cli-ux");
-}
-
-#[test]
 fn zh_cn_prompt_context_requires_chinese_issue_titles() {
     let mut cfg = ProjectConfig::default();
     cfg.agent.language = AgentLanguage::ZhCn;

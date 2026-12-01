@@ -1,8 +1,8 @@
 //! # storage
 //!
-//! Stack-bottom persistence types shared by `artifact-system` and `skill-runtime`
-//! (ADR-004: `DocumentRow` 下沉). In-shadow: row types + in-memory store only;
-//! SQLite wiring lands with `cli-ux` / legacy cutover.
+//! Persistence: the SQLite state db (row-level transactions, ADR-033), workspace
+//! state-directory resolution (ADR-034), and row types shared with
+//! `artifact-system` / `skill-runtime`.
 
 mod document_row;
 mod memory_store;

@@ -38,8 +38,6 @@ pub struct IssueRow {
     pub spec_id: String,
     pub pipeline: Option<String>,
     pub description: String,
-    /// Deprecated: use [`IssueTaskLink`] with role `linked`. Kept for TSV/SQLite compat.
-    pub epic_task_id: Option<String>,
     /// Paths the issue expects to write (globs, `issue create --scope`, ADR-036).
     pub scope: Vec<String>,
 }
@@ -243,7 +241,6 @@ pub trait WorkspaceStore {
         pipeline: Option<&str>,
         priority: &str,
         description: &str,
-        epic_task_id: Option<&str>,
         linked_task_ids: &[&str],
         proposed_tasks: &[(String, Option<String>)],
     ) -> Result<IssueRow, WorkspaceError>;

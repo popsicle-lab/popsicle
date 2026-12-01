@@ -17,7 +17,7 @@ fn golden_001_help_exposes_idd_main_path_without_removed_commands() {
 
 #[test]
 fn golden_002_issue_start_returns_run_id_and_lock_signal() {
-    let result = start_issue_run("PROJ-7", "slice-3-cli-ux", "slice-delivery", "run-7").unwrap();
+    let result = start_issue_run("PROJ-7", "cli-ux", "migration-slice-delivery", "run-7").unwrap();
     assert!(result.run_created);
     assert!(result.spec_locked);
     assert!(result.has_run_id);

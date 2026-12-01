@@ -24,7 +24,7 @@ pub fn issue(store: &LocalWorkspace, row: storage::IssueRow) -> Result<Value, Cl
     Ok(json!({
         "key": row.key, "title": row.title, "issue_type": row.issue_type, "priority": row.priority,
         "status": row.status, "product_id": row.product_id, "pipeline": row.pipeline,
-        "description": row.description, "epic_task_id": row.epic_task_id, "scope": row.scope,
+        "description": row.description, "scope": row.scope,
         "task_links": links,
         "active_run_id": store.active_run_id(&row.key).ok().flatten(),
         "run_ids": store.run_ids_for_issue(&row.key),

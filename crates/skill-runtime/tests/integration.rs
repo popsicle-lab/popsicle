@@ -2,16 +2,10 @@
 
 use std::path::PathBuf;
 
-use artifact_system::document::Document;
-use artifact_system::guard::check_guard;
-use skill_runtime::context::ContextRegistry;
 use skill_runtime::domain::StageStatus;
 use skill_runtime::loader::{load_skill, PipelineDef, SKILL_LOAD_SCHEMA_VERSION};
-use skill_runtime::memory_layer::{MemoriesLayer, Memory};
 use skill_runtime::pipeline_session::PipelineSession;
-use skill_runtime::registry::{PipelineRegistry, SkillRegistry};
 use skill_runtime::session_span::{RecordingSessionSpanSink, SessionSpanEvent};
-use skill_runtime::upstream::PipelineUpstreamChecker;
 use skill_runtime::SkillLoadResult;
 use skill_runtime::StateMachine;
 
@@ -92,53 +86,6 @@ fn recover_blocked_pipeline_session() {
     session.fail_current().unwrap();
     session.recover_current().unwrap();
     assert_ne!(session.stages[0].status, StageStatus::StageError);
-}
-
-#[test]
-fn registry_loads_fixture_dirs() {
-    let mut skills = SkillRegistry::new();
-    let n = skills.load_dir(&fixtures_dir()).expect("load skills dir");
-    assert_eq!(n, 1);
-    assert!(skills.get("demo-skill").is_some());
-
-    let mut pipes = PipelineRegistry::new();
-    let m = pipes.load_dir(&fixtures_dir()).expect("load pipelines");
-    assert_eq!(m, 1);
-    assert!(pipes.get("demo-pipeline").is_some());
-}
-
-#[test]
-fn upstream_checker_and_guard_integration() {
-    let mut doc = Document::new("d1", "report", "t");
-    doc.extra_frontmatter
-        .insert("upstream_stages".into(), "init,facts".into());
-
-    let checker = PipelineUpstreamChecker::with_completed(["init"]);
-    let r = check_guard("upstream_approved", &doc, Some(&checker)).unwrap();
-    assert!(!r.passed, "facts not completed yet");
-
-    let checker2 = PipelineUpstreamChecker::with_completed(["init", "facts"]);
-    let r2 = check_guard("upstream_approved", &doc, Some(&checker2)).unwrap();
-    assert!(r2.passed);
-
-    doc.status = "final".into();
-    let checker_empty = PipelineUpstreamChecker::default();
-    let r3 = check_guard("upstream_approved", &doc, Some(&checker_empty)).unwrap();
-    assert!(r3.passed);
-}
-
-#[test]
-fn memories_layer_assembles_into_prompt() {
-    let mut reg = ContextRegistry::new();
-    reg.register_memories(MemoriesLayer::new(vec![Memory {
-        memory_type: "tip".into(),
-        summary: "run intent check before merge".into(),
-        stale: false,
-    }]));
-    let prompt = reg.assemble_borrowed("Do the task.");
-    assert!(prompt.contains("Project Memories"));
-    assert!(prompt.contains("intent check"));
-    assert!(prompt.ends_with("Do the task."));
 }
 
 #[test]

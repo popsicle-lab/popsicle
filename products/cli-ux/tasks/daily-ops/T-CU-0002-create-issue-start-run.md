@@ -19,8 +19,7 @@ related_intents:
 related_next_tasks:
   - T-CU-0003
   - T-CU-0004
-fact_cite:
-  - "docs/baseline/2026-06-08/api-contracts.md § issue / pipeline"
+fact_cite: []
 ---
 
 # 我创建 issue 并启动 pipeline run

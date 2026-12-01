@@ -19,7 +19,6 @@ related_intents:
 related_next_tasks:
   - T-CU-0007
 fact_cite:
-  - "docs/baseline/2026-06-08/api-contracts.md § admin"
   - "products/cli-ux/decisions/adr/ADR-033-storage-row-transactions.md"
 ---
 

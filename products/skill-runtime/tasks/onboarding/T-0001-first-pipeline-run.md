@@ -40,7 +40,7 @@ fact_cite:
 ## 前提与限制
 
 **你需要先**：
-- 在 `popsicle-new/` 目录下，仓库已 init 且 submodule `legacy/popsicle` 已 checkout 到 pinned SHA（见 `LEGACY_PIN.md`）
+- 项目目录已 `popsicle init`
 - popsicle CLI 可用：`popsicle --version` 返回非空
 
 **本 task 受以下限制**：

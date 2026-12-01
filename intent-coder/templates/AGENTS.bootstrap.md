@@ -64,18 +64,18 @@ Read `intent-coder/skills/issue-author/guide.md`（Issue 创建唯一入口，�
    (every `.intent` file under it; one file per business domain) — does this capability
    already have a block?
 2. Apply the pipeline decision tree (below) — **do not** default to
-   `slice-delivery` for new UI/CLI features.
+   a delivery pipeline for new UI/CLI features.
 3. Set `--tasks` for **existing** tasks this run implements; use
    `--proposed-task "title|journey"` for **new** user journeys (then
-   `slice-spec`, not `slice-delivery`).
+   a spec pipeline, not a delivery pipeline).
 4. Put **every** linked `task_id` in `--description` (CLI enforces this on
-   `issue start` for `slice-delivery`).
+   `issue start` for delivery pipelines).
 
 ```bash
 popsicle issue create --type <product|technical|bug|idea> \
   --title "<concise title>" --product <product-id> --pipeline <name> \
   --tasks T-XXXX [--proposed-task "新旅程|daily-ops"] \
-  --description "<what and why; must cite each --tasks id for slice-delivery>" \
+  --description "<what and why; must cite each --tasks id for delivery pipelines>" \
   --format json
 ```
 
@@ -96,8 +96,6 @@ The bundled pipeline templates are:
 | `arch-decision` | architecture decision (arch-debate → rfc → adr) | `technical`, `idea` |
 | `fix-regression` | minimal fix loop (implement → verify) | `bug` |
 | `platform-refactor` | internal refactor / infra | — |
-
-Deprecated aliases (`slice-delivery`, `bugfix`, etc.) still resolve — see ADR-029.
 
 If `--pipeline` is omitted, the issue type's default (last column) is used
 (ADR-012 / ADR-029). Pass `--pipeline` explicitly when the default doesn't fit. Missing
@@ -287,7 +285,7 @@ Replacement practices until these are re-adjudicated:
 | `git link` | reference the run id and doc ids in the commit message body |
 | `checklist check` | `popsicle doc check <doc_id>` validates content/checkboxes; check items off by editing `- [ ]` → `- [x]` in the document |
 | `pipeline verify` | `pipeline status --run <run_id> --format json` must show every stage `completed` and `run_status: completed`; then `issue close <key>` |
-| spec/namespace creation | specs are plain identifiers recorded on issues; reuse existing spec ids or introduce a new one in the issue and document it in `migration/traceability.md` |
+| spec/namespace creation | specs are the product ids under `products/`; create `products/<name>/` before the first issue |
 
 ## Workflow Rules
 

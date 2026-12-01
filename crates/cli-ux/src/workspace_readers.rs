@@ -233,7 +233,7 @@ pub fn scan_intents(workspace_root: &Path, product: &str) -> Result<IntentGraph,
     })
 }
 
-/// Resolve a CLI/UI product id, accepting legacy slice-style spec names.
+/// Resolve a CLI/UI product id (`products/<name>/`).
 pub fn resolve_product_id(workspace_root: &Path, input: &str) -> Result<String, WorkspaceError> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
@@ -245,9 +245,6 @@ pub fn resolve_product_id(workspace_root: &Path, input: &str) -> Result<String, 
     if products.iter().any(|p| p == trimmed) {
         return Ok(trimmed.to_string());
     }
-    if let Some(p) = product_for_spec(trimmed, &products) {
-        return Ok(p);
-    }
     Err(WorkspaceError::InvalidState(format!(
         "unknown product '{trimmed}' (available: {})",
         if products.is_empty() {
@@ -258,47 +255,14 @@ pub fn resolve_product_id(workspace_root: &Path, input: &str) -> Result<String, 
     )))
 }
 
-/// Resolve configured default product id (accepts legacy spec-style values).
+/// Resolve the configured default product id, if it names a product.
 pub fn resolve_default_product(workspace_root: &Path, raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
     let products = list_products(workspace_root).ok()?;
-    if products.iter().any(|p| p == trimmed) {
-        return Some(trimmed.to_string());
-    }
-    product_for_spec(trimmed, &products)
-}
-
-/// Known migration slice spec ids → product directory (ADR-021 backfill).
-const LEGACY_SPEC_ALIASES: &[(&str, &str)] = &[("slice-4-ui", "cli-ux")];
-
-/// Map legacy issue `spec_id` to a `products/<name>/` directory.
-pub fn product_for_spec(spec_id: &str, products: &[String]) -> Option<String> {
-    if products.iter().any(|p| p == spec_id) {
-        return Some(spec_id.to_string());
-    }
-    for (legacy, product) in LEGACY_SPEC_ALIASES {
-        if spec_id == *legacy && products.iter().any(|p| p == *product) {
-            return Some((*product).to_string());
-        }
-    }
-    let mut best: Option<(usize, String)> = None;
-    for p in products {
-        if spec_id.ends_with(p) {
-            let score = p.len();
-            if best.as_ref().is_none_or(|(s, _)| score > *s) {
-                best = Some((score, p.clone()));
-            }
-        } else if spec_id.contains(&format!("-{p}")) {
-            let score = p.len();
-            if best.as_ref().is_none_or(|(s, _)| score > *s) {
-                best = Some((score, p.clone()));
-            }
-        }
-    }
-    best.map(|(_, p)| p)
+    products
+        .iter()
+        .any(|p| p == trimmed)
+        .then(|| trimmed.to_string())
 }
 
 pub fn read_task(
@@ -400,10 +364,11 @@ pub fn guidance_for_issue(
     let products = list_products(workspace_root)?;
     let product = if product_id.is_empty() {
         None
-    } else if products.iter().any(|p| p == product_id) {
-        Some(product_id.to_string())
     } else {
-        product_for_spec(product_id, &products)
+        products
+            .iter()
+            .any(|p| p == product_id)
+            .then(|| product_id.to_string())
     };
 
     let mut linked_tasks = Vec::new();

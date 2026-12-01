@@ -27,7 +27,7 @@
 | L2 | `products/*/PRODUCT.md` + `acceptance.intent` | 用户可见行为 | 一月 | PM | ✅ acceptance 片段 |
 | L3 | `products/*/decisions/{adr,pdr}/*.md` | 为什么这么选 | 决策时定，永不修改 | 架构师 / PM | ❌ |
 | L4 | `products/*/ARCHITECTURE.md` + `contracts.intent` | 模块如何实现 | 提案期可变，落地即冻结 | 技术 lead | ✅ contracts 片段 |
-| L5 | `migration/slices/*.md`、变更 PR | 一次具体变更 | 一次性 | 开发者 | ✅ 以 diff 形式 |
+| L5 | 变更 PR、pipeline 阶段文档 | 一次具体变更 | 一次性 | 开发者 | ✅ 以 diff 形式 |
 | L6 | `crates/`、`src/`、`tests/` | 机器行为 | 持续 | AI + 人 | — |
 
 > 必须避免的滥用：一份 "PRD" 把 L1 invariant、L2 product spec、L4 contract 混在一份文档里，是大项目文档腐烂 #1 的成因。每一层变更频率不同；混层强行把所有层拉到最高频率。

@@ -5,20 +5,11 @@
 //! d.version' == d.version` — serializing a document to file content and parsing
 //! it back preserves the body (and the id/version frame) exactly.
 //!
-//! Divergence from legacy (deliberate): legacy `from_file_content` calls
-//! `trim_start()` on the parsed body, so bodies with leading whitespace do **not**
-//! round-trip. To satisfy the formal `body' == body` for *every* body, this
-//! implementation strips only the single known separator and preserves the body
-//! verbatim. (Wire-format byte-parity with legacy serde_yaml is a separate
-//! equivalence-baseline concern, not this intent.)
+//! Only the single known separator is stripped, so *every* body round-trips
+//! verbatim (including leading whitespace and embedded `---` delimiters).
 //!
-//! Domain note: the frontmatter is line-oriented and unescaped (faithful to
-//! legacy). Scalar fields (`id`, `doc_type`, `title`, `status`, `parent_id`) are
-//! therefore assumed single-line — embedding a newline or a `key: value` line in
-//! a scalar would not round-trip. The arbitrary-content field is `body`, which
-//! *does* round-trip verbatim (including embedded `---` delimiters). Escaping
-//! scalars is intentionally deferred: it would diverge from the legacy wire
-//! format and break the future byte-parity baseline.
+//! The frontmatter is line-oriented and unescaped: scalar fields (`id`,
+//! `doc_type`, `title`, `status`, `parent_id`) are single-line.
 
 use std::collections::BTreeMap;
 
@@ -31,8 +22,7 @@ const KNOWN_KEYS: [&str; 6] = ["id", "doc_type", "title", "status", "version", "
 /// Mirrors `type Document` shared across the artifact-system intents
 /// (`id`, `body`, `version`, `parentId`, `status`); extra named fields
 /// (`doc_type`, `title`) and an opaque `extra_frontmatter` bucket let unknown
-/// legacy frontmatter keys round-trip without committing to the full legacy
-/// 16-field struct yet.
+/// frontmatter keys round-trip.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Document {
     pub id: String,

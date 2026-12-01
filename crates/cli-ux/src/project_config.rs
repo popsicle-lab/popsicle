@@ -58,8 +58,8 @@ pub struct AgentConfig {
 pub struct PathConfig {
     #[serde(default = "default_products_dir")]
     pub products_dir: String,
-    /// Default product for new issues (`products/<name>/`). Legacy yaml key: `default_spec`.
-    #[serde(default, alias = "default_spec")]
+    /// Default product for new issues (`products/<name>/`).
+    #[serde(default)]
     pub default_product: String,
 }
 

@@ -18,8 +18,7 @@ related_intents:
   - "invariants.intent#RemovedCommandsStayRemoved"
 related_next_tasks:
   - T-CU-0001
-fact_cite:
-  - "docs/baseline/2026-06-08/api-contracts.md § 子命令清单（22 个）"
+fact_cite: []
 ---
 
 # 我确认旧命令 checklist item sync 被移除或延后

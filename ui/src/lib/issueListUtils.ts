@@ -12,9 +12,7 @@ export function getLinkedTaskIds(issue: IssueInfo): string[] {
     issue.task_links
       ?.filter((l) => l.role === "linked" && l.task_id)
       .map((l) => l.task_id as string) ?? [];
-  if (fromLinks.length > 0) return fromLinks;
-  if (issue.epic_task_id?.trim()) return [issue.epic_task_id.trim()];
-  return [];
+  return fromLinks;
 }
 
 export function computeIssueStats(issues: IssueInfo[]): IssueListStats {

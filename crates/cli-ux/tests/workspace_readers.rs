@@ -3,8 +3,7 @@
 use std::path::PathBuf;
 
 use cli_ux::workspace_readers::{
-    guidance_for_issue, list_products, product_for_spec, read_intent_file, read_task, scan_tasks,
-    task_graph_mermaid,
+    guidance_for_issue, list_products, read_intent_file, read_task, scan_tasks, task_graph_mermaid,
 };
 
 #[test]
@@ -34,19 +33,6 @@ fn task_graph_mermaid_contains_edges() {
 }
 
 #[test]
-fn product_for_spec_maps_slice_to_cli_ux() {
-    let products = vec!["cli-ux".into(), "skill-runtime".into()];
-    assert_eq!(
-        product_for_spec("slice-3-cli-ux", &products).as_deref(),
-        Some("cli-ux")
-    );
-    assert_eq!(
-        product_for_spec("slice-4-ui", &products).as_deref(),
-        Some("cli-ux")
-    );
-}
-
-#[test]
 fn read_task_t_cu_0002_has_body() {
     let ws = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let task = read_task(&ws, "T-CU-0002", Some("cli-ux")).expect("read_task");
@@ -70,7 +56,7 @@ fn read_intent_acceptance_has_blocks() {
 fn guidance_for_issue_recommends_tasks() {
     let ws = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let products = list_products(&ws).expect("list_products");
-    let product = product_for_spec("slice-3-cli-ux", &products);
+    let product = products.iter().find(|p| *p == "cli-ux").cloned();
     let g = guidance_for_issue(
         &ws,
         "cli-ux",

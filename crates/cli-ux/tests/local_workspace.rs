@@ -83,7 +83,6 @@ fn tsv_roundtrip_persists_issue_and_doc() {
             Some("test-open"),
             "medium",
             "desc",
-            None,
             &[],
             &[],
         )
@@ -124,7 +123,6 @@ fn fresh_workspace_defaults_to_sqlite_backend() {
             Some("test-open"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -149,7 +147,6 @@ fn checkouts_with_one_workspace_id_share_state() {
             Some("test-open"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -185,7 +182,6 @@ fn tsv_issue_close_requires_completed_run() {
             Some("test-open"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -222,7 +218,6 @@ fn tsv_doc_check_fails_stub_and_passes_filled_doc() {
             Some("test-open"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -293,7 +288,6 @@ fn inject_on_run_keeps_artifact_frontmatter_parseable() {
             Some("test-open"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -337,7 +331,6 @@ fn tsv_pipeline_status_uses_stable_status_strings() {
             Some("test-open"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -366,7 +359,6 @@ fn tsv_gated_stage_requires_confirm_but_open_stage_does_not() {
             Some("test-open"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -390,7 +382,6 @@ fn tsv_gated_stage_requires_confirm_but_open_stage_does_not() {
             Some("test-gated"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -427,7 +418,6 @@ fn auto_approval_mode_completes_gated_stage_without_confirm() {
             Some("test-gated"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -471,7 +461,6 @@ stages:
             Some("test-gated"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -495,7 +484,6 @@ stages:
             Some("test-cutover"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -549,7 +537,6 @@ stages:
             Some("test-gate-fail"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -608,7 +595,6 @@ stages:
             Some("test-gate-pass"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -657,7 +643,6 @@ fn fresh_workspace_uses_bundled_pipelines_and_numbers_from_one() {
             Some("migration-bootstrap"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -704,7 +689,7 @@ intent LocalGateIntent(r: LocalGateResult) {
     .expect("intent");
     write_pipeline(
         root,
-        "slice-delivery",
+        "migration-slice-delivery",
         r#"name: slice-delivery
 description: gate test
 stages:
@@ -725,10 +710,9 @@ fn bugfix_create_rejects_intent_spec_mismatch() {
             "product",
             "补 realized_by",
             "cli-ux",
-            Some("bugfix"),
+            Some("fix-regression"),
             "medium",
             "改 products/cli-ux/intents/contracts.intent",
-            None,
             &[],
             &[],
         )
@@ -749,10 +733,9 @@ fn slice_delivery_create_rejects_proposed_with_delivery_pipeline() {
         "technical",
         "bad combo",
         "cli-ux",
-        Some("slice-delivery"),
+        Some("migration-slice-delivery"),
         "medium",
         "desc",
-        None,
         &[],
         &[("new thing".into(), Some("daily-ops".into()))],
     );
@@ -771,10 +754,9 @@ fn slice_delivery_start_requires_task_id_in_description() {
             "technical",
             "gate",
             "cli-ux",
-            Some("slice-delivery"),
+            Some("migration-slice-delivery"),
             "medium",
             "no task id in body",
-            None,
             &["T-CU-0098"],
             &[],
         )
@@ -807,10 +789,9 @@ fn slice_delivery_start_passes_with_valid_links_and_description() {
             "technical",
             "gate ok",
             "cli-ux",
-            Some("slice-delivery"),
+            Some("migration-slice-delivery"),
             "medium",
             "交付 T-CU-0098 能力",
-            None,
             &["T-CU-0098"],
             &[],
         )
@@ -834,7 +815,6 @@ fn issue_link_replace_and_drop_proposed() {
             Some("test-open"),
             "medium",
             "proposed only",
-            None,
             &[],
             &[("New task".into(), Some("daily-ops".into()))],
         )
@@ -861,7 +841,6 @@ fn tsv_start_issue_rejects_duplicate_active_run_and_spec_mismatch() {
             Some("test-open"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -872,15 +851,13 @@ fn tsv_start_issue_rejects_duplicate_active_run_and_spec_mismatch() {
             "technical",
             "epic link",
             "cli-ux",
-            Some("bugfix"),
+            Some("fix-regression"),
             "medium",
             "",
-            Some("T-CU-0001"),
-            &[],
+            &["T-CU-0001"],
             &[],
         )
         .expect("create epic issue");
-    assert_eq!(epic.epic_task_id.as_deref(), Some("T-CU-0001"));
     let links = store.list_issue_tasks(&epic.key).expect("task links");
     assert_eq!(links.len(), 1);
     assert_eq!(links[0].role, "linked");
@@ -922,7 +899,6 @@ fn issue_tasks_multi_linked_and_proposed_persist() {
             None,
             "medium",
             "multi task",
-            None,
             &["T-CU-0001", "T-CU-0002"],
             &[("新旅程".into(), Some("daily-ops".into()))],
         )
@@ -968,7 +944,6 @@ stages:
             Some("test-doc"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -1015,7 +990,6 @@ fn closing_without_a_completed_run_needs_a_reason() {
             Some("test-open"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -1079,7 +1053,6 @@ stages:
             Some("test-delivery"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )
@@ -1148,7 +1121,6 @@ fn another_runs_commit_does_not_count_against_this_runs_boundary() {
             Some("test-delivery"),
             "medium",
             "",
-            None,
             &[],
             &[],
         )

@@ -34,7 +34,7 @@ pub enum SkillStatus {
 
 /// A loaded skill. Mirrors `type Skill` in the intents.
 ///
-/// Per ADR-002 the legacy single `version` is split into `pkg_version`
+/// Per ADR-002 the version is split into `pkg_version`
 /// (package release, semver) and `schema_version` (load-result/state-machine
 /// schema, independent of `pkg_version`).
 #[derive(Debug, Clone, PartialEq, Eq)]

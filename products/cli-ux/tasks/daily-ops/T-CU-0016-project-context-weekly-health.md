@@ -36,7 +36,6 @@ fact_cite:
 
 - **§工程画像**：Tech Stack、crate 布局、DevOps、约束 —— 在 **Settings → 工程画像** 编辑，或人工改 git。
 - **§现在状态**：product 数、迁移进度 —— 由 **weekly-health-check** 刷新；勿在 Settings 手工改。
-- **迁移对照**：[`migration/traceability.md`](../../../migration/traceability.md)（不合并进 PROJECT_CONTEXT）。
 
 ## Settings UI
 
@@ -58,7 +57,7 @@ popsicle pipeline stage complete health-sync --run <run_id>
 popsicle issue close <KEY>
 ```
 
-外部 cron 可每周调用上述流程（见 [`docs/MIGRATION.md`](../../../docs/MIGRATION.md)）。
+外部 cron 可每周调用上述流程。
 
 ## slice-delivery living-docs
 

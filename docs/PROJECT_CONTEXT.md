@@ -25,8 +25,7 @@
 | `crates/telemetry/` | Agent 观测旁路：WAL + OTLP export（fail-open） |
 | `crates/storage/` | DocumentRow / WorkspaceStore |
 | `products/<product>/` | IDD 四件套（PRODUCT / ARCHITECTURE / intents / decisions） |
-| `migration/` | 切流 traceability + progress 看板（历史归档） |
-| `docs/` | CHARTER、PROJECT_CONTEXT、baseline（含 legacy 冻结快照） |
+| `docs/` | CHARTER、PROJECT_CONTEXT、golden baseline 脚本 |
 
 Workspace members：`crates/*`（ADR-003）。
 
@@ -43,7 +42,7 @@ Workspace members：`crates/*`（ADR-003）。
 
 - Pipeline 审批：`workflow.approval_mode`（默认 `delegate-dangerous`）；危险阶段 `cutover`、`living-docs`
 - Spec 门禁：新能力须 `feature-spec` / `migration-slice-spec` → `feature-delivery` / `migration-slice-delivery`；`fix-regression` 不得滥用（PROJ-53）
-- 活文档：只用现在时；历史进 ADR/PDR / `migration/traceability.md`
+- 活文档：只用现在时；历史进 ADR/PDR 与 git
 
 ### intent-coder 分发物 vs 本仓库 products（dogfood 边界）
 
@@ -68,10 +67,6 @@ Workspace members：`crates/*`（ADR-003）。
 
 ## 相关链接
 
-- 迁移对照：[`migration/traceability.md`](../migration/traceability.md)
-- 切流进度：[`migration/progress.md`](../migration/progress.md)
-- 人类迁移指南：[`docs/MIGRATION.md`](MIGRATION.md)
-- Legacy 事实基：[`docs/baseline/2026-06-08/dependency-graph.md`](baseline/2026-06-08/dependency-graph.md)
 - 各 product 结构：`products/*/ARCHITECTURE.md`
 
 ## 未来 collab 触发条件

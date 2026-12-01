@@ -260,7 +260,6 @@ pub fn resolve(
             pipeline: s(body, "pipeline"),
             priority: s(body, "priority").unwrap_or_else(|| "medium".into()),
             description: s(body, "description").unwrap_or_default(),
-            epic_task_id: None,
             linked_task_ids: list(body, "tasks"),
             proposed_tasks: body
                 .get("proposed_tasks")

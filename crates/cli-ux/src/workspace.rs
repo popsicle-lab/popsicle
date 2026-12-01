@@ -1,8 +1,6 @@
-//! Local workspace store: SQLite at `.popsicle/state.db` (ADR-013, ADR-031,
-//! ADR-032), one transaction per operation (ADR-033); legacy
-//! `.popsicle/popsicle.db` is not read (purge via `admin purge-legacy-workspace`).
-//! Opening a workspace auto-lifts `.popsicle/self-host/` when present.
-//! Pipeline session working files stay as per-run JSON under `.popsicle/runs/`.
+//! Local workspace store: the SQLite state db in the workspace state directory
+//! `$POPSICLE_HOME/workspaces/<workspace_id>/` (ADR-034), one transaction per
+//! operation (ADR-033); stage progress, sessions and claims live in the db.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -26,9 +24,7 @@ use crate::global_config::{
     WorkspaceSource,
 };
 use crate::intent_coder_resolve::{list_pipeline_template_names, resolve_pipeline};
-use crate::pipeline_taxonomy::{
-    canonical_pipeline_name, is_migration_bootstrap, is_migration_slice_delivery,
-};
+use crate::pipeline_taxonomy::{is_migration_bootstrap, is_migration_slice_delivery};
 use crate::project_config::{
     ensure_project_config, load_project_config, project_config_path, stage_needs_explicit_confirm,
     sync_agents_md,
@@ -795,7 +791,6 @@ impl WorkspaceStore for LocalWorkspace {
         pipeline: Option<&str>,
         priority: &str,
         description: &str,
-        epic_task_id: Option<&str>,
         linked_task_ids: &[&str],
         proposed_tasks: &[(String, Option<String>)],
     ) -> Result<IssueRow, WorkspaceError> {
@@ -817,11 +812,6 @@ impl WorkspaceStore for LocalWorkspace {
             .filter(|s| !s.is_empty())
             .map(|s| s.to_string())
             .collect();
-        if linked.is_empty() {
-            if let Some(epic) = epic_task_id.map(str::trim).filter(|s| !s.is_empty()) {
-                linked.push(epic.to_string());
-            }
-        }
         linked.sort();
         linked.dedup();
         for task_id in &linked {
@@ -833,13 +823,7 @@ impl WorkspaceStore for LocalWorkspace {
                 })?;
         }
 
-        let legacy_epic = linked.first().cloned().or_else(|| {
-            epic_task_id
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_string)
-        });
-        let pipeline = pipeline.map(canonical_pipeline_name).map(str::to_string);
+        let pipeline = pipeline.map(str::to_string);
 
         self.write(|tx| {
             let key = format!("PROJ-{}", tx.next_counter(Counter::Issue)?);
@@ -853,7 +837,6 @@ impl WorkspaceStore for LocalWorkspace {
                 spec_id: product_id,
                 pipeline,
                 description: description.into(),
-                epic_task_id: legacy_epic,
                 scope: Vec::new(),
             };
             tx.put_issue(&row)?;
@@ -925,8 +908,7 @@ impl WorkspaceStore for LocalWorkspace {
             crate::workspace_readers::read_task(&self.workspace.root, tid, Some(&product_id))?;
         }
         self.write(|tx| {
-            let mut issue = tx
-                .get_issue(issue_key)?
+            tx.get_issue(issue_key)?
                 .ok_or_else(|| WorkspaceError::NotFound(issue_key.into()))?;
             if drop_proposed {
                 tx.delete_issue_tasks(issue_key, "proposed")?;
@@ -959,13 +941,7 @@ impl WorkspaceStore for LocalWorkspace {
                 })?;
                 sort_order += 1;
             }
-            let links = tx.list_issue_tasks(issue_key)?;
-            issue.epic_task_id = links
-                .iter()
-                .find(|l| l.role == "linked")
-                .and_then(|l| l.task_id.clone());
-            tx.put_issue(&issue)?;
-            Ok(links)
+            tx.list_issue_tasks(issue_key)
         })
     }
 
@@ -2123,7 +2099,7 @@ impl LocalWorkspace {
         }
         let resolved_spec = lock_key;
         let issue_domain = issue_row_to_domain(&issue);
-        let pipeline_name = canonical_pipeline_name(if pipeline.is_empty() {
+        let pipeline_name = (if pipeline.is_empty() {
             issue_domain
                 .resolved_pipeline()
                 .ok_or_else(|| WorkspaceError::InvalidState("no resolvable pipeline".into()))?
@@ -2894,7 +2870,6 @@ impl crate::CliDomain for WorkspaceDomain {
         pipeline: Option<&str>,
         priority: &str,
         description: &str,
-        epic_task_id: Option<&str>,
         linked_task_ids: &[&str],
         proposed_tasks: &[(String, Option<String>)],
     ) -> Result<crate::IssueCreateResult, crate::CliError> {
@@ -2907,7 +2882,6 @@ impl crate::CliDomain for WorkspaceDomain {
                 pipeline,
                 priority,
                 description,
-                epic_task_id,
                 linked_task_ids,
                 proposed_tasks,
             )
@@ -2954,9 +2928,6 @@ impl crate::CliDomain for WorkspaceDomain {
         ]);
         if let Some(p) = issue.pipeline {
             fields.insert("pipeline".into(), p);
-        }
-        if let Some(epic) = issue.epic_task_id {
-            fields.insert("epic_task_id".into(), epic);
         }
         let task_links = self.store.list_issue_tasks(key).map_err(ws_err)?;
         fields.insert("task_link_count".into(), task_links.len().to_string());

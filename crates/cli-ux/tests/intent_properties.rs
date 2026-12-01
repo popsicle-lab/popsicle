@@ -98,7 +98,7 @@ fn issue_start_creates_run() {
         "--spec",
         "slice-3-cli-ux",
         "--pipeline",
-        "slice-delivery",
+        "migration-slice-delivery",
     ])
     .unwrap();
     let response = run_command(&mut domain, command).unwrap();
