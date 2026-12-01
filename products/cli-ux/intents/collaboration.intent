@@ -1,6 +1,6 @@
 // Product: cli-ux
 // Layer: L1/L2 collaboration invariants（协作与多会话）
-// Status: PDR-008 / ADR-033–039 Accepted；I1–I11 种子收紧
+// Status: PDR-008 / ADR-033–040 Accepted；I1–I13
 // Last-Updated: 2026-12-01
 // Source: POPSICLE_COLLABORATION_MULTISESSION.md §8；seed: run 00000061 collaboration-seed.intent
 
@@ -44,6 +44,16 @@ type ApiRequest {
   served: Bool
 }
 
+type Daemon {
+  bindsLoopbackOnly: Bool   // 监听地址是 127.0.0.1（ADR-040 Decision 2）
+  serving: Bool
+}
+
+type ApiCall {
+  viaDispatch: Bool         // 处理函数经 CLI 同一个 run_command
+  matchesCli: Bool          // 结果状态与 CLI 直连执行同一命令相同
+}
+
 type Pipeline {
   isDelivery: Bool
   writesIntentFiles: Bool
@@ -81,6 +91,8 @@ goal "晋升边界与 API 安全：落后/未核对/未授权一律拒绝" {
     CollabI5StaleBaseBlocksPromotion,
     CollabI10UnackedContextMarkBlocksPromotion,
     CollabI6LocalApiRejectsBadAuth,
+    CollabI12DaemonListensOnLoopbackOnly,
+    CollabI13ApiMatchesCli,
     CollabI7DeliveryKeepsIntents,
     CollabI11CiEvidenceMatchesHeadSha
   ]
@@ -199,6 +211,34 @@ intent CollabI6LocalApiRejectsBadAuth(q: ApiRequest) {
 example CollabI6LocalApiRejectsBadAuth "带令牌的浏览器请求被服务" {
   given:  { q.hasToken: true, q.originValid: true, q.hostValid: true, q.served: false }
   expect: { q.served': true }
+}
+
+// ---- I12：daemon 只监听回环地址（ADR-040）----
+@source("ADR-040", section: "Decision 2")
+@tobe
+@doc("popsicle serve 只在绑定 127.0.0.1 时开始服务，不提供改绑定地址的选项")
+intent CollabI12DaemonListensOnLoopbackOnly(d: Daemon) {
+  modifies d.serving
+  require loopback: d.bindsLoopbackOnly else reject
+  ensure serving: d.serving' == true
+}
+example CollabI12DaemonListensOnLoopbackOnly "绑定回环地址后开始服务" {
+  given:  { d.bindsLoopbackOnly: true, d.serving: false }
+  expect: { d.serving': true }
+}
+
+// ---- I13：同一操作经 API 与经 CLI 结果一致（ADR-040）----
+@source("ADR-040", section: "Decision 1")
+@tobe
+@doc("HTTP 处理函数经 CLI 同一个命令分发，状态结果与 CLI 直连相同")
+intent CollabI13ApiMatchesCli(c: ApiCall) {
+  modifies c.matchesCli
+  require same_dispatch: c.viaDispatch else reject
+  ensure consistent: c.matchesCli' == true
+}
+example CollabI13ApiMatchesCli "经同一分发的 API 调用与 CLI 结果一致" {
+  given:  { c.viaDispatch: true, c.matchesCli: false }
+  expect: { c.matchesCli': true }
 }
 
 // ---- I7：delivery pipeline 不得修改 products/**/*.intent（现有边界，ADR-038）----

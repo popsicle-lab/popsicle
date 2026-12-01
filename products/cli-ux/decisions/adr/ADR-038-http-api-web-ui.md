@@ -6,6 +6,7 @@
 > **Source-Issue**: PROJ-97（feature-arch-spec run 00000061）
 > **Related RFC**: RFC-0001
 > **Supersedes**: ADR-015（Tauri UI 桥）
+> **Refined-By**: ADR-040（API v1 合约细节）
 > **Related**: PDR-008 · D3、D4（改为删除 Tauri）、D8、D18、C2 · 设计文档 §3.4、§5.2/5.3、§6 · 不变量 I6、I7
 > **交付 Issue**: §10-6「HTTP API、本地 daemon、一致性测试」（feature-arch-spec → feature-delivery）、§10-7「Web UI、删除 Tauri」（feature-delivery）
 
