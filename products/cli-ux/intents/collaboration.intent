@@ -1,0 +1,244 @@
+// Product: cli-ux
+// Layer: L1/L2 collaboration invariants（协作与多会话）
+// Status: PDR-008 / ADR-033–039 Accepted；I1–I11 种子收紧
+// Last-Updated: 2026-12-01
+// Source: POPSICLE_COLLABORATION_MULTISESSION.md §8；seed: run 00000061 collaboration-seed.intent
+
+enum ClaimHolder { Nobody, Caller, Other }
+enum Edition { Personal, Team }
+
+type Issue {
+  key: Int
+  activeRuns: Int
+}
+
+type Stage {
+  claim: ClaimHolder        // 有效认领属于谁（相对调用者）
+  claimExpired: Bool        // 认领已过期（过期等同无认领，I3）
+  promotes: Bool            // pipeline yaml `promotes: true`（ADR-036）
+  revalidated: Bool         // rebase 后重跑 intent-validate 通过
+  unackedContextMarks: Int  // 未核对的「上下文已变」标记数（I10）
+  completed: Bool
+}
+
+type Run {
+  baseBehindPinned: Bool    // base_sha 不是 product pinned_sha 的后代（I5）
+  headSha: Int
+}
+
+type CreateBatch {
+  requested: Int
+  succeeded: Int
+  distinctNumbers: Bool
+}
+
+type Workspace {
+  repoStateFiles: Bool      // 仓库 .popsicle/ 下存在 state.db/runs/artifacts
+  sameIdSameDir: Bool       // 同一 workspace_id 的检出解析到同一工作目录
+}
+
+type ApiRequest {
+  hasToken: Bool
+  originValid: Bool
+  hostValid: Bool
+  served: Bool
+}
+
+type Pipeline {
+  isDelivery: Bool
+  writesIntentFiles: Bool
+}
+
+type GateEvidence {
+  edition: Edition
+  ciSha: Int
+  accepted: Bool
+}
+
+// ---- goals ----
+
+@capability("协作与多会话")
+goal "同一台机器多个会话并行推进 Issue：号不撞、状态一致、阶段有认领" {
+  rationale: "个人版单机多会话是完整产品；存储行级事务 + 工作目录 + 会话认领保证并行安全"
+  stakeholder: ["ai-coding-agent", "maintainer"]
+  measure: "N 个会话各推进一个 Issue：issue 号互不相同、同 workspace_id 共享状态、阶段认领认本校验"
+  realized_by: [
+    CollabI1OneActiveRunPerIssue,
+    CollabI8ConcurrentIssueCreateDistinct,
+    CollabI9WorkspaceStateOutsideRepo,
+    CollabI2OneActiveClaimPerStage,
+    CollabI3ExpiredClaimIsNoClaim,
+    CollabI4StageCompleteRespectsClaim
+  ]
+}
+
+@guardrail("协作与多会话")
+goal "晋升边界与 API 安全：落后/未核对/未授权一律拒绝" {
+  rationale: "晋升类阶段写 products/，必须串行且上下文新鲜；本地 daemon 只对带令牌的浏览器请求服务"
+  stakeholder: ["maintainer"]
+  measure: "base 落后 pinned_sha、有未核对过期标记、缺令牌或非法 Origin/Host、delivery 写 intent 文件、CI 证据 SHA 不匹配——全部拒绝"
+  realized_by: [
+    CollabI5StaleBaseBlocksPromotion,
+    CollabI10UnackedContextMarkBlocksPromotion,
+    CollabI6LocalApiRejectsBadAuth,
+    CollabI7DeliveryKeepsIntents,
+    CollabI11CiEvidenceMatchesHeadSha
+  ]
+}
+
+// ---- I1：一个 issue 至多一个活跃 run（ADR-033/035）----
+@source("ADR-035", section: "Decision")
+@tobe
+@doc("issue start 在该 issue 已有活跃 run 时拒绝")
+intent CollabI1OneActiveRunPerIssue(i: Issue) {
+  modifies i.activeRuns
+  require no_active: i.activeRuns == 0 else reject
+  ensure started: i.activeRuns' == 1
+}
+example CollabI1OneActiveRunPerIssue "空闲 issue 可启动，占用时被拒" {
+  given:  { i.activeRuns: 0 }
+  expect: { i.activeRuns': 1 }
+}
+
+// ---- I8：并发 N 次 issue create 得 N 个不同号且一条不丢（ADR-033）----
+@source("ADR-033", section: "Decision 3-4")
+@tobe
+@doc("行级事务 + 计数器原子自增：并发建号不撞不丢")
+intent CollabI8ConcurrentIssueCreateDistinct(c: CreateBatch) {
+  modifies c.succeeded, c.distinctNumbers
+  require n_positive: c.requested > 0 else reject
+  ensure all_succeeded: c.succeeded' == c.requested
+  ensure all_distinct:  c.distinctNumbers' == true
+}
+example CollabI8ConcurrentIssueCreateDistinct "4 进程并发各得一号" {
+  given:  { c.requested: 4, c.succeeded: 0, c.distinctNumbers: false }
+  expect: { c.succeeded': 4, c.distinctNumbers': true }
+}
+
+// ---- I9：仓库 .popsicle/ 只有配置；同 workspace_id 解析同一工作目录（ADR-034）----
+@source("ADR-034", section: "Decision 1-3")
+@tobe
+@doc("任何检出打开工作区后，仓库内无状态文件且共享同一工作目录")
+intent CollabI9WorkspaceStateOutsideRepo(w: Workspace) {
+  modifies w.repoStateFiles, w.sameIdSameDir
+  require true
+  ensure config_only: w.repoStateFiles' == false
+  ensure shared_dir:  w.sameIdSameDir' == true
+}
+example CollabI9WorkspaceStateOutsideRepo "worktree 打开后仓库无状态文件" {
+  given:  { w.repoStateFiles: true, w.sameIdSameDir: false }
+  expect: { w.repoStateFiles': false, w.sameIdSameDir': true }
+}
+
+// ---- I2：同一 (run, stage) 至多一条有效认领（ADR-035）----
+@source("ADR-035", section: "Decision 2")
+@tobe
+@doc("pipeline claim 只在阶段无有效认领（无认领或已过期）时成功")
+intent CollabI2OneActiveClaimPerStage(s: Stage) {
+  modifies s.claim, s.claimExpired
+  require free: s.claim == Nobody || s.claimExpired else reject
+  ensure claimed: s.claim' == Caller
+  ensure fresh:   s.claimExpired' == false
+}
+example CollabI2OneActiveClaimPerStage "空闲阶段被本会话认领" {
+  given:  { s.claim: Nobody, s.claimExpired: false }
+  expect: { s.claim': Caller, s.claimExpired': false }
+}
+
+// ---- I3：过期认领等同于无认领（ADR-035）----
+@source("ADR-035", section: "Decision 4")
+@tobe
+@doc("stage 认领过期后，无会话/其他会话的调用按无认领处理，允许完成")
+intent CollabI3ExpiredClaimIsNoClaim(s: Stage) {
+  modifies s.completed
+  require expired_ok: s.claimExpired || s.claim == Nobody else reject
+  ensure completable: s.completed' == true
+}
+example CollabI3ExpiredClaimIsNoClaim "他人认领已过期，阶段可完成" {
+  given:  { s.claim: Other, s.claimExpired: true, s.completed: false }
+  expect: { s.completed': true }
+}
+
+// ---- I4：stage complete 只在无有效认领或认领属于调用会话时成功（ADR-035）----
+@source("ADR-035", section: "Decision 4")
+@tobe
+@doc("认领被其他会话有效持有时 stage complete 必须失败")
+intent CollabI4StageCompleteRespectsClaim(s: Stage) {
+  modifies s.completed
+  require owns: s.claim == Caller || s.claim == Nobody || s.claimExpired else reject
+  ensure done: s.completed' == true
+}
+example CollabI4StageCompleteRespectsClaim "本会话认领的阶段可完成" {
+  given:  { s.claim: Caller, s.claimExpired: false, s.completed: false }
+  expect: { s.completed': true }
+}
+
+// ---- I5：base 落后 pinned_sha 时晋升类阶段不能完成（ADR-036）----
+@source("ADR-036", section: "Decision 6")
+@tobe
+@doc("run 落后 product pinned_sha 时，promotes 阶段先 rebase 并重跑 intent-validate")
+intent CollabI5StaleBaseBlocksPromotion(r: Run, s: Stage) {
+  modifies s.completed
+  require promote_fresh: !s.promotes || !r.baseBehindPinned || s.revalidated else reject
+  ensure done: s.completed' == true
+}
+example CollabI5StaleBaseBlocksPromotion "base 不落后的晋升阶段可完成" {
+  given:  { r.baseBehindPinned: false, s.promotes: true, s.revalidated: false, s.completed: false }
+  expect: { s.completed': true }
+}
+
+// ---- I6：本地 API 拒绝缺令牌或非法 Origin/Host（ADR-038）----
+@source("ADR-038", section: "Decision 2")
+@tobe
+@doc("popsicle serve 只对携带令牌且 Origin/Host 合法的请求服务")
+intent CollabI6LocalApiRejectsBadAuth(q: ApiRequest) {
+  modifies q.served
+  require authed: q.hasToken && q.originValid && q.hostValid else reject
+  ensure served: q.served' == true
+}
+example CollabI6LocalApiRejectsBadAuth "带令牌的浏览器请求被服务" {
+  given:  { q.hasToken: true, q.originValid: true, q.hostValid: true, q.served: false }
+  expect: { q.served': true }
+}
+
+// ---- I7：delivery pipeline 不得修改 products/**/*.intent（现有边界，ADR-038）----
+@source("ADR-038", section: "Decision 10")
+@tobe
+@doc("delivery 类 pipeline 运行后不产生对 intent 文件的写入")
+intent CollabI7DeliveryKeepsIntents(p: Pipeline) {
+  modifies p.writesIntentFiles
+  require is_delivery: p.isDelivery else reject
+  ensure no_intent_writes: p.writesIntentFiles' == false
+}
+example CollabI7DeliveryKeepsIntents "delivery run 不写 intent 文件" {
+  given:  { p.isDelivery: true, p.writesIntentFiles: true }
+  expect: { p.writesIntentFiles': false }
+}
+
+// ---- I10：有未核对的过期标记时晋升类阶段不能完成（ADR-039）----
+@source("ADR-039", section: "Decision 3")
+@tobe
+@doc("context_marks 未核对时 promotes 阶段拒绝完成，先走 context-recheck")
+intent CollabI10UnackedContextMarkBlocksPromotion(s: Stage) {
+  modifies s.completed
+  require acked: !s.promotes || s.unackedContextMarks == 0 else reject
+  ensure done: s.completed' == true
+}
+example CollabI10UnackedContextMarkBlocksPromotion "标记清零后晋升可完成" {
+  given:  { s.promotes: true, s.unackedContextMarks: 0, s.completed: false }
+  expect: { s.completed': true }
+}
+
+// ---- I11：团队模式门禁证据的提交 SHA 等于 run 的 head_sha（ADR-039）----
+@source("ADR-039", section: "Decision 2")
+@tobe
+@doc("团队版服务端只接受 ci_sha == run.head_sha 的门禁证据")
+intent CollabI11CiEvidenceMatchesHeadSha(e: GateEvidence, r: Run) {
+  modifies e.accepted
+  require sha_match: e.edition == Personal || e.ciSha == r.headSha else reject
+  ensure accepted: e.accepted' == true
+}
+example CollabI11CiEvidenceMatchesHeadSha "CI 证据 SHA 匹配 head_sha" {
+  given:  { e.edition: Team, e.ciSha: 42, r.headSha: 42, e.accepted: false }
+  expect: { e.accepted': true }
+}

@@ -3,8 +3,8 @@
 > **Layer**: L2（用户可见行为）
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/DMG + 工作流画像/健康仪表盘/Epic 关联 + **工作流帮助中心**（ADR-014–022、ADR-027 Accepted 2026-06-23）
-> **Last-Updated**: 2026-06-23
-> **Last-Decision-Ref**: ADR-027（PROJ-57 工作流帮助）
+> **Last-Updated**: 2026-12-01
+> **Last-Decision-Ref**: PDR-008（PROJ-97 协作与多会话 P0）
 
 ## 一行用途
 
@@ -29,8 +29,8 @@
 
 > 5 个旅程阶段的入口（v0.2 任务图）。具体 task 文件由 prd-writer 写到 `tasks/<stage>/` 下。
 
-- [Onboarding](tasks/onboarding/) — 初始化、DMG 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**（6 task）
-- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换（4 task）
+- [Onboarding](tasks/onboarding/) — 初始化、DMG 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（7 task）
+- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**（9 task）
 - [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（1 task）
 - [Admin](tasks/admin/) — 低频维护命令（1 task）
 - [Lifecycle](tasks/lifecycle/) — 旧命令裁剪与迁出确认（1 task）
@@ -42,6 +42,7 @@
 - [`intents/acceptance.intent`](intents/acceptance.intent) — 命令树 + 多项目/UI/模块验收（12 block，PDR-001/002/003）
 - [`intents/invariants.intent`](intents/invariants.intent) — CLI shell 自然律（`RenderTopLevelHelp` verified）
 - [`intents/contracts.intent`](intents/contracts.intent) — CLI shell 对 runtime/artifact/storage 的端口契约（ADR-007 Accepted）
+- [`intents/collaboration.intent`](intents/collaboration.intent) — 协作与多会话不变量 I1–I11（PDR-008 / ADR-033–039）
 
 ## Committed Roadmap
 
@@ -60,6 +61,7 @@
 - PDR-003：多项目注册表、UI shell、嵌入模块、DMG 安装路径的 retro task/intent（PROJ-35，pipeline closed）。
 - ADR-020：`workflow.approval_mode`、默认产品、`agent.language` 驱动 UI/CLI i18n（PROJ-39）。
 - ADR-021：Issue `product_id` 用户面字段，`--product` CLI/UI（PROJ-38）。
+- PDR-008：协作与多会话——个人版开源（MIT）/ 团队版商业（`popsicle-team` 私有仓库）；双仓库、一套 API 两种实现；状态外移到 `~/.popsicle/workspaces/<workspace_id>/`；会话/阶段认领/worktree；`popsicle context` 生成项目进度；删除 Tauri 改 Web UI；个人版单机、不做向前兼容（PROJ-97，ADR-033–039）。
 
 ## Open Questions
 - `sync` 不进 IDD 主路径；是否 hibernate 或独立 product 另开 PDR。

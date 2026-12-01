@@ -56,6 +56,12 @@ cli-ux (bin: popsicle)
 | `products/cli-ux/decisions/adr/ADR-029-pipeline-naming-taxonomy.md` | Pipeline 命名 taxonomy cutover | Accepted |
 | `products/cli-ux/decisions/adr/ADR-030-pipeline-name-backfill.md` | backfill CLI + 活文档清理 | Accepted |
 | `products/cli-ux/decisions/adr/ADR-031-self-host-only-backend-c2.md` | SQLite-only + C2 脱离 submodule | Accepted |
+| `$POPSICLE_HOME/workspaces/<workspace_id>/state.db` | 唯一协作状态库（行级事务，WAL + busy_timeout） | spec（ADR-033/034）|
+| `~/.popsicle/workspaces/<id>/{runs,artifacts,cache,roots.json}` | 门禁证据、阶段文档、模块缓存、检出登记 | spec（ADR-034）|
+| `crates/cli-ux` 会话/认领/worktree 命令面 | `session` / `pipeline claim` / `issue start --worktree` | spec（ADR-035）|
+| `crates/api-spec/` | OpenAPI v1 + HTTP 黑盒一致性测试 | spec（ADR-038）|
+| `popsicle serve` / Web UI | 本地 daemon（127.0.0.1 + 令牌）+ 浏览器 UI | spec（ADR-038）|
+| `products/cli-ux/proposals/proposed/RFC-0001-collaboration-multisession.md` | 协作与多会话 RFC | Proposed |
 
 > 由 rfc-writer 写到 RFC 文档的 "ARCHITECTURE.md 增量" 章节，再在 RFC 接受时合并到本表。
 
@@ -67,8 +73,10 @@ cli-ux (bin: popsicle)
 
 ## Open Decisions
 
-- Tauri UI bridge remains outside MVP.
-- Storage-backed SQLite workspace → **PROJ-11**（Phase 2）；TSV Phase 1 done（ADR-010）.
+- Storage-backed SQLite workspace → **PROJ-11**（Phase 2）；TSV Phase 1 done（ADR-010）。
+- 协作与多会话（RFC-0001 / ADR-033–039，PROJ-97 spec）：存储行级事务、状态外移工作目录、
+  会话/认领/worktree、写入范围与晋升顺序、`popsicle context`、HTTP API v1 + 本地 daemon +
+  Web UI（Tauri 删除，Supersedes ADR-015）、团队服务端（`popsicle-team`）。交付 issue 见设计文档 §10。
 
 ---
 

@@ -1,6 +1,7 @@
 # ADR-013 · SQLite Phase 2 storage backend
 
 > **Status**: Accepted
+> **Superseded-By**: ADR-034
 > **Date**: 2026-06-11
 > **Product**: cli-ux
 > **Generated-by**: cutover-author（PROJ-25，追踪号 PROJ-11）

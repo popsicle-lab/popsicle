@@ -20,3 +20,8 @@ intent SelfHostSmokeUsesCurrentWorkspaceBinary(u: WorkflowBinaryUse) {
   ensure u.usedParentBinary' == false
   ensure u.usedSystemBinary' == false
 }
+
+example SelfHostSmokeUsesCurrentWorkspaceBinary "smoke 用当前工作区二进制" {
+  given:  { u.usedParentBinary: true, u.usedSystemBinary: true }
+  expect: { u.usedParentBinary': false, u.usedSystemBinary': false }
+}

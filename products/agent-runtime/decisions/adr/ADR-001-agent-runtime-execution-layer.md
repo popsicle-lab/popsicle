@@ -1,6 +1,7 @@
 # ADR-001 · agent-runtime 执行面分层（Server + Daemon + cli-ux 接缝）
 
-> **Status**: Accepted
+> **Status**: Superseded
+> **Superseded-By**: PDR-003
 > **Date**: 2026-07-06
 > **Product**: agent-runtime
 > **Generated-by**: rfc-writer（PROJ-81）

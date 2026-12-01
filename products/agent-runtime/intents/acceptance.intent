@@ -8,9 +8,9 @@
 
 enum RuntimeState { Offline, Online }
 
-enum DispatchState { Rejected, Queued }
+enum DispatchState { DispatchRejected, DispatchQueued }
 
-enum ChatTurnState { Rejected, Queued }
+enum ChatTurnState { ChatRejected, ChatQueued }
 
 type Runtime {
   registered: Bool
@@ -80,7 +80,7 @@ intent DispatchQueuedWhenRuntimeOnline(req: DispatchRequest, d: DispatchResult) 
   require req.runtimeOnline
   ensure d.accepted'
   ensure d.accepted' == true
-  ensure d.state' == Queued
+  ensure d.state' == DispatchQueued
 }
 
 // ---- Block 3 ----
@@ -92,9 +92,8 @@ intent DispatchQueuedWhenRuntimeOnline(req: DispatchRequest, d: DispatchResult) 
 @tobe
 intent DispatchRejectedWhenRuntimeOffline(req: DispatchRequest, d: DispatchResult) {
   require !req.runtimeOnline
-  ensure d.accepted'
   ensure d.accepted' == false
-  ensure d.state' == Rejected
+  ensure d.state' == DispatchRejected
 }
 
 // ---- Block 4 ----
@@ -122,7 +121,7 @@ intent ChatTurnQueuedWhenRuntimeOnline(req: ChatTurnRequest, r: ChatTurnResult) 
   require req.runtimeOnline
   ensure r.accepted'
   ensure r.accepted' == true
-  ensure r.state' == Queued
+  ensure r.state' == ChatQueued
 }
 
 // ---- Block 6 ----
@@ -134,9 +133,8 @@ intent ChatTurnQueuedWhenRuntimeOnline(req: ChatTurnRequest, r: ChatTurnResult) 
 @tobe
 intent ChatTurnRejectedWhenRuntimeOffline(req: ChatTurnRequest, r: ChatTurnResult) {
   require !req.runtimeOnline
-  ensure r.accepted'
   ensure r.accepted' == false
-  ensure r.state' == Rejected
+  ensure r.state' == ChatRejected
 }
 
 // ---- Block 7 ----

@@ -1,6 +1,7 @@
 # ADR-032 · 工作区布局扁平化（self-host/ 上提）
 
 > **Status**: Accepted
+> **Superseded-By**: ADR-034
 > **Date**: 2026-06-24
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-62

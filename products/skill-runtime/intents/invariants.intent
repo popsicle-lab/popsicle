@@ -34,7 +34,7 @@ safety ApprovedBeforeCompleted(s: Stage) {
 //     此处副本受 ApprovedBeforeCompleted 守护，是 HC-2 真正被验证之处。
 @source("ADR-002", section: "HC-2 状态机审批闸")
 @tobe
-intent StageAdvanceWithApproval(s: Stage) {
+intent StageAdvanceWithApprovalGuarded(s: Stage) {
   require s.status == StageInProgress
   require !s.requiresApproval || s.approvedAt > 0
   ensure s.status' == StageCompleted

@@ -1,6 +1,7 @@
 # ADR-015 · Tauri UI self-host bridge (MVP+)
 
 > **Status**: Accepted
+> **Superseded-By**: ADR-038
 > **Date**: 2026-06-11
 > **Product**: cli-ux
 > **Generated-by**: cutover-author（PROJ-27）

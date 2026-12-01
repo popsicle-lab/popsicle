@@ -1,6 +1,7 @@
 # PDR-001: agent-runtime MVP — 手机派活与本机 Daemon
 
-> **Status**: Accepted
+> **Status**: Superseded
+> **Superseded-By**: PDR-003
 > **Date**: 2026-07-06
 > **Target Product**: `agent-runtime`
 > **Decision Type**: Product Decision Record (PDR)

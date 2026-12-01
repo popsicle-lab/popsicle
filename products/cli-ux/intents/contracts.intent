@@ -22,7 +22,19 @@ goal "CLI shell delegates domain behavior to domain crates" {
     StageAdvanceReflectsState,
     AdminCommandsAreExplicit,
     SelfHostedWorkflowSmokePasses,
-    BinaryProvenanceVisible
+    BinaryProvenanceVisible,
+    InitShowsNextStep,
+    ProjectRegistryOverridesWorkspace,
+    UiProjectOpenPersistsRecents,
+    InitInstallsEmbeddedIntentCoder,
+    MacosDmgInstallExposesCli,
+    IssueExportMarkdownBrief,
+    IssueTaskLinksMutable,
+    ProjectContextEditableInSettings,
+    WeeklyHealthCheckPipeline,
+    AgentContextIncludesProjectContext,
+    WorkflowHelpCenterBrowsable,
+    SelfHostSmokeUsesCurrentWorkspaceBinary
   ]
 }
 

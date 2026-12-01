@@ -1,14 +1,14 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 6/6 task 已实现；健康度统计由 living-doc-author 在重跑时刷新
-> **Last-Updated**: 2026-07-08
+> **Status**: 新增 T-CU-0019/0020/0021（PDR-008，待交付实现）；健康度统计由 living-doc-author 在重跑时刷新
+> **Last-Updated**: 2026-12-01
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。
 
 | 旅程阶段 | 任务数 | 已实施 | 健康度 |
 |---|---|---|---|
-| `onboarding/` | 6 | 6 | 🟢 implemented |
-| `daily-ops/` | 7 | 7 | 🟢 implemented |
+| `onboarding/` | 7 | 6 | 🟡 T-CU-0020 spec-ready |
+| `daily-ops/` | 9 | 7 | 🟡 T-CU-0019/0021 spec-ready |
 | `troubleshooting/` | 1 | 1 | 🟢 implemented |
 | `admin/` | 1 | 1 | 🟢 implemented |
 | `lifecycle/` | 3 | 3 | 🟢 implemented |
@@ -35,6 +35,9 @@
 | T-CU-0016 | daily-ops | 工程画像（PROJECT_CONTEXT）与 weekly 健康巡检 | ProjectContextEditableInSettings / WeeklyHealthCheckPipeline / AgentContextIncludesProjectContext |
 | T-CU-0017 | onboarding | 浏览 intent-coder 工作流帮助（Pipeline / Skill） | WorkflowHelpCenterBrowsable |
 | T-CU-0018 | lifecycle | 为大增量能力选用 feature-arch-spec pipeline 并完成 bundled 安装 | ADR-030 |
+| T-CU-0019 | daily-ops | 同机多会话并行推进 Issue（会话、阶段认领、worktree） | CollabI1–I5（collaboration.intent） |
+| T-CU-0020 | onboarding | 状态移到本机工作目录（workspace_id） | CollabI8 / CollabI9 |
+| T-CU-0021 | daily-ops | 生成项目进度上下文（popsicle context / run note） | CollabI10 |
 
 ## 命名约定
 
@@ -63,12 +66,12 @@ task 文件命名：`<旅程阶段>/<动词-名词-短语>.md`（小写连字符
 
 ## 健康度统计
 
-> 由 living-doc-author 在重跑时刷新（doc-sync-weekly · PROJ-96 · 2026-07-08）。
+> 由 living-doc-author 在重跑时刷新（living-docs · PROJ-97 · 2026-12-01）。
 
 | 旅程阶段 | Task 数 | 平均行数 | 上次更新最久的 task | 未引用的 task |
 |---|---|---|---|---|
-| onboarding | 6 | 47 | T-CU-0001（29 天前）| 无 |
-| daily-ops | 7 | 49 | T-CU-0002–0004（29 天前）| 无 |
-| troubleshooting | 1 | 46 | T-CU-0005（29 天前）| 无 |
-| admin | 1 | 46 | T-CU-0006（29 天前）| 无 |
-| lifecycle | 3 | 42 | T-CU-0007（28 天前）| 无 |
+| onboarding | 7 | 61 | T-CU-0001（约 175 天前）| 无 |
+| daily-ops | 9 | 67 | T-CU-0002–0004（约 175 天前）| 无 |
+| troubleshooting | 1 | 59 | T-CU-0005（约 175 天前）| 无 |
+| admin | 1 | 59 | T-CU-0006（约 175 天前）| 无 |
+| lifecycle | 3 | 54 | T-CU-0007（约 174 天前）| 无 |

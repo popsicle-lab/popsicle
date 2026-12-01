@@ -367,3 +367,95 @@ intent WorkflowHelpCenterBrowsable(r: WorkflowHelpCenterResult) {
   ensure r.skillsListed' == true
   ensure r.issueStageContext' == true
 }
+
+// ---- Examples（strict S0002；Bool 结果类型取 false→true 验收路径）----
+
+example InitShowsNextStep "InitShowsNextStep 验收路径" {
+  given:  { r.workspaceReady: true, r.hasNextStep: false }
+  expect: { r.hasNextStep': true }
+}
+
+example IssueStartCreatesRun "IssueStartCreatesRun 验收路径" {
+  given:  { r.runCreated: false, r.specLocked: false, r.hasRunId: false }
+  expect: { r.runCreated': true, r.specLocked': true, r.hasRunId': true }
+}
+
+example DocCommandWritesArtifact "DocCommandWritesArtifact 验收路径" {
+  given:  { r.artifactFileExists: false, r.documentRowExists: false, r.hasDocId: false }
+  expect: { r.artifactFileExists': true, r.documentRowExists': true, r.hasDocId': true }
+}
+
+example StageAdvanceReflectsState "StageAdvanceReflectsState 验收路径" {
+  given:  { r.previousCompleted: false, r.downstreamReady: false, r.statusReflectsState: false }
+  expect: { r.previousCompleted': true, r.downstreamReady': true, r.statusReflectsState': true }
+}
+
+example ErrorsAreActionable "ErrorsAreActionable 验收路径" {
+  given:  { r.hasCategory: false, r.hasObjectRef: false, r.hasNextStep: false }
+  expect: { r.hasCategory': true, r.hasObjectRef': true, r.hasNextStep': true }
+}
+
+example AdminCommandsAreExplicit "AdminCommandsAreExplicit 验收路径" {
+  given:  { r.underAdminTree: false, r.explicitWorkspace: false }
+  expect: { r.underAdminTree': true, r.explicitWorkspace': true }
+}
+
+example SelfHostedWorkflowSmokePasses "SelfHostedWorkflowSmokePasses 验收路径" {
+  given:  { r.issueCreated: false, r.runStarted: false, r.nextSuggested: false, r.docCreated: false, r.stageCompleted: false, r.statusReadable: false }
+  expect: { r.issueCreated': true, r.runStarted': true, r.nextSuggested': true, r.docCreated': true, r.stageCompleted': true, r.statusReadable': true }
+}
+
+example BinaryProvenanceVisible "BinaryProvenanceVisible 验收路径" {
+  given:  { r.hasExecutablePath: false, r.hasWorkspaceRoot: false, r.hasExpectedWorkspaceBinary: false, r.currentWorkspaceBinaryMatch: false }
+  expect: { r.hasExecutablePath': true, r.hasWorkspaceRoot': true, r.hasExpectedWorkspaceBinary': true, r.currentWorkspaceBinaryMatch': true }
+}
+
+example ProjectRegistryOverridesWorkspace "ProjectRegistryOverridesWorkspace 验收路径" {
+  given:  { r.addSucceeded: false, r.useSetsDefault: false, r.projectFlagResolves: false }
+  expect: { r.addSucceeded': true, r.useSetsDefault': true, r.projectFlagResolves': true }
+}
+
+example UiProjectOpenPersistsRecents "UiProjectOpenPersistsRecents 验收路径" {
+  given:  { r.globalConfigWritten: false, r.lastOpenedAtSet: false, r.recentsIncludeProject: false }
+  expect: { r.globalConfigWritten': true, r.lastOpenedAtSet': true, r.recentsIncludeProject': true }
+}
+
+example InitInstallsEmbeddedIntentCoder "InitInstallsEmbeddedIntentCoder 验收路径" {
+  given:  { r.moduleDirExists: false, r.skillsTreePresent: false, r.intentValidateToolPresent: false, r.doctorReportsModuleVersion: false }
+  expect: { r.moduleDirExists': true, r.skillsTreePresent': true, r.intentValidateToolPresent': true, r.doctorReportsModuleVersion': true }
+}
+
+example MacosDmgInstallExposesCli "MacosDmgInstallExposesCli 验收路径" {
+  given:  { r.cliOnPath: false, r.doctorOk: false, r.initWorksInFreshDir: false }
+  expect: { r.cliOnPath': true, r.doctorOk': true, r.initWorksInFreshDir': true }
+}
+
+example IssueExportMarkdownBrief "IssueExportMarkdownBrief 验收路径" {
+  given:  { r.respectsFilters: false, r.hasMarkdownBody: false, r.includesTaskLinks: false }
+  expect: { r.respectsFilters': true, r.hasMarkdownBody': true, r.includesTaskLinks': true }
+}
+
+example IssueTaskLinksMutable "IssueTaskLinksMutable 验收路径" {
+  given:  { r.linksUpdated: false, r.linkedCount: false, r.taskFileValidated: false }
+  expect: { r.linksUpdated': true, r.linkedCount': true, r.taskFileValidated': true }
+}
+
+example ProjectContextEditableInSettings "ProjectContextEditableInSettings 验收路径" {
+  given:  { r.pathFixed: false, r.readWriteOk: false, r.savedToRepo: false }
+  expect: { r.pathFixed': true, r.readWriteOk': true, r.savedToRepo': true }
+}
+
+example WeeklyHealthCheckPipeline "WeeklyHealthCheckPipeline 验收路径" {
+  given:  { r.pipelineInstalled: false, r.stageRunnable: false, r.noRequiresApproval: false }
+  expect: { r.pipelineInstalled': true, r.stageRunnable': true, r.noRequiresApproval': true }
+}
+
+example AgentContextIncludesProjectContext "AgentContextIncludesProjectContext 验收路径" {
+  given:  { r.includesPreferences: false, r.includesProjectContext: false, r.respectsInjectFlag: false }
+  expect: { r.includesPreferences': true, r.includesProjectContext': true, r.respectsInjectFlag': true }
+}
+
+example WorkflowHelpCenterBrowsable "WorkflowHelpCenterBrowsable 验收路径" {
+  given:  { r.catalogLoads: false, r.pipelinesListed: false, r.skillsListed: false, r.issueStageContext: false }
+  expect: { r.catalogLoads': true, r.pipelinesListed': true, r.skillsListed': true, r.issueStageContext': true }
+}

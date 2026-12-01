@@ -1,6 +1,7 @@
 # PDR-002: 手机需求 Chat Intake 与立项派活
 
-> **Status**: Proposed
+> **Status**: Superseded
+> **Superseded-By**: PDR-003
 > **Date**: 2026-07-07
 > **Target Product**: `agent-runtime`
 > **Decision Type**: Product Decision Record (PDR)
@@ -113,7 +114,7 @@ P8（PROJ-92）仅支持对 **已有 Issue Key** 远程派活。用户日常在 
 
 ## Approval
 
-- **Status**: Accepted
+- **Status**: Superseded（Superseded-By: PDR-003）
 - **Approved by**: PROJ-95 feature-delivery
 - **Approval date**: 2026-07-07
 
