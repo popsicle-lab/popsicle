@@ -101,6 +101,23 @@ pub enum Command {
         key: String,
         spec_id: String,
         pipeline: String,
+        /// `--worktree [--path <dir>]`: `Some(path)`, path empty for the default.
+        worktree: Option<String>,
+    },
+    SessionStart {
+        label: String,
+    },
+    SessionList,
+    SessionEnd {
+        session: Option<String>,
+    },
+    StageClaim {
+        run_id: String,
+        stage: String,
+    },
+    StageRelease {
+        run_id: String,
+        stage: String,
     },
     DocCreate {
         skill: String,
@@ -357,6 +374,21 @@ pub trait CliDomain {
         spec_id: &str,
         pipeline: &str,
     ) -> Result<IssueStartResult, CliError>;
+    /// `issue start --worktree`: fields include `worktree_path` and `branch`.
+    fn start_issue_in_worktree(
+        &mut self,
+        key: &str,
+        pipeline: &str,
+        path: &str,
+    ) -> Result<(IssueStartResult, BTreeMap<String, String>), CliError> {
+        let _ = (key, pipeline, path);
+        Err(not_workspace("issue start --worktree"))
+    }
+    /// Session and claim commands (ADR-035); each returns response fields.
+    fn session_command(&mut self, command: &Command) -> Result<CommandResponse, CliError> {
+        let _ = command;
+        Err(not_workspace("session"))
+    }
     fn create_doc(
         &mut self,
         skill: &str,
@@ -585,6 +617,31 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 key: key.clone(),
                 spec_id: String::new(),
                 pipeline: flag_value_or(args, "--pipeline", ""),
+                worktree: args
+                    .iter()
+                    .any(|a| a == "--worktree")
+                    .then(|| flag_value_or(args, "--path", "")),
+            })
+        }
+        "session" if args.get(1).map(String::as_str) == Some("start") => {
+            Ok(Command::SessionStart {
+                label: flag_value_or(args, "--label", ""),
+            })
+        }
+        "session" if args.get(1).map(String::as_str) == Some("list") && args.len() == 2 => {
+            Ok(Command::SessionList)
+        }
+        "session" if args.get(1).map(String::as_str) == Some("end") => Ok(Command::SessionEnd {
+            session: optional_flag_value(args, "--session"),
+        }),
+        "pipeline" if args.get(1).map(String::as_str) == Some("claim") => Ok(Command::StageClaim {
+            run_id: flag_value(args, "--run")?,
+            stage: flag_value(args, "--stage")?,
+        }),
+        "pipeline" if args.get(1).map(String::as_str) == Some("release") => {
+            Ok(Command::StageRelease {
+                run_id: flag_value(args, "--run")?,
+                stage: flag_value(args, "--stage")?,
             })
         }
         "doc" if args.get(1).map(String::as_str) == Some("create") => {
@@ -876,9 +933,15 @@ pub fn run_command<D: CliDomain>(
             key,
             spec_id,
             pipeline,
+            worktree,
         } => {
-            let result = domain.start_issue(&key, &spec_id, &pipeline)?;
-            let mut fields = BTreeMap::new();
+            let (result, mut fields) = match &worktree {
+                Some(path) => domain.start_issue_in_worktree(&key, &pipeline, path)?,
+                None => (
+                    domain.start_issue(&key, &spec_id, &pipeline)?,
+                    BTreeMap::new(),
+                ),
+            };
             fields.insert("key".into(), key);
             fields.insert("run_id".into(), result.run_id);
             fields.insert("run_created".into(), result.run_created.to_string());
@@ -887,12 +950,21 @@ pub fn run_command<D: CliDomain>(
             if !result.agent_context.is_empty() {
                 fields.insert("agent_context".into(), result.agent_context);
             }
+            let next = match fields.get("worktree_path") {
+                Some(path) => format!("cd {path} && popsicle pipeline next --run <run_id>"),
+                None => "popsicle pipeline next --run <run_id>".into(),
+            };
             Ok(CommandResponse {
                 status: "ok",
-                next_step: Some("popsicle pipeline next --run <run_id>".into()),
+                next_step: Some(next),
                 fields,
             })
         }
+        Command::SessionStart { .. }
+        | Command::SessionList
+        | Command::SessionEnd { .. }
+        | Command::StageClaim { .. }
+        | Command::StageRelease { .. } => domain.session_command(&command),
         Command::DocCreate {
             skill,
             title,
@@ -1305,7 +1377,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "issue create --type <product|technical|bug|idea> --title <t> --product <products-dir-name> [--pipeline <name>] [--tasks T1,T2] [--proposed-task <title|journey>] [--priority <p>] [--description <d>]",
     "issue list",
     "issue show <key>",
-    "issue start <key> [--spec <spec-id>] [--pipeline <name>]",
+    "issue start <key> [--spec <spec-id>] [--pipeline <name>] [--worktree [--path <dir>]]",
     "issue close <key>",
     "issue link <key> --tasks T1,T2 [--replace] [--drop-proposed]",
     "pipeline status --run <run_id>",
@@ -1319,6 +1391,11 @@ pub const COMMAND_USAGE: &[&str] = &[
     "admin sync-intent-coder",
     "admin sync-project-config",
     "admin checkpoint [--workspace <path>]",
+    "session start [--label <name>]",
+    "session list",
+    "session end [--session <id>]",
+    "pipeline claim --run <run_id> --stage <stage>",
+    "pipeline release --run <run_id> --stage <stage>",
     "project list",
     "project add <path> [--name <n>]",
     "project use <name|path>",

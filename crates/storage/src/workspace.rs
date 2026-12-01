@@ -80,6 +80,32 @@ pub struct RunRow {
     pub created_at: String,
 }
 
+/// An agent or terminal working on the workspace (ADR-035).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionRow {
+    pub id: String,
+    pub label: String,
+    /// Local user (personal edition) or team member.
+    pub owner: String,
+    pub pid: i64,
+    pub host: String,
+    pub started_at: String,
+    pub last_seen_at: String,
+    pub ended_at: Option<String>,
+}
+
+/// A lease on one stage of a run held by a session (ADR-035).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClaimRow {
+    pub id: String,
+    pub run_id: String,
+    pub stage: String,
+    pub session_id: String,
+    pub claimed_at: String,
+    pub expires_at: String,
+    pub released_at: Option<String>,
+}
+
 /// Pipeline progress of a run (ADR-034: stage state lives in the state db).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunStateRow {

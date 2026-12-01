@@ -205,15 +205,25 @@ removed (see below).
 - `popsicle issue create --type <t> --title "<t>" --spec <spec-id> [--pipeline <name>] [--priority <p>] [--description "<d>"] [--tasks T1,T2] [--proposed-task "title\|journey"]`（`--epic-task` 已废弃）
 - `popsicle issue list`
 - `popsicle issue show <key>`
-- `popsicle issue start <key> [--spec <spec-id>] [--pipeline <name>]`
+- `popsicle issue start <key> [--spec <spec-id>] [--pipeline <name>] [--worktree [--path <dir>]]` — `--worktree` creates a git worktree (default `../<repo>.wt/<KEY>`) on branch `idd/<KEY>` for the run; `.popsicle/project.yaml` must be committed
 - `popsicle issue close <key> [--no-run "<reason>"]` — close after the run completes (fails while a run is active; with no completed run, `--no-run` must say why)
 - `popsicle issue link <key> --tasks T1,T2 [--replace] [--drop-proposed]` — add/replace linked tasks after create (proposed→linked promotion)
 
 ### Pipeline
 
 - `popsicle pipeline status --run <run_id>` — stage list with statuses
+- `popsicle pipeline claim --run <run_id> --stage <stage>` / `pipeline release ...` — lease the current stage for your session (TTL `workflow.claim_ttl_minutes`, default 30, renewed by every command the session runs); while another session holds a live claim, `stage complete` fails with `claimed:`
 - `popsicle pipeline next --run <run_id>` — what to do next
 - `popsicle pipeline stage complete <stage> --run <run_id> [--confirm]` — complete a stage; `--confirm` required for stages with `requires_approval`. **Two independent axes gate completion**: (1) the **machine gate axis** — if the stage declares `gate:` in its pipeline yaml, the engine actually runs those checks (e.g. `cargo test` exit code, `baseline.yaml` number recompute, `realized_by` resolvable) BEFORE anything else and **`approval_mode: auto` cannot bypass them**; a failure returns `gate:<stage>:<name> — <evidence>`. (2) the **human approval axis** — `requires_approval` + `approval_mode`. Fix the gate condition, don't try to skip it.
+
+### Session（ADR-035）
+
+- `popsicle session start [--label <name>]` — register this agent / terminal; then `export POPSICLE_SESSION=<id>`
+- `popsicle session list` — open sessions with their live claims
+- `popsicle session end [--session <id>]` — end a session and release its claims
+
+Parallel work: one issue per worktree (`issue start <KEY> --worktree`), one session per agent; claim a stage before
+working on it so other sessions see it in `pipeline next` (`claimed_by`, `lease_expires_at`).
 
 ### Document
 

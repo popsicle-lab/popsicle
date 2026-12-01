@@ -16,9 +16,9 @@ use skill_runtime::pipeline_session::PipelineSession;
 use skill_runtime::{Issue, IssueType};
 use storage::Counter;
 use storage::{
-    DocCheckRow, DocCreateRow, DocumentRow, IssueRow, IssueTaskLink, PipelineStatusRow, RunRow,
-    RunStartRow, RunStateRow, SqliteStateDb, StageCompleteRow, StageRow, StateRead, WorkspaceError,
-    WorkspaceStore, WriteTx,
+    ClaimRow, DocCheckRow, DocCreateRow, DocumentRow, IssueRow, IssueTaskLink, PipelineStatusRow,
+    RunRow, RunStartRow, RunStateRow, SessionRow, SqliteStateDb, StageCompleteRow, StageRow,
+    StateRead, WorkspaceError, WorkspaceStore, WriteTx,
 };
 
 use crate::global_config::{
@@ -436,6 +436,19 @@ impl LocalWorkspace {
         };
         let root = &self.workspace.root;
         let run_docs = self.run_documents(run_id)?;
+        if let Some((claim, label)) = self.stage_claim(run_id, &def.name)? {
+            out.insert("claimed_by".into(), claim.session_id);
+            out.insert("claimed_by_label".into(), label);
+            out.insert("lease_expires_at".into(), claim.expires_at);
+        }
+        if let Some(run) = self.run_row(run_id)? {
+            if let Some(path) = run.worktree_path {
+                out.insert("worktree_path".into(), path);
+            }
+            if let Some(branch) = run.branch {
+                out.insert("branch".into(), branch);
+            }
+        }
         let rel = |p: &Path| {
             p.strip_prefix(root)
                 .unwrap_or(p)
@@ -978,84 +991,7 @@ impl WorkspaceStore for LocalWorkspace {
         spec_id: &str,
         pipeline: &str,
     ) -> Result<RunStartRow, WorkspaceError> {
-        let issue = self.get_issue(key)?;
-        if let Some(active) = self.active_run_id(key)? {
-            return Err(WorkspaceError::InvalidState(format!(
-                "active-run:{active}:complete or cancel the active run before starting another"
-            )));
-        }
-        let lock_key = issue.product_id.clone();
-        if !spec_id.is_empty() && spec_id != lock_key {
-            return Err(WorkspaceError::InvalidState(format!(
-                "product-lock:{}:{}:omit --spec/--product or pass the issue product",
-                lock_key, spec_id
-            )));
-        }
-        let resolved_spec = lock_key;
-        let issue_domain = issue_row_to_domain(&issue);
-        let pipeline_name = canonical_pipeline_name(if pipeline.is_empty() {
-            issue_domain
-                .resolved_pipeline()
-                .ok_or_else(|| WorkspaceError::InvalidState("no resolvable pipeline".into()))?
-        } else {
-            pipeline
-        })
-        .to_string();
-        if is_migration_slice_delivery(&pipeline_name)
-            || crate::pipeline_taxonomy::is_feature_delivery(&pipeline_name)
-        {
-            let links = self.list_issue_tasks(key)?;
-            crate::pipeline_gate::validate_slice_delivery_start(
-                &self.workspace.root,
-                &issue.product_id,
-                &issue.description,
-                &links,
-            )?;
-        }
-        let pipeline_def = load_pipeline_def(&self.workspace, &pipeline_name)?;
-        let workspace = self.workspace.clone();
-        let run_id = self.write(|tx| {
-            // Re-checked under the write lock: two concurrent `issue start`
-            // calls serialize here, so at most one run becomes active (I1).
-            if let Some(active) = active_run(tx, &workspace, key)? {
-                return Err(WorkspaceError::InvalidState(format!(
-                    "active-run:{active}:complete or cancel the active run before starting another"
-                )));
-            }
-            let mut issue = tx
-                .get_issue(key)?
-                .ok_or_else(|| WorkspaceError::NotFound(key.into()))?;
-            let run_id = ulid::Ulid::generate().to_string();
-            let span_sink = crate::telemetry_bridge::session_span_sink(&workspace.root, key);
-            let mut session =
-                PipelineSession::new_pending(&run_id, pipeline_def).with_span_sink(span_sink);
-            session.start().map_err(|e| {
-                WorkspaceError::InvalidState(format!("pipeline start failed: {e:?}"))
-            })?;
-            let (base_sha, _) = crate::gate::head_commit(&workspace.root);
-            tx.insert_run(
-                &RunRow {
-                    run_id: run_id.clone(),
-                    issue_key: key.to_string(),
-                    pipeline_name,
-                    spec_id: resolved_spec.clone(),
-                    spec_locked: true,
-                    base_sha: base_sha.unwrap_or_default(),
-                    branch: None,
-                    worktree_path: None,
-                    created_at: storage::time::now_rfc3339(),
-                },
-                &initial_run_state(&session),
-            )?;
-            issue.status = "in_progress".into();
-            issue.spec_id = resolved_spec;
-            tx.put_issue(&issue)?;
-            Ok(run_id)
-        })?;
-        Ok(RunStartRow {
-            run_id,
-            spec_locked: true,
-        })
+        self.start_run(key, spec_id, pipeline, None)
     }
 
     fn create_doc(
@@ -1281,6 +1217,16 @@ impl WorkspaceStore for LocalWorkspace {
                 .unwrap_or_default(),
             None => String::new(),
         };
+        let caller = current_session_id();
+        self.read(|db| {
+            ensure_may_complete(
+                db,
+                run_id,
+                stage,
+                &storage::time::now_rfc3339(),
+                caller.as_deref(),
+            )
+        })?;
         self.require_stage_documents(&session, idx, run_id, stage)?;
         self.require_boundary(&session, run_id, stage)?;
         let gates = session
@@ -1369,12 +1315,437 @@ impl WorkspaceStore for LocalWorkspace {
                     "stage-moved:{stage}:another session completed `{stage}` meanwhile; run `popsicle pipeline status --run {run_id}`"
                 )));
             }
-            save_session(tx, &session, Some(completion))
+            let now = storage::time::now_rfc3339();
+            ensure_may_complete(tx, run_id, stage, &now, caller.as_deref())?;
+            save_session(tx, &session, Some(completion))?;
+            tx.release_claims(run_id, stage, &now)
         })?;
         let snap = session.snapshot();
         Ok(StageCompleteRow {
             current_stage: snap.current_stage_name().unwrap_or("done").into(),
             downstream_ready: snap.run_status != PipelineRunStatus::RunCompleted,
+        })
+    }
+}
+
+/// `POPSICLE_SESSION`, when set: the session this process acts for.
+pub fn current_session_id() -> Option<String> {
+    std::env::var("POPSICLE_SESSION")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn local_user() -> String {
+    std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .unwrap_or_else(|_| "unknown".into())
+}
+
+fn local_host() -> String {
+    std::env::var("HOSTNAME")
+        .ok()
+        .filter(|h| !h.is_empty())
+        .or_else(|| fs::read_to_string("/etc/hostname").ok())
+        .map(|h| h.trim().to_string())
+        .unwrap_or_else(|| "localhost".into())
+}
+
+/// CollabI4: a stage can be completed only when nobody holds a live claim on
+/// it, or the caller's session does.
+fn ensure_may_complete(
+    db: &impl StateRead,
+    run_id: &str,
+    stage: &str,
+    now: &str,
+    caller: Option<&str>,
+) -> Result<(), WorkspaceError> {
+    let Some(claim) = db.live_claim(run_id, stage, now)? else {
+        return Ok(());
+    };
+    if Some(claim.session_id.as_str()) == caller {
+        return Ok(());
+    }
+    let label = db
+        .get_session(&claim.session_id)?
+        .map(|s| s.label)
+        .unwrap_or_default();
+    Err(WorkspaceError::InvalidState(format!(
+        "claimed:{stage}:session {} ({label}) holds `{stage}` until {}; wait for it to release or expire, or run as that session (POPSICLE_SESSION={})",
+        claim.session_id, claim.expires_at, claim.session_id
+    )))
+}
+
+impl LocalWorkspace {
+    fn claim_ttl_secs(&self) -> i64 {
+        i64::from(
+            load_project_config(&self.workspace.root)
+                .map(|c| c.workflow.claim_ttl_minutes)
+                .unwrap_or(30),
+        ) * 60
+    }
+
+    fn lease_until(&self) -> String {
+        storage::time::rfc3339(storage::time::unix_now() + self.claim_ttl_secs())
+    }
+
+    /// `session start`: register a session for this agent / terminal.
+    pub fn start_session(&mut self, label: &str) -> Result<SessionRow, WorkspaceError> {
+        let now = storage::time::now_rfc3339();
+        let row = SessionRow {
+            id: ulid::Ulid::generate().to_string(),
+            label: label.to_string(),
+            owner: local_user(),
+            pid: i64::from(std::os::unix::process::parent_id()),
+            host: local_host(),
+            started_at: now.clone(),
+            last_seen_at: now.clone(),
+            ended_at: None,
+        };
+        self.write(|tx| {
+            tx.insert_session(&row)?;
+            tx.record_activity(
+                &now,
+                &row.id,
+                None,
+                None,
+                None,
+                "session.start",
+                Some(label),
+            )
+        })?;
+        Ok(row)
+    }
+
+    /// Open sessions and the live claims, for `session list`.
+    pub fn session_overview(&self) -> Result<(Vec<SessionRow>, Vec<ClaimRow>), WorkspaceError> {
+        let now = storage::time::now_rfc3339();
+        self.read(|db| Ok((db.open_sessions()?, db.live_claims(&now)?)))
+    }
+
+    /// `session end`: close the session and release its claims.
+    pub fn end_session(&mut self, id: &str) -> Result<(), WorkspaceError> {
+        let now = storage::time::now_rfc3339();
+        self.write(|tx| {
+            tx.get_session(id)?
+                .ok_or_else(|| WorkspaceError::NotFound(format!("session {id}")))?;
+            tx.end_session(id, &now)?;
+            tx.record_activity(&now, id, None, None, None, "session.end", None)
+        })
+    }
+
+    /// Keep the current session alive and renew its claims (every command
+    /// run with `POPSICLE_SESSION` calls this).
+    pub fn heartbeat(&mut self) -> Result<(), WorkspaceError> {
+        let Some(id) = current_session_id() else {
+            return Ok(());
+        };
+        if self.db.is_none() {
+            return Ok(());
+        }
+        let now = storage::time::now_rfc3339();
+        let until = self.lease_until();
+        self.write(|tx| tx.heartbeat(&id, &now, &until))
+    }
+
+    fn require_session(&self) -> Result<String, WorkspaceError> {
+        let id = current_session_id().ok_or_else(|| {
+            WorkspaceError::InvalidState(
+                "no-session:claims belong to a session: run `popsicle session start --label <name>` and export POPSICLE_SESSION".into(),
+            )
+        })?;
+        match self.read(|db| db.get_session(&id))? {
+            Some(s) if s.ended_at.is_none() => Ok(id),
+            _ => Err(WorkspaceError::InvalidState(format!(
+                "no-session:session {id} is unknown or ended; run `popsicle session start` and export the new POPSICLE_SESSION"
+            ))),
+        }
+    }
+
+    /// `pipeline claim`: lease the current stage of a run (CollabI2).
+    pub fn claim_stage(&mut self, run_id: &str, stage: &str) -> Result<ClaimRow, WorkspaceError> {
+        let session = self.require_session()?;
+        let current = self.session(run_id)?;
+        let snap = current.snapshot();
+        let current_name = snap.current_stage_name().unwrap_or("");
+        if current_name != stage {
+            return Err(WorkspaceError::InvalidState(format!(
+                "current stage is `{current_name}`, not `{stage}`"
+            )));
+        }
+        let now = storage::time::now_rfc3339();
+        let until = self.lease_until();
+        let issue_key = self.issue_key_for_run(run_id);
+        self.write(|tx| {
+            if let Some(live) = tx.live_claim(run_id, stage, &now)? {
+                if live.session_id != session {
+                    ensure_may_complete(tx, run_id, stage, &now, Some(&session))?;
+                }
+                tx.set_claim_expiry(&live.id, &until)?;
+                return Ok(ClaimRow {
+                    expires_at: until.clone(),
+                    ..live
+                });
+            }
+            let claim = ClaimRow {
+                id: ulid::Ulid::generate().to_string(),
+                run_id: run_id.to_string(),
+                stage: stage.to_string(),
+                session_id: session.clone(),
+                claimed_at: now.clone(),
+                expires_at: until.clone(),
+                released_at: None,
+            };
+            tx.insert_claim(&claim)?;
+            tx.record_activity(
+                &now,
+                &session,
+                issue_key.as_deref(),
+                Some(run_id),
+                Some(stage),
+                "stage.claim",
+                None,
+            )?;
+            Ok(claim)
+        })
+    }
+
+    /// `pipeline release`: give up the caller's claim on a stage.
+    pub fn release_stage(&mut self, run_id: &str, stage: &str) -> Result<(), WorkspaceError> {
+        let session = self.require_session()?;
+        let now = storage::time::now_rfc3339();
+        let issue_key = self.issue_key_for_run(run_id);
+        self.write(|tx| {
+            ensure_may_complete(tx, run_id, stage, &now, Some(&session))?;
+            tx.release_claims(run_id, stage, &now)?;
+            tx.record_activity(
+                &now,
+                &session,
+                issue_key.as_deref(),
+                Some(run_id),
+                Some(stage),
+                "stage.release",
+                None,
+            )
+        })
+    }
+
+    /// The live claim on a stage, with the holder's label.
+    pub fn stage_claim(
+        &self,
+        run_id: &str,
+        stage: &str,
+    ) -> Result<Option<(ClaimRow, String)>, WorkspaceError> {
+        let now = storage::time::now_rfc3339();
+        self.read(|db| {
+            Ok(match db.live_claim(run_id, stage, &now)? {
+                Some(c) => {
+                    let label = db
+                        .get_session(&c.session_id)?
+                        .map(|s| s.label)
+                        .unwrap_or_default();
+                    Some((c, label))
+                }
+                None => None,
+            })
+        })
+    }
+
+    /// `issue start --worktree [--path]`: create a git worktree on branch
+    /// `idd/<KEY>` (default `../<repo>.wt/<KEY>`) and start the run there.
+    pub fn start_run_in_worktree(
+        &mut self,
+        key: &str,
+        spec_id: &str,
+        pipeline: &str,
+        path: Option<&str>,
+    ) -> Result<(RunStartRow, WorktreeSpec), WorkspaceError> {
+        let _ = self.get_issue(key)?;
+        if let Some(active) = self.active_run_id(key)? {
+            return Err(WorkspaceError::InvalidState(format!(
+                "active-run:{active}:complete or cancel the active run before starting another"
+            )));
+        }
+        let root = &self.workspace.root.clone();
+        let committed = ProcessCommand::new("git")
+            .args(["diff", "--quiet", "HEAD", "--", ".popsicle/project.yaml"])
+            .current_dir(root)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+            && ProcessCommand::new("git")
+                .args(["ls-files", "--error-unmatch", ".popsicle/project.yaml"])
+                .current_dir(root)
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false);
+        if !committed {
+            return Err(WorkspaceError::InvalidState(
+                "worktree:project-yaml:commit .popsicle/project.yaml first; the worktree must carry the same workspace_id".into(),
+            ));
+        }
+        let repo = crate::global_config::derive_project_name(root);
+        let target = match path {
+            Some(p) => PathBuf::from(p),
+            None => root
+                .parent()
+                .unwrap_or(root)
+                .join(format!("{repo}.wt"))
+                .join(key),
+        };
+        let spec = WorktreeSpec {
+            path: target,
+            branch: format!("idd/{key}"),
+        };
+        if let Some(parent) = spec.path.parent() {
+            fs::create_dir_all(parent).map_err(io_err)?;
+        }
+        let out = ProcessCommand::new("git")
+            .arg("worktree")
+            .arg("add")
+            .arg("-b")
+            .arg(&spec.branch)
+            .arg(&spec.path)
+            .arg("HEAD")
+            .current_dir(root)
+            .output()
+            .map_err(io_err)?;
+        if !out.status.success() {
+            return Err(WorkspaceError::InvalidState(format!(
+                "worktree:git:`git worktree add -b {} {}` failed: {}",
+                spec.branch,
+                spec.path.display(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            )));
+        }
+        let spec = WorktreeSpec {
+            path: fs::canonicalize(&spec.path).unwrap_or(spec.path),
+            branch: spec.branch,
+        };
+        match self.start_run(key, spec_id, pipeline, Some(&spec)) {
+            Ok(run) => {
+                register_root(
+                    &self.workspace,
+                    RootEntry {
+                        path: spec.path.display().to_string(),
+                        name: repo,
+                        kind: "worktree".into(),
+                    },
+                )?;
+                Ok((run, spec))
+            }
+            Err(e) => {
+                let _ = ProcessCommand::new("git")
+                    .arg("worktree")
+                    .arg("remove")
+                    .arg("--force")
+                    .arg(&spec.path)
+                    .current_dir(root)
+                    .status();
+                let _ = ProcessCommand::new("git")
+                    .args(["branch", "-D", &spec.branch])
+                    .current_dir(root)
+                    .status();
+                Err(e)
+            }
+        }
+    }
+}
+
+/// Where `issue start --worktree` put the run's code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeSpec {
+    pub path: PathBuf,
+    pub branch: String,
+}
+
+impl LocalWorkspace {
+    /// Start a run of `key`; with `worktree`, the run works in that git
+    /// worktree and branch (`issue start --worktree`, ADR-035).
+    pub fn start_run(
+        &mut self,
+        key: &str,
+        spec_id: &str,
+        pipeline: &str,
+        worktree: Option<&WorktreeSpec>,
+    ) -> Result<RunStartRow, WorkspaceError> {
+        let issue = self.get_issue(key)?;
+        if let Some(active) = self.active_run_id(key)? {
+            return Err(WorkspaceError::InvalidState(format!(
+                "active-run:{active}:complete or cancel the active run before starting another"
+            )));
+        }
+        let lock_key = issue.product_id.clone();
+        if !spec_id.is_empty() && spec_id != lock_key {
+            return Err(WorkspaceError::InvalidState(format!(
+                "product-lock:{}:{}:omit --spec/--product or pass the issue product",
+                lock_key, spec_id
+            )));
+        }
+        let resolved_spec = lock_key;
+        let issue_domain = issue_row_to_domain(&issue);
+        let pipeline_name = canonical_pipeline_name(if pipeline.is_empty() {
+            issue_domain
+                .resolved_pipeline()
+                .ok_or_else(|| WorkspaceError::InvalidState("no resolvable pipeline".into()))?
+        } else {
+            pipeline
+        })
+        .to_string();
+        if is_migration_slice_delivery(&pipeline_name)
+            || crate::pipeline_taxonomy::is_feature_delivery(&pipeline_name)
+        {
+            let links = self.list_issue_tasks(key)?;
+            crate::pipeline_gate::validate_slice_delivery_start(
+                &self.workspace.root,
+                &issue.product_id,
+                &issue.description,
+                &links,
+            )?;
+        }
+        let pipeline_def = load_pipeline_def(&self.workspace, &pipeline_name)?;
+        let workspace = self.workspace.clone();
+        let run_id = self.write(|tx| {
+            // Re-checked under the write lock: two concurrent `issue start`
+            // calls serialize here, so at most one run becomes active (I1).
+            if let Some(active) = active_run(tx, &workspace, key)? {
+                return Err(WorkspaceError::InvalidState(format!(
+                    "active-run:{active}:complete or cancel the active run before starting another"
+                )));
+            }
+            let mut issue = tx
+                .get_issue(key)?
+                .ok_or_else(|| WorkspaceError::NotFound(key.into()))?;
+            let run_id = ulid::Ulid::generate().to_string();
+            let span_sink = crate::telemetry_bridge::session_span_sink(&workspace.root, key);
+            let mut session =
+                PipelineSession::new_pending(&run_id, pipeline_def).with_span_sink(span_sink);
+            session.start().map_err(|e| {
+                WorkspaceError::InvalidState(format!("pipeline start failed: {e:?}"))
+            })?;
+            let (base_sha, _) = crate::gate::head_commit(&workspace.root);
+            tx.insert_run(
+                &RunRow {
+                    run_id: run_id.clone(),
+                    issue_key: key.to_string(),
+                    pipeline_name,
+                    spec_id: resolved_spec.clone(),
+                    spec_locked: true,
+                    base_sha: base_sha.unwrap_or_default(),
+                    branch: worktree.map(|w| w.branch.clone()),
+                    worktree_path: worktree.map(|w| w.path.display().to_string()),
+                    created_at: storage::time::now_rfc3339(),
+                },
+                &initial_run_state(&session),
+            )?;
+            issue.status = "in_progress".into();
+            issue.spec_id = resolved_spec;
+            tx.put_issue(&issue)?;
+            Ok(run_id)
+        })?;
+        Ok(RunStartRow {
+            run_id,
+            spec_locked: true,
         })
     }
 }
@@ -1957,10 +2328,12 @@ impl WorkspaceDomain {
         Self::open_with(None)
     }
 
+    /// Open the workspace; a command run with `POPSICLE_SESSION` also renews
+    /// that session's heartbeat and claims (ADR-035).
     pub fn open_with(cli_project: Option<&str>) -> Result<Self, crate::CliError> {
-        LocalWorkspace::open_with(cli_project)
-            .map(|store| Self { store })
-            .map_err(ws_err)
+        let mut store = LocalWorkspace::open_with(cli_project).map_err(ws_err)?;
+        store.heartbeat().map_err(ws_err)?;
+        Ok(Self { store })
     }
 
     /// Open for `popsicle init`: when no `.popsicle/` exists anywhere up the
@@ -2150,11 +2523,30 @@ impl crate::CliDomain for WorkspaceDomain {
         no_run: Option<&str>,
     ) -> Result<BTreeMap<String, String>, crate::CliError> {
         let issue = self.store.close_issue(key, no_run).map_err(ws_err)?;
-        Ok(BTreeMap::from([
-            ("key".into(), issue.key),
+        let mut fields = BTreeMap::from([
+            ("key".into(), issue.key.clone()),
             ("issue_status".into(), issue.status),
             ("title".into(), issue.title),
-        ]))
+        ]);
+        let worktrees: Vec<String> = self
+            .store
+            .read(|db| db.runs_for_issue(&issue.key))
+            .map_err(ws_err)?
+            .into_iter()
+            .filter_map(|r| r.worktree_path)
+            .filter(|p| Path::new(p).is_dir())
+            .collect();
+        if !worktrees.is_empty() {
+            fields.insert(
+                "worktree_cleanup".into(),
+                worktrees
+                    .iter()
+                    .map(|p| format!("git worktree remove {p}"))
+                    .collect::<Vec<_>>()
+                    .join(" && "),
+            );
+        }
+        Ok(fields)
     }
 
     fn link_issue_tasks(
@@ -2193,6 +2585,131 @@ impl crate::CliDomain for WorkspaceDomain {
             has_run_id: !run.run_id.is_empty(),
             run_id: run.run_id,
             agent_context,
+        })
+    }
+
+    fn start_issue_in_worktree(
+        &mut self,
+        key: &str,
+        pipeline: &str,
+        path: &str,
+    ) -> Result<(crate::IssueStartResult, BTreeMap<String, String>), crate::CliError> {
+        let (run, spec) = self
+            .store
+            .start_run_in_worktree(key, "", pipeline, (!path.is_empty()).then_some(path))
+            .map_err(ws_err)?;
+        let agent_context = crate::project_config::agent_prompt_context(&self.store.workspace.root);
+        let fields = BTreeMap::from([
+            ("worktree_path".into(), spec.path.display().to_string()),
+            ("branch".into(), spec.branch),
+        ]);
+        Ok((
+            crate::IssueStartResult {
+                run_created: true,
+                spec_locked: run.spec_locked,
+                has_run_id: !run.run_id.is_empty(),
+                run_id: run.run_id,
+                agent_context,
+            },
+            fields,
+        ))
+    }
+
+    fn session_command(
+        &mut self,
+        command: &crate::Command,
+    ) -> Result<crate::CommandResponse, crate::CliError> {
+        use crate::Command;
+        let store = &mut self.store;
+        let (fields, next): (BTreeMap<String, String>, String) = match command {
+            Command::SessionStart { label } => {
+                let row = store.start_session(label).map_err(ws_err)?;
+                (
+                    BTreeMap::from([
+                        ("session_id".into(), row.id.clone()),
+                        ("label".into(), row.label),
+                        ("owner".into(), row.owner),
+                        ("host".into(), row.host),
+                        ("started_at".into(), row.started_at),
+                    ]),
+                    format!("export POPSICLE_SESSION={}", row.id),
+                )
+            }
+            Command::SessionList => {
+                let (sessions, claims) = store.session_overview().map_err(ws_err)?;
+                let mut fields = BTreeMap::from([("count".into(), sessions.len().to_string())]);
+                for (i, s) in sessions.iter().enumerate() {
+                    let held: Vec<String> = claims
+                        .iter()
+                        .filter(|c| c.session_id == s.id)
+                        .map(|c| format!("{}:{}", c.run_id, c.stage))
+                        .collect();
+                    for (k, v) in [
+                        ("id", s.id.clone()),
+                        ("label", s.label.clone()),
+                        ("owner", s.owner.clone()),
+                        ("host", s.host.clone()),
+                        ("last_seen_at", s.last_seen_at.clone()),
+                        ("claims", held.join(",")),
+                    ] {
+                        fields.insert(format!("session_{i}_{k}"), v);
+                    }
+                }
+                (
+                    fields,
+                    "popsicle pipeline claim --run <run_id> --stage <stage>".into(),
+                )
+            }
+            Command::SessionEnd { session } => {
+                let id = session.clone().or_else(current_session_id).ok_or_else(|| {
+                    crate::CliError::actionable(
+                        "invalid-args",
+                        "session end",
+                        "pass --session <id> or set POPSICLE_SESSION",
+                        "no session to end",
+                    )
+                })?;
+                store.end_session(&id).map_err(ws_err)?;
+                (
+                    BTreeMap::from([("ended".into(), id)]),
+                    "unset POPSICLE_SESSION".into(),
+                )
+            }
+            Command::StageClaim { run_id, stage } => {
+                let claim = store.claim_stage(run_id, stage).map_err(ws_err)?;
+                (
+                    BTreeMap::from([
+                        ("run_id".into(), claim.run_id),
+                        ("stage".into(), claim.stage),
+                        ("claimed_by".into(), claim.session_id),
+                        ("lease_expires_at".into(), claim.expires_at),
+                    ]),
+                    format!("popsicle pipeline next --run {run_id}"),
+                )
+            }
+            Command::StageRelease { run_id, stage } => {
+                store.release_stage(run_id, stage).map_err(ws_err)?;
+                (
+                    BTreeMap::from([
+                        ("run_id".into(), run_id.clone()),
+                        ("released".into(), stage.clone()),
+                    ]),
+                    format!("popsicle pipeline next --run {run_id}"),
+                )
+            }
+            other => {
+                return Err(crate::CliError::actionable(
+                    "invalid-args",
+                    "session",
+                    "popsicle help",
+                    format!("{other:?} is not a session command"),
+                ))
+            }
+        };
+        Ok(crate::CommandResponse {
+            status: "ok",
+            next_step: Some(next),
+            fields,
         })
     }
 
@@ -2487,7 +3004,18 @@ impl crate::CliDomain for WorkspaceDomain {
             "state_path".into(),
             self.store.workspace.state.display().to_string(),
         );
-        let warnings = shared_id_warnings(&self.store.workspace);
+        let mut warnings = shared_id_warnings(&self.store.workspace);
+        let missing: Vec<String> = load_roots(&self.store.workspace)
+            .into_iter()
+            .filter(|r| r.kind == "worktree" && !Path::new(&r.path).is_dir())
+            .map(|r| r.path)
+            .collect();
+        if !missing.is_empty() {
+            warnings.push(format!(
+                "worktree-missing:{} no longer exist; run `git worktree prune`",
+                missing.join(", ")
+            ));
+        }
         if !warnings.is_empty() {
             fields.insert("warnings".into(), warnings.join("; "));
         }

@@ -235,6 +235,14 @@ pub struct WorkflowConfig {
     /// takes effect.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pipeline_overrides: Vec<String>,
+    /// Stage claim lease in minutes (ADR-035); renewed by every command the
+    /// claiming session runs.
+    #[serde(default = "default_claim_ttl_minutes")]
+    pub claim_ttl_minutes: u32,
+}
+
+fn default_claim_ttl_minutes() -> u32 {
+    30
 }
 
 /// How a named check (`gate: - check: <name>`) runs in this project.
@@ -370,6 +378,7 @@ impl Default for WorkflowConfig {
             inject_on_run: true,
             approval_mode: ApprovalMode::default(),
             pipeline_overrides: Vec::new(),
+            claim_ttl_minutes: default_claim_ttl_minutes(),
         }
     }
 }

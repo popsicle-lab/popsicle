@@ -13,7 +13,10 @@ use std::time::Duration;
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
-use crate::{DocumentRow, IssueRow, IssueTaskLink, RunRow, RunStateRow, StageRow, WorkspaceError};
+use crate::{
+    ClaimRow, DocumentRow, IssueRow, IssueTaskLink, RunRow, RunStateRow, SessionRow, StageRow,
+    WorkspaceError,
+};
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
 
@@ -69,6 +72,36 @@ CREATE TABLE IF NOT EXISTS documents (
     version   INTEGER NOT NULL,
     parent_id TEXT,
     file_path TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    id           TEXT PRIMARY KEY,
+    label        TEXT NOT NULL,
+    owner        TEXT NOT NULL,
+    pid          INTEGER NOT NULL,
+    host         TEXT NOT NULL,
+    started_at   TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    ended_at     TEXT
+);
+CREATE TABLE IF NOT EXISTS stage_claims (
+    id          TEXT PRIMARY KEY,
+    run_id      TEXT NOT NULL,
+    stage       TEXT NOT NULL,
+    session_id  TEXT NOT NULL REFERENCES sessions(id),
+    claimed_at  TEXT NOT NULL,
+    expires_at  TEXT NOT NULL,
+    released_at TEXT
+);
+CREATE INDEX IF NOT EXISTS stage_claims_by_stage ON stage_claims (run_id, stage);
+CREATE TABLE IF NOT EXISTS activity (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    at        TEXT NOT NULL,
+    actor     TEXT NOT NULL,
+    issue_key TEXT,
+    run_id    TEXT,
+    stage     TEXT,
+    action    TEXT NOT NULL,
+    payload   TEXT
 );
 CREATE TABLE IF NOT EXISTS issue_tasks (
     issue_key      TEXT NOT NULL,
@@ -277,6 +310,109 @@ impl WriteTx<'_> {
         Ok(())
     }
 
+    pub fn insert_session(&self, s: &SessionRow) -> Result<(), WorkspaceError> {
+        self.0
+            .execute(
+                "INSERT INTO sessions (id, label, owner, pid, host, started_at, last_seen_at, ended_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![s.id, s.label, s.owner, s.pid, s.host, s.started_at, s.last_seen_at, s.ended_at],
+            )
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
+    /// End a session and release the claims it holds.
+    pub fn end_session(&self, id: &str, now: &str) -> Result<(), WorkspaceError> {
+        self.0
+            .execute(
+                "UPDATE sessions SET ended_at = ?2, last_seen_at = ?2 WHERE id = ?1 AND ended_at IS NULL",
+                params![id, now],
+            )
+            .map_err(db_err)?;
+        self.0
+            .execute(
+                "UPDATE stage_claims SET released_at = ?2 WHERE session_id = ?1 AND released_at IS NULL",
+                params![id, now],
+            )
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
+    /// Mark the session alive and extend its live claims to `lease_until`.
+    pub fn heartbeat(&self, id: &str, now: &str, lease_until: &str) -> Result<(), WorkspaceError> {
+        self.0
+            .execute(
+                "UPDATE sessions SET last_seen_at = ?2 WHERE id = ?1 AND ended_at IS NULL",
+                params![id, now],
+            )
+            .map_err(db_err)?;
+        self.0
+            .execute(
+                "UPDATE stage_claims SET expires_at = ?3
+                 WHERE session_id = ?1 AND released_at IS NULL AND expires_at > ?2",
+                params![id, now, lease_until],
+            )
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
+    pub fn insert_claim(&self, c: &ClaimRow) -> Result<(), WorkspaceError> {
+        self.0
+            .execute(
+                "INSERT INTO stage_claims (id, run_id, stage, session_id, claimed_at, expires_at, released_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![c.id, c.run_id, c.stage, c.session_id, c.claimed_at, c.expires_at, c.released_at],
+            )
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
+    pub fn set_claim_expiry(&self, claim_id: &str, expires_at: &str) -> Result<(), WorkspaceError> {
+        self.0
+            .execute(
+                "UPDATE stage_claims SET expires_at = ?2 WHERE id = ?1",
+                params![claim_id, expires_at],
+            )
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
+    /// Release every unreleased claim on `(run_id, stage)`.
+    pub fn release_claims(
+        &self,
+        run_id: &str,
+        stage: &str,
+        now: &str,
+    ) -> Result<(), WorkspaceError> {
+        self.0
+            .execute(
+                "UPDATE stage_claims SET released_at = ?3 WHERE run_id = ?1 AND stage = ?2 AND released_at IS NULL",
+                params![run_id, stage, now],
+            )
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_activity(
+        &self,
+        at: &str,
+        actor: &str,
+        issue_key: Option<&str>,
+        run_id: Option<&str>,
+        stage: Option<&str>,
+        action: &str,
+        payload: Option<&str>,
+    ) -> Result<(), WorkspaceError> {
+        self.0
+            .execute(
+                "INSERT INTO activity (at, actor, issue_key, run_id, stage, action, payload) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![at, actor, issue_key, run_id, stage, action, payload],
+            )
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
     pub fn insert_document(&self, doc: &DocumentRow) -> Result<(), WorkspaceError> {
         self.0
             .execute(
@@ -412,6 +548,47 @@ pub trait StateRead {
         )
     }
 
+    fn get_session(&self, id: &str) -> Result<Option<SessionRow>, WorkspaceError> {
+        Ok(query_sessions(self.conn(), "WHERE id = ?1", [id])?
+            .into_iter()
+            .next())
+    }
+
+    /// Sessions that have not ended, oldest first.
+    fn open_sessions(&self) -> Result<Vec<SessionRow>, WorkspaceError> {
+        query_sessions(
+            self.conn(),
+            "WHERE ended_at IS NULL ORDER BY started_at, id",
+            [],
+        )
+    }
+
+    /// The live claim on `(run_id, stage)` at `now`: unreleased and not expired
+    /// (an expired claim counts as no claim, CollabI3).
+    fn live_claim(
+        &self,
+        run_id: &str,
+        stage: &str,
+        now: &str,
+    ) -> Result<Option<ClaimRow>, WorkspaceError> {
+        Ok(query_claims(
+            self.conn(),
+            "WHERE run_id = ?1 AND stage = ?2 AND released_at IS NULL AND expires_at > ?3 ORDER BY claimed_at DESC",
+            [run_id, stage, now],
+        )?
+        .into_iter()
+        .next())
+    }
+
+    /// Live claims of every run, for the session overview.
+    fn live_claims(&self, now: &str) -> Result<Vec<ClaimRow>, WorkspaceError> {
+        query_claims(
+            self.conn(),
+            "WHERE released_at IS NULL AND expires_at > ?1 ORDER BY claimed_at",
+            [now],
+        )
+    }
+
     fn get_document(&self, id: &str) -> Result<Option<DocumentRow>, WorkspaceError> {
         Ok(query_documents(self.conn(), "WHERE id = ?1", [id])?
             .into_iter()
@@ -482,6 +659,59 @@ fn query_runs<P: rusqlite::Params>(
                 branch: row.get(6)?,
                 worktree_path: row.get(7)?,
                 created_at: row.get(8)?,
+            })
+        })
+        .map_err(db_err)?;
+    rows.collect::<Result<_, _>>().map_err(db_err)
+}
+
+fn query_sessions<P: rusqlite::Params>(
+    conn: &Connection,
+    tail: &str,
+    p: P,
+) -> Result<Vec<SessionRow>, WorkspaceError> {
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT id, label, owner, pid, host, started_at, last_seen_at, ended_at FROM sessions {tail}"
+        ))
+        .map_err(db_err)?;
+    let rows = stmt
+        .query_map(p, |row| {
+            Ok(SessionRow {
+                id: row.get(0)?,
+                label: row.get(1)?,
+                owner: row.get(2)?,
+                pid: row.get(3)?,
+                host: row.get(4)?,
+                started_at: row.get(5)?,
+                last_seen_at: row.get(6)?,
+                ended_at: row.get(7)?,
+            })
+        })
+        .map_err(db_err)?;
+    rows.collect::<Result<_, _>>().map_err(db_err)
+}
+
+fn query_claims<P: rusqlite::Params>(
+    conn: &Connection,
+    tail: &str,
+    p: P,
+) -> Result<Vec<ClaimRow>, WorkspaceError> {
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT id, run_id, stage, session_id, claimed_at, expires_at, released_at FROM stage_claims {tail}"
+        ))
+        .map_err(db_err)?;
+    let rows = stmt
+        .query_map(p, |row| {
+            Ok(ClaimRow {
+                id: row.get(0)?,
+                run_id: row.get(1)?,
+                stage: row.get(2)?,
+                session_id: row.get(3)?,
+                claimed_at: row.get(4)?,
+                expires_at: row.get(5)?,
+                released_at: row.get(6)?,
             })
         })
         .map_err(db_err)?;

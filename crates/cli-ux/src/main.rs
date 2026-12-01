@@ -69,6 +69,11 @@ fn needs_workspace(command: &Command) -> bool {
             | Command::PipelineStatus { .. }
             | Command::PipelineNext { .. }
             | Command::StageComplete { .. }
+            | Command::StageClaim { .. }
+            | Command::StageRelease { .. }
+            | Command::SessionStart { .. }
+            | Command::SessionList
+            | Command::SessionEnd { .. }
             | Command::ToolRun { .. }
             | Command::Admin(_)
             | Command::ProjectCurrent

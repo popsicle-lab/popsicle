@@ -53,8 +53,8 @@ fact_cite:
 
 1. **开独立工作区**：`popsicle issue start PROJ-12 --worktree [--path <dir>]`——默认建 `../<repo>.wt/PROJ-12`、分支 `idd/PROJ-12`，run 记录 `worktree_path`、`branch`、`base_sha` 并写入 `roots.json`。
 2. **声明会话身份**：`popsicle session start [--label <名>]`，或设置环境变量 `POPSICLE_SESSION`；带会话的命令自动续心跳。
-3. **认领阶段**：`popsicle pipeline claim --run <run_id>` 获得当前阶段租约；`pipeline next` 输出 `claimed_by` 与 `lease_expires_at`。
-4. **推进并释放**：`popsicle pipeline stage complete <stage> --run <run_id>` 只在无有效认领、或认领属于当前会话时成功；`pipeline release` 主动释放。
+3. **认领阶段**：`popsicle pipeline claim --run <run_id> --stage <stage>` 获得当前阶段租约（默认 30 分钟，`workflow.claim_ttl_minutes` 可改，带会话的命令续租）；`pipeline next` 输出 `claimed_by` 与 `lease_expires_at`。
+4. **推进并释放**：`popsicle pipeline stage complete <stage> --run <run_id>` 只在无有效认领、或认领属于当前会话时成功；`pipeline release --run <run_id> --stage <stage>` 主动释放，`session end` 释放该会话的全部认领。
 5. **收尾**：`popsicle issue close <KEY>` 提示 `git worktree remove`；`doctor` 发现 worktree 路径不存在时提示 `git worktree prune`。
 
 ## 流程示意
