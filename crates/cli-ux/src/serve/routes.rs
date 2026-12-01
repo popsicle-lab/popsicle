@@ -52,14 +52,12 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/project/config"),
     ("PUT", "/v1/project/config"),
     ("GET", "/v1/project/context"),
-    ("PUT", "/v1/project/context"),
     ("GET", "/v1/context"),
     ("GET", "/v1/graph/tasks"),
     ("GET", "/v1/graph/intents"),
     ("GET", "/v1/files/task"),
     ("GET", "/v1/files/intent"),
     ("GET", "/v1/intent-ref"),
-    ("GET", "/v1/workflows"),
     ("POST", "/v1/telemetry/events"),
     ("GET", "/v1/telemetry/runs/{id}"),
     ("POST", "/v1/tools/{tool}"),
@@ -71,6 +69,9 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/views/runs/{id}"),
     ("GET", "/v1/views/runs/{id}/docs"),
     ("GET", "/v1/views/sessions"),
+    ("GET", "/v1/views/inbox"),
+    ("GET", "/v1/views/workspaces"),
+    ("POST", "/v1/workspaces/{id}/prune"),
 ];
 
 /// Reads with no CLI command (former desktop IPC reads), served from the store.
@@ -104,9 +105,6 @@ pub enum Read {
         patch: Value,
     },
     ProjectContext,
-    SaveProjectContext {
-        content: String,
-    },
     TaskGraph {
         product: Option<String>,
         mermaid: bool,
@@ -127,7 +125,6 @@ pub enum Read {
         reference: String,
         product: Option<String>,
     },
-    Workflows,
     TelemetryRun {
         run_id: String,
     },
@@ -135,6 +132,11 @@ pub enum Read {
     InitProject {
         path: String,
         name: Option<String>,
+    },
+    /// `POST /v1/projects` with `open: true`: register (if needed) and record it as
+    /// opened now — the web workspace switcher (ADR-041 D4).
+    OpenProject {
+        path: String,
     },
     ViewWorkspace,
     ViewProjects,
@@ -149,6 +151,11 @@ pub enum Read {
         run_id: String,
     },
     ViewSessions,
+    ViewInbox,
+    ViewWorkspaces,
+    PruneWorkspace {
+        workspace_id: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -224,6 +231,9 @@ pub fn resolve(
         }),
         ("GET", ["v1", "project"]) => C(Command::ProjectCurrent),
         ("GET", ["v1", "projects"]) => C(Command::ProjectList),
+        ("POST", ["v1", "projects"]) if b(body, "open") => R(Read::OpenProject {
+            path: req(body, "path")?,
+        }),
         ("POST", ["v1", "projects"]) if b(body, "init") => R(Read::InitProject {
             path: req(body, "path")?,
             name: s(body, "name"),
@@ -241,6 +251,11 @@ pub fn resolve(
             run_id: id.to_string(),
         }),
         ("GET", ["v1", "views", "sessions"]) => R(Read::ViewSessions),
+        ("GET", ["v1", "views", "inbox"]) => R(Read::ViewInbox),
+        ("GET", ["v1", "views", "workspaces"]) => R(Read::ViewWorkspaces),
+        ("POST", ["v1", "workspaces", id, "prune"]) => R(Read::PruneWorkspace {
+            workspace_id: id.to_string(),
+        }),
         ("POST", ["v1", "projects"]) => C(Command::ProjectAdd {
             path: req(body, "path")?,
             name: s(body, "name"),
@@ -367,9 +382,6 @@ pub fn resolve(
             patch: body.clone(),
         }),
         ("GET", ["v1", "project", "context"]) => R(Read::ProjectContext),
-        ("PUT", ["v1", "project", "context"]) => R(Read::SaveProjectContext {
-            content: s(body, "content").unwrap_or_default(),
-        }),
         ("GET", ["v1", "context"]) => C(Command::Context {
             product: q("product"),
         }),
@@ -395,7 +407,6 @@ pub fn resolve(
             reference: q("ref").ok_or_else(|| bad_request("ref", "query `ref` is required"))?,
             product: q("product"),
         }),
-        ("GET", ["v1", "workflows"]) => R(Read::Workflows),
         ("POST", ["v1", "telemetry", "events"]) => {
             let mut args: BTreeMap<String, String> = body
                 .as_object()

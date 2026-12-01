@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../../../.."
-grep -q 'useWideLayout' ui/src/pages/IssuesView.tsx
-grep -q 'variant="panel"' ui/src/pages/IssuesView.tsx
-grep -q 'master-detail' ui/src/pages/IssuesView.tsx
-echo "golden-004 ok (issues master-detail)"
+# Amended by PDR-009 (PROJ-117): issues are a list with a side peek.
+grep -q 'issues-layout-peek' ui/src/pages/Issues.tsx
+grep -q 'IssuePeek' ui/src/pages/Issues.tsx
+echo "golden-004 ok (issues list + peek)"

@@ -33,6 +33,20 @@ pub fn handle(read: Read, project: Option<&str>) -> Result<Value, CliError> {
     match &read {
         Read::Capabilities => return Ok(capabilities()),
         Read::ViewProjects => return super::views::projects().map(ok),
+        Read::ViewWorkspaces => {
+            let list = crate::workspace::discover_workspaces().map_err(err)?;
+            return Ok(ok(json!({ "workspaces": to_value(list)? })));
+        }
+        Read::OpenProject { path } => {
+            let entry = crate::global_config::open_project(path, None).map_err(err)?;
+            return Ok(ok(
+                json!({"name": entry.name, "path": entry.path, "last_opened_at": entry.last_opened_at}),
+            ));
+        }
+        Read::PruneWorkspace { workspace_id } => {
+            let removed = crate::workspace::prune_workspace_roots(workspace_id).map_err(err)?;
+            return Ok(ok(json!({ "removed": removed })));
+        }
         Read::InitProject { path, name } => {
             crate::bootstrap_workspace_at(std::path::Path::new(path)).map_err(err)?;
             let entry = crate::global_config::add_project(path, name.as_deref()).map_err(err)?;
@@ -43,7 +57,13 @@ pub fn handle(read: Read, project: Option<&str>) -> Result<Value, CliError> {
     let mut domain = WorkspaceDomain::open_with(project)?;
     let root = domain.workspace_root().to_path_buf();
     let v = match read {
-        Read::Capabilities | Read::ViewProjects | Read::InitProject { .. } => unreachable!(),
+        Read::Capabilities
+        | Read::ViewProjects
+        | Read::ViewWorkspaces
+        | Read::PruneWorkspace { .. }
+        | Read::OpenProject { .. }
+        | Read::InitProject { .. } => unreachable!(),
+        Read::ViewInbox => json!({ "items": to_value(domain.store().inbox().map_err(err)?)? }),
         Read::ViewWorkspace => super::views::workspace(&domain)?,
         Read::ViewIssues => super::views::issues(domain.store())?,
         Read::ViewIssue { key } => {
@@ -175,10 +195,6 @@ pub fn handle(read: Read, project: Option<&str>) -> Result<Value, CliError> {
                 "content": crate::project_context::load_project_context(&root).unwrap_or_default(),
             })
         }
-        Read::SaveProjectContext { content } => {
-            crate::project_context::save_project_context(&root, &content).map_err(err)?;
-            json!({ "path": crate::project_context::project_context_path(&root).display().to_string() })
-        }
         Read::TaskGraph { product, mermaid } => {
             let graph = match &product {
                 Some(p) => scan_product_tasks(&root, p).map_err(err)?,
@@ -207,10 +223,6 @@ pub fn handle(read: Read, project: Option<&str>) -> Result<Value, CliError> {
         Read::IntentRef { reference, product } => {
             to_value(resolve_intent_ref(&root, &reference, product.as_deref()).map_err(err)?)?
         }
-        Read::Workflows => to_value(
-            crate::workflow_catalog::build_workflow_catalog(&domain.store().workspace)
-                .map_err(err)?,
-        )?,
         Read::TelemetryRun { run_id } => json!({
             "report": to_value(telemetry::report_run(&root, &run_id))?,
             "spans": to_value(telemetry::read_wal_lines(&root, &run_id))?,

@@ -324,3 +324,185 @@ fn web_ui_is_served_locally() {
         .unwrap();
     assert_eq!(api.status().as_u16(), 401, "API still needs the token");
 }
+
+const REVIEW_PIPELINE: &str = "name: review\ndescription: approval then a gate\nstages:\n  - name: sign-off\n    description: needs a human\n    requires_approval: true\n  - name: ship\n    description: gated\n    depends_on: [sign-off]\n    gate:\n      - check: nonexistent\n";
+
+fn api_as(
+    d: &Daemon,
+    method: &str,
+    path: &str,
+    session: Option<&str>,
+    body: Value,
+) -> (u16, Value) {
+    let mut req = reqwest::blocking::Client::new()
+        .request(method.parse().unwrap(), format!("{}{}", d.url, path))
+        .bearer_auth(&d.token)
+        .json(&body);
+    if let Some(s) = session {
+        req = req.header("Popsicle-Session", s);
+    }
+    let resp = req.send().unwrap();
+    (resp.status().as_u16(), resp.json().unwrap_or(Value::Null))
+}
+
+fn inbox_kinds(d: &Daemon) -> Vec<(String, String)> {
+    d.api("GET", "/v1/views/inbox")["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            (
+                i["kind"].as_str().unwrap().into(),
+                i["stage"].as_str().unwrap().into(),
+            )
+        })
+        .collect()
+}
+
+/// InboxListsActionableItems + WebApprovalGoesThroughStageComplete (ADR-041).
+#[test]
+fn inbox_lists_approvals_and_gate_failures_and_web_approval_respects_claims() {
+    let d = Daemon::start("inbox");
+    std::fs::write(
+        d.root.join(".popsicle/pipelines/review.pipeline.yaml"),
+        REVIEW_PIPELINE,
+    )
+    .unwrap();
+    let key = json(
+        &d.cli(&[
+            "issue",
+            "create",
+            "--type",
+            "technical",
+            "--title",
+            "review me",
+            "--product",
+            "demo",
+            "--pipeline",
+            "review",
+        ])
+        .0,
+    )["key"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let run = json(&d.cli(&["issue", "start", &key]).0)["run_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        inbox_kinds(&d),
+        vec![("approval".into(), "sign-off".into())]
+    );
+
+    // Another session holds the stage: no approval item, and web approval is refused.
+    let (_, s) = api_as(
+        &d,
+        "POST",
+        "/v1/sessions",
+        None,
+        serde_json::json!({"label": "agent"}),
+    );
+    let sid = s["session_id"].as_str().unwrap().to_string();
+    let claim = format!("/v1/runs/{run}/stages/sign-off/claim");
+    assert_eq!(api_as(&d, "POST", &claim, Some(&sid), Value::Null).0, 200);
+    assert!(inbox_kinds(&d).is_empty());
+    let complete = format!("/v1/runs/{run}/stages/sign-off/complete");
+    let (code, body) = api_as(
+        &d,
+        "POST",
+        &complete,
+        None,
+        serde_json::json!({"confirm": true}),
+    );
+    assert_eq!(code, 409, "{body}");
+    assert!(
+        body["message"].as_str().unwrap().contains("claimed"),
+        "{body}"
+    );
+
+    // Released → approvable; the web approval is `stage complete --confirm`.
+    assert_eq!(api_as(&d, "DELETE", &claim, Some(&sid), Value::Null).0, 200);
+    let (code, body) = api_as(
+        &d,
+        "POST",
+        &complete,
+        None,
+        serde_json::json!({"confirm": true}),
+    );
+    assert_eq!(code, 200, "{body}");
+    let status = json(&d.cli(&["pipeline", "status", "--run", &run]).0);
+    assert!(status.to_string().contains("completed"), "{status}");
+
+    // The gated stage fails its (unbound) check → gate_failed.
+    let (code, _) = api_as(
+        &d,
+        "POST",
+        &format!("/v1/runs/{run}/stages/ship/complete"),
+        None,
+        Value::Null,
+    );
+    assert_eq!(code, 422);
+    assert_eq!(inbox_kinds(&d), vec![("gate_failed".into(), "ship".into())]);
+}
+
+/// WorkspaceSwitcherListsLocalWorkspaces (ADR-041 D4).
+#[test]
+fn workspaces_lists_every_state_dir_and_prunes_missing_roots() {
+    let d = Daemon::start("wss");
+    let id = std::fs::read_to_string(d.root.join(".popsicle/project.yaml"))
+        .unwrap()
+        .lines()
+        .find_map(|l| {
+            l.trim()
+                .strip_prefix("workspace_id:")
+                .map(|v| v.trim().trim_matches('\'').trim_matches('"').to_string())
+        })
+        .unwrap();
+    // A second state dir whose only checkout is gone.
+    let ghost = d.home.join("workspaces/01GHOSTWORKSPACE0000000000");
+    std::fs::create_dir_all(&ghost).unwrap();
+    std::fs::write(
+        ghost.join("roots.json"),
+        r#"[{"path":"/nonexistent/ghost","name":"ghost","kind":"checkout"}]"#,
+    )
+    .unwrap();
+
+    let list = d.api("GET", "/v1/views/workspaces")["workspaces"].clone();
+    let list = list.as_array().unwrap();
+    assert_eq!(
+        list.len(),
+        std::fs::read_dir(d.home.join("workspaces"))
+            .unwrap()
+            .count()
+    );
+    let mine = list
+        .iter()
+        .find(|w| w["workspace_id"] == id.as_str())
+        .expect("own workspace");
+    assert_eq!(mine["roots"][0]["exists"], true);
+    let g = list
+        .iter()
+        .find(|w| w["workspace_id"] == "01GHOSTWORKSPACE0000000000")
+        .unwrap();
+    assert_eq!(g["roots"][0]["exists"], false);
+
+    let (code, body) = api_as(
+        &d,
+        "POST",
+        "/v1/workspaces/01GHOSTWORKSPACE0000000000/prune",
+        None,
+        Value::Null,
+    );
+    assert_eq!(code, 200, "{body}");
+    assert_eq!(body["removed"][0], "/nonexistent/ghost");
+    assert!(ghost.is_dir(), "prune must not delete state");
+    let (code, _) = api_as(
+        &d,
+        "POST",
+        "/v1/workspaces/..%2Fetc/prune",
+        None,
+        Value::Null,
+    );
+    assert!(code >= 400);
+}

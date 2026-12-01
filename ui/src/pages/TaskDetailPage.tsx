@@ -1,5 +1,5 @@
 import { TaskDetailPanel } from "../components/TaskDetailPanel";
-import type { Page } from "../App";
+import type { Page } from "../app/router";
 
 interface Props {
   product: string;

@@ -1,10 +1,9 @@
 //! Tests for unified intent-coder path resolution.
 
-use cli_ux::build_workflow_catalog;
 use cli_ux::{install_intent_coder_module, Workspace};
 
 #[test]
-fn workflow_catalog_uses_live_intent_coder_pipelines_in_dogfood_layout() {
+fn resolve_pipeline_prefers_live_intent_coder_in_dogfood_layout() {
     let root = std::env::temp_dir().join(format!(
         "popsicle-wf-live-pipe-{}",
         std::time::SystemTime::now()
@@ -35,14 +34,10 @@ fn workflow_catalog_uses_live_intent_coder_pipelines_in_dogfood_layout() {
     )
     .unwrap();
 
-    let cat = build_workflow_catalog(&ws).unwrap();
-    let fix = cat
-        .pipelines
-        .iter()
-        .find(|p| p.name == "fix-regression")
+    let (_, yaml) = cli_ux::intent_coder_resolve::resolve_pipeline(&ws.root, "fix-regression")
         .expect("fix-regression pipeline");
     assert!(
-        fix.description.contains("LIVE FIX MARKER"),
-        "catalog should prefer live intent-coder/pipelines over .popsicle/pipelines"
+        yaml.contains("LIVE FIX MARKER"),
+        "live intent-coder/pipelines must win over .popsicle/pipelines"
     );
 }

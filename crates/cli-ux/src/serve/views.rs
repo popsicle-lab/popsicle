@@ -55,6 +55,7 @@ pub fn run(store: &LocalWorkspace, run_id: &str) -> Result<Value, CliError> {
     let session = store.load_run_session(run_id).map_err(err)?;
     let docs = store.list_docs(Some(run_id)).map_err(err)?;
     let run_row = store.run_row(run_id).map_err(err)?;
+    let evidence = crate::workspace::load_evidence(&store.workspace, run_id);
     let stages: Vec<Value> = session
         .pipeline
         .stages
@@ -73,10 +74,18 @@ pub fn run(store: &LocalWorkspace, run_id: &str) -> Result<Value, CliError> {
                 .map(|d| doc(d, store))
                 .collect();
             let claim = store.stage_claim(run_id, &def.name).ok().flatten();
+            let checks: Vec<Value> = evidence
+                .checks
+                .iter()
+                .filter(|c| c.stage == def.name)
+                .map(|c| serde_json::to_value(c).unwrap_or(Value::Null))
+                .collect();
             json!({
                 "name": def.name, "state": state, "skills": skills, "description": def.description,
                 "depends_on": def.depends_on, "documents": stage_docs,
                 "requires_approval": def.requires_approval, "promotes": def.promotes,
+                "checks": checks,
+                "gates": def.gate.iter().filter_map(|g| g.check_name()).collect::<Vec<_>>(),
                 "claimed_by": claim.as_ref().map(|(c, _)| c.session_id.clone()),
                 "claimed_by_label": claim.as_ref().map(|(_, l)| l.clone()),
                 "lease_expires_at": claim.map(|(c, _)| c.expires_at),

@@ -7,7 +7,7 @@ audience: ["end-user", "maintainer"]
 task_type: 操作指南
 decision_ref: PDR-009
 last_updated: 2026-12-02
-last_verified: ~
+last_verified: 2026-12-02
 intent_kind: produce
 involved_features: ["ui", "workspace-switcher", "global.json", "roots.json"]
 prerequisites:

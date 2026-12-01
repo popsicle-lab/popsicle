@@ -1,5 +1,5 @@
 import { IntentDetailPanel } from "../components/IntentDetailPanel";
-import type { Page } from "../App";
+import type { Page } from "../app/router";
 
 interface Props {
   product: string;

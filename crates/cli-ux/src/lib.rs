@@ -6,7 +6,7 @@ pub mod global_config;
 pub mod i18n;
 pub mod intent_cli;
 mod intent_coder_bundle;
-mod intent_coder_resolve;
+pub mod intent_coder_resolve;
 mod pipeline_gate;
 mod pipeline_taxonomy;
 pub mod progress;
@@ -16,12 +16,10 @@ pub mod serve;
 mod telemetry_bridge;
 #[doc(hidden)]
 pub mod test_support;
-pub mod workflow_catalog;
 pub mod workspace;
 pub mod workspace_readers;
 
 pub use global_config::WorkspaceSource;
-pub use workflow_catalog::build_workflow_catalog;
 pub use workspace::{
     binary_provenance_for, bootstrap_workspace_at, bundled_pipeline_names,
     install_intent_coder_module, intent_coder_module_version, list_installed_pipeline_names,

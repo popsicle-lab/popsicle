@@ -1945,6 +1945,89 @@ impl LocalWorkspace {
         })
     }
 
+    /// What needs a human across the active runs (ADR-041 D2): the current
+    /// stage of each run, classified as `approval`, `gate_failed`,
+    /// `rebase_required` or `claim_expired`.
+    pub fn inbox(&self) -> Result<Vec<InboxItem>, WorkspaceError> {
+        let mode = crate::project_config::load_project_config(&self.workspace.root)
+            .map(|c| c.workflow.approval_mode)
+            .unwrap_or_default();
+        let now = storage::time::now_rfc3339();
+        let mut out = Vec::new();
+        for issue in self.list_issues()? {
+            let Some(run_id) = self.active_run_id(&issue.key)? else {
+                continue;
+            };
+            let session = self.session(&run_id)?;
+            let idx = session.snapshot().current_stage_index as usize;
+            let Some(def) = session.pipeline.stages.get(idx) else {
+                continue;
+            };
+            let item = |kind: &str, detail: String| InboxItem {
+                kind: kind.into(),
+                issue_key: issue.key.clone(),
+                title: issue.title.clone(),
+                run_id: run_id.clone(),
+                stage: def.name.clone(),
+                detail,
+            };
+            if let Promotion::RebaseRequired { pinned } =
+                self.promotion_state(&session, idx, &run_id)?
+            {
+                out.push(item("rebase_required", format!("git rebase {pinned}")));
+            }
+            let evidence = load_evidence(&self.workspace, &run_id);
+            if let Some(last) = evidence.checks.iter().rev().find(|c| c.stage == def.name) {
+                if last.status == "failed" || last.status == "unbound" {
+                    out.push(item(
+                        "gate_failed",
+                        format!(
+                            "{}: {} (exit {})",
+                            last.check,
+                            last.command.clone().unwrap_or_default(),
+                            last.exit_code
+                                .map(|c| c.to_string())
+                                .unwrap_or_else(|| "-".into())
+                        ),
+                    ));
+                }
+            }
+            let live = self.read(|db| db.live_claim(&run_id, &def.name, &now))?;
+            if live.is_none() {
+                if let Some(expired) = self.read(|db| db.expired_claim(&run_id, &def.name, &now))? {
+                    out.push(item(
+                        "claim_expired",
+                        format!("{} · {}", expired.session_id, expired.expires_at),
+                    ));
+                }
+            }
+            let needs_human = crate::project_config::stage_needs_explicit_confirm(
+                mode,
+                &def.name,
+                def.requires_approval,
+            );
+            if needs_human && live.is_none() {
+                let skills = def.skill_names();
+                let docs: Vec<DocumentRow> = self
+                    .run_documents(&run_id)?
+                    .into_iter()
+                    .filter(|d| skills.contains(&d.doc_type.as_str()))
+                    .collect();
+                let checked = skills.is_empty()
+                    || docs
+                        .iter()
+                        .any(|d| self.check_doc(&d.id).is_ok_and(|c| c.passed));
+                if checked {
+                    out.push(item(
+                        "approval",
+                        docs.last().map(|d| d.id.clone()).unwrap_or_default(),
+                    ));
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// The live claim on a stage, with the holder's label.
     pub fn stage_claim(
         &self,
@@ -2471,6 +2554,110 @@ pub(crate) fn load_pipeline_def(
         ))
     })?;
     PipelineDef::parse(&content, &source.describe()).map_err(|e| WorkspaceError::Io(e.to_string()))
+}
+
+/// One entry of the web inbox (`/v1/views/inbox`, ADR-041 D2).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct InboxItem {
+    /// `approval` | `gate_failed` | `rebase_required` | `claim_expired`
+    pub kind: String,
+    pub issue_key: String,
+    pub title: String,
+    pub run_id: String,
+    pub stage: String,
+    pub detail: String,
+}
+
+/// A workspace state directory found under `$POPSICLE_HOME/workspaces/`.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct LocalWorkspaceEntry {
+    pub workspace_id: String,
+    pub name: String,
+    pub roots: Vec<LocalRoot>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct LocalRoot {
+    pub path: String,
+    pub name: String,
+    pub kind: String,
+    pub exists: bool,
+    pub last_opened_at: Option<u64>,
+}
+
+/// Every workspace on this machine (ADR-041 D4): each state directory with the
+/// checkouts and worktrees from its `roots.json`, most recently opened first.
+pub fn discover_workspaces() -> Result<Vec<LocalWorkspaceEntry>, WorkspaceError> {
+    let base = storage::workspace_dir::popsicle_home()?.join("workspaces");
+    let registry = crate::global_config::list_projects().unwrap_or_default();
+    let mut out = Vec::new();
+    let Ok(entries) = fs::read_dir(&base) else {
+        return Ok(out);
+    };
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let roots: Vec<RootEntry> = fs::read_to_string(dir.join(ROOTS_FILE))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        let roots: Vec<LocalRoot> = roots
+            .into_iter()
+            .map(|r| {
+                let reg = registry.projects.iter().find(|p| p.path == r.path);
+                LocalRoot {
+                    exists: Path::new(&r.path).join(".popsicle/project.yaml").is_file(),
+                    last_opened_at: reg.and_then(|p| p.last_opened_at),
+                    name: reg.map(|p| p.name.clone()).unwrap_or(r.name),
+                    kind: r.kind,
+                    path: r.path,
+                }
+            })
+            .collect();
+        let name = roots
+            .iter()
+            .find(|r| r.kind == "checkout" && r.exists)
+            .or_else(|| roots.first())
+            .map(|r| r.name.clone())
+            .unwrap_or_else(|| entry.file_name().to_string_lossy().into_owned());
+        out.push(LocalWorkspaceEntry {
+            workspace_id: entry.file_name().to_string_lossy().into_owned(),
+            name,
+            roots,
+        });
+    }
+    let recent = |w: &LocalWorkspaceEntry| w.roots.iter().filter_map(|r| r.last_opened_at).max();
+    out.sort_by(|a, b| recent(b).cmp(&recent(a)).then_with(|| a.name.cmp(&b.name)));
+    Ok(out)
+}
+
+/// Drop `roots.json` entries whose directory is gone (ADR-041 D4); the state
+/// itself stays. Returns the removed paths.
+pub fn prune_workspace_roots(workspace_id: &str) -> Result<Vec<String>, WorkspaceError> {
+    if workspace_id.is_empty() || workspace_id.contains(['/', '\\', '.']) {
+        return Err(WorkspaceError::InvalidState(format!(
+            "invalid workspace id `{workspace_id}`"
+        )));
+    }
+    let path = storage::workspace_dir::popsicle_home()?
+        .join("workspaces")
+        .join(workspace_id)
+        .join(ROOTS_FILE);
+    let roots: Vec<RootEntry> = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .ok_or_else(|| WorkspaceError::NotFound(format!("workspace {workspace_id}")))?;
+    let (gone, kept): (Vec<RootEntry>, Vec<RootEntry>) = roots
+        .into_iter()
+        .partition(|r| !Path::new(&r.path).join(".popsicle/project.yaml").is_file());
+    if !gone.is_empty() {
+        let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
+        fs::write(&tmp, serde_json::to_string_pretty(&kept).map_err(io_err)?).map_err(io_err)?;
+        fs::rename(&tmp, &path).map_err(io_err)?;
+    }
+    Ok(gone.into_iter().map(|r| r.path).collect())
 }
 
 /// Every check attempt the engine made during a run (passed or not), in order.

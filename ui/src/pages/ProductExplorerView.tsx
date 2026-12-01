@@ -22,7 +22,7 @@ import { IntentDetailPanel } from "../components/IntentDetailPanel";
 import { IntentVisualizationPanel } from "../components/IntentVisualizationPanel";
 import { ProductHealthPanel } from "../components/ProductHealthPanel";
 import { TaskDetailPanel } from "../components/TaskDetailPanel";
-import type { Page } from "../App";
+import type { Page } from "../app/router";
 
 const JOURNEY_ORDER = [
   "onboarding",

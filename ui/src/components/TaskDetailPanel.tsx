@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { readTaskContent, type TaskFull } from "../hooks/useApi";
 import { FrontmatterSidebar } from "./FrontmatterSidebar";
 import { LoadingState } from "./LoadingState";
-import type { Page } from "../App";
+import type { Page } from "../app/router";
 
 interface Props {
   product: string;

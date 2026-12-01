@@ -663,6 +663,22 @@ pub trait StateRead {
         .next())
     }
 
+    /// The newest unreleased claim on a stage whose lease has run out.
+    fn expired_claim(
+        &self,
+        run_id: &str,
+        stage: &str,
+        now: &str,
+    ) -> Result<Option<ClaimRow>, WorkspaceError> {
+        Ok(query_claims(
+            self.conn(),
+            "WHERE run_id = ?1 AND stage = ?2 AND released_at IS NULL AND expires_at <= ?3 ORDER BY claimed_at DESC",
+            [run_id, stage, now],
+        )?
+        .into_iter()
+        .next())
+    }
+
     /// Live claims of every run, for the session overview.
     fn live_claims(&self, now: &str) -> Result<Vec<ClaimRow>, WorkspaceError> {
         query_claims(

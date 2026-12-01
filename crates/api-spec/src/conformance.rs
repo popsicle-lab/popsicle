@@ -331,7 +331,8 @@ fn reads(api: &Api) -> Result<(), String> {
         format!("products: {products}"),
     )?;
     api.ok("GET", "/v1/project/config", None, None)?;
-    api.ok("GET", "/v1/workflows", None, None)?;
+    api.ok("GET", "/v1/views/inbox", None, None)?;
+    api.ok("GET", "/v1/views/workspaces", None, None)?;
     api.ok("GET", "/v1/issue-form", None, None)?;
     api.ok("GET", "/v1/activity?limit=5", None, None)
         .map(|_| ())

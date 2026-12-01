@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, GitBranch } from "lucide-react";
 import { readIntentFile, type IntentFileFull } from "../hooks/useApi";
 import { IntentCodeBlock } from "./IntentCodeBlock";
-import type { Page } from "../App";
+import type { Page } from "../app/router";
 
 interface Props {
   product: string;

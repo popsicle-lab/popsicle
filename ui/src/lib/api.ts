@@ -230,11 +230,6 @@ export async function invoke<T = any>(cmd: string, a: any = {}): Promise<T> {
       }
       case "get_project_context_md":
         return call("GET", "/v1/project/context");
-      case "save_project_context_md":
-        await call("PUT", "/v1/project/context", { content: a.input.content });
-        return call("GET", "/v1/project/context");
-      case "get_workflow_catalog":
-        return call("GET", "/v1/workflows");
       default:
         throw new Error(`unknown command ${cmd}`);
     }

@@ -7,7 +7,7 @@ import { readDoc, useRefresh, type DocFull } from "../hooks/useApi";
 import { LoadingState } from "../components/LoadingState";
 import { StatusBadge } from "../components/StatusBadge";
 import { MermaidRenderer } from "../components/MermaidRenderer";
-import type { Page } from "../App";
+import type { Page } from "../app/router";
 
 interface Props {
   docId: string;

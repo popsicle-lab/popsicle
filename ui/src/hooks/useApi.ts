@@ -1,4 +1,4 @@
-import { invoke, onChange, reconnectChanges, setCurrentProject } from "../lib/api";
+import { call, invoke, onChange, reconnectChanges, setCurrentProject } from "../lib/api";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface WorkspaceInfo {
@@ -126,6 +126,20 @@ export interface DocFull extends DocInfo {
   check_passed: boolean;
 }
 
+export interface CheckRecord {
+  stage: string;
+  check: string;
+  status: string;
+  command?: string;
+  exit_code?: number;
+  started_at: number;
+  finished_at: number;
+  commit?: string;
+  dirty?: boolean;
+  evidence?: string;
+  detail?: string;
+}
+
 export interface StageStatusInfo {
   name: string;
   state: string;
@@ -134,6 +148,12 @@ export interface StageStatusInfo {
   depends_on: string[];
   documents: DocInfo[];
   requires_approval: boolean;
+  promotes?: boolean;
+  checks?: CheckRecord[];
+  gates?: string[];
+  claimed_by?: string | null;
+  claimed_by_label?: string | null;
+  lease_expires_at?: string | null;
 }
 
 export interface PipelineStatusFull {
@@ -142,7 +162,60 @@ export interface PipelineStatusFull {
   issue_key: string;
   run_status: string;
   current_stage: string;
+  worktree_path?: string | null;
+  branch?: string | null;
+  base_sha?: string | null;
   stages: StageStatusInfo[];
+}
+
+export interface InboxItem {
+  kind: "approval" | "gate_failed" | "rebase_required" | "claim_expired";
+  issue_key: string;
+  title: string;
+  run_id: string;
+  stage: string;
+  detail: string;
+}
+
+export interface LocalRoot {
+  path: string;
+  name: string;
+  kind: "checkout" | "worktree";
+  exists: boolean;
+  last_opened_at: number | null;
+}
+
+export interface LocalWorkspace {
+  workspace_id: string;
+  name: string;
+  roots: LocalRoot[];
+}
+
+export interface ActivityRow {
+  id: number;
+  at: string;
+  actor: string;
+  issue_key: string | null;
+  run_id: string | null;
+  stage: string | null;
+  action: string;
+  payload: string | null;
+}
+
+export async function listLocalWorkspaces(): Promise<LocalWorkspace[]> {
+  return (await call<{ workspaces: LocalWorkspace[] }>("GET", "/v1/views/workspaces")).workspaces;
+}
+
+export async function pruneWorkspace(workspaceId: string): Promise<string[]> {
+  return (await call<{ removed: string[] }>("POST", `/v1/workspaces/${encodeURIComponent(workspaceId)}/prune`)).removed;
+}
+
+export async function getInbox(): Promise<InboxItem[]> {
+  return (await call<{ items: InboxItem[] }>("GET", "/v1/views/inbox")).items;
+}
+
+export async function getActivity(limit = 40): Promise<ActivityRow[]> {
+  return (await call<{ activity: ActivityRow[] }>("GET", `/v1/activity?limit=${limit}`)).activity;
 }
 
 export interface StageCompleteResult {
@@ -532,11 +605,6 @@ export async function getProjectContextMd(): Promise<ProjectContextDto> {
   return invoke("get_project_context_md");
 }
 
-export async function saveProjectContextMd(
-  content: string
-): Promise<ProjectContextDto> {
-  return invoke("save_project_context_md", { input: { content } });
-}
 
 export interface StageCatalogEntry {
   name: string;
@@ -589,8 +657,5 @@ export interface WorkflowCatalog {
   skills: SkillCatalogEntry[];
 }
 
-export async function getWorkflowCatalog(): Promise<WorkflowCatalog> {
-  return invoke("get_workflow_catalog");
-}
 
 export type IssueGroupBy = "none" | "product" | "pipeline" | "epic";

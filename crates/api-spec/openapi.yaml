@@ -403,19 +403,10 @@ paths:
         default: {$ref: "#/components/responses/Error"}
   /v1/project/context:
     get:
-      summary: "PROJECT_CONTEXT.md"
+      summary: "PROJECT_CONTEXT.md（只读）"
       parameters:
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"
-      responses:
-        "200": {$ref: "#/components/responses/Ok"}
-        default: {$ref: "#/components/responses/Error"}
-    put:
-      summary: "PROJECT_CONTEXT.md"
-      parameters:
-        - $ref: "#/components/parameters/project"
-        - $ref: "#/components/parameters/session"
-      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
@@ -467,15 +458,6 @@ paths:
   /v1/intent-ref:
     get:
       summary: "解析 intent 引用（?ref=&product=）"
-      parameters:
-        - $ref: "#/components/parameters/project"
-        - $ref: "#/components/parameters/session"
-      responses:
-        "200": {$ref: "#/components/responses/Ok"}
-        default: {$ref: "#/components/responses/Error"}
-  /v1/workflows:
-    get:
-      summary: "pipeline 与技能目录"
       parameters:
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"
@@ -585,6 +567,35 @@ paths:
       parameters:
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/views/inbox:
+    get:
+      summary: "网页：待我处理（approval / gate_failed / rebase_required / claim_expired，ADR-041）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/views/workspaces:
+    get:
+      summary: "网页：本机全部 workspace 及其 checkout / worktree（ADR-041）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/workspaces/{id}/prune:
+    post:
+      summary: "移除 roots.json 中目录已不存在的条目，不删状态数据"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}

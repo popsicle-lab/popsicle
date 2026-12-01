@@ -1,312 +1,197 @@
-import { SessionsView } from "./pages/SessionsView";
-import { OverviewView } from "./pages/OverviewView";
 import { useCallback, useEffect, useState } from "react";
-import {
-  getActiveProject,
-  getWorkspaceInfo,
-  resolveStartupProject,
-  useProjectSession,
-  useRefresh,
-  type WorkspaceInfo,
-} from "./hooks/useApi";
-import { Sidebar } from "./components/Sidebar";
-import { BootstrapConfirmModal } from "./components/BootstrapConfirmModal";
-import { ProjectPicker } from "./components/ProjectPicker";
-import { AppHeader } from "./components/AppHeader";
-import { IssuesView } from "./pages/IssuesView";
-import { IssueDetailView } from "./pages/IssueDetailView";
-import { PipelineView } from "./pages/PipelineView";
-import { DocumentView } from "./pages/DocumentView";
+import { FileText, Home as HomeIcon, LayoutList, Search, Settings, Workflow } from "lucide-react";
+import { LocaleProvider, normalizeLocale, type Locale } from "./i18n/LocaleContext";
+import { useT } from "./i18n/t";
+import { call, currentProject, reconnectChanges, setCurrentProject } from "./lib/api";
+import { getInbox, getProjectConfig, getWorkspaceInfo, listLocalWorkspaces, useRefresh, type InboxItem, type WorkspaceInfo } from "./hooks/useApi";
+import { section, useRoute, type Page } from "./app/router";
+import { WorkspaceSwitcher } from "./app/WorkspaceSwitcher";
+import { CommandPalette } from "./app/CommandPalette";
+import { ApproveDialog } from "./components/ApproveDialog";
+import { CreateIssueDialog } from "./components/CreateIssueDialog";
+import { Home } from "./pages/Home";
+import { Runs } from "./pages/Runs";
+import { RunDetail } from "./pages/RunDetail";
+import { Issues } from "./pages/Issues";
 import { ProductExplorerView } from "./pages/ProductExplorerView";
 import { TaskDetailPage } from "./pages/TaskDetailPage";
 import { IntentDetailPage } from "./pages/IntentDetailPage";
+import { DocumentView } from "./pages/DocumentView";
 import { SettingsView } from "./pages/SettingsView";
-import { WorkflowsView } from "./pages/WorkflowsView";
-import {
-  LocaleProvider,
-  normalizeLocale,
-  type Locale,
-} from "./i18n/LocaleContext";
-import { getProjectConfig } from "./hooks/useApi";
 
-export type Page =
-  | { kind: "overview" }
-  | { kind: "issues"; selectedKey?: string }
-  | { kind: "issue"; issueKey: string }
-  | { kind: "pipeline"; runId: string }
-  | { kind: "document"; docId: string }
-  | {
-      kind: "products";
-      product?: string;
-      tab?: "tasks" | "intents" | "graph";
-      taskId?: string;
-      intentFile?: string;
-      intentBlock?: string;
-    }
-  | { kind: "task"; taskId: string; product: string; returnTo?: Page }
-  | {
-      kind: "intent";
-      product: string;
-      file: string;
-      block?: string;
-      returnTo?: Page;
-    }
-  | { kind: "settings" }
-  | { kind: "sessions" }
-  | {
-      kind: "workflows";
-      tab?: "pipelines" | "skills";
-      pipeline?: string;
-      skill?: string;
-      contextRunId?: string;
-      contextIssueKey?: string;
-      highlightStage?: string;
-    };
+export type { Page } from "./app/router";
 
 export default function App() {
-  const {
-    project,
-    openProjectDir,
-    closeProject,
-    syncProject,
-    bootstrapPromptPath,
-    finishBootstrapPrompt,
-  } = useProjectSession();
-  const [page, setPage] = useState<Page>({ kind: "overview" });
-  const [projectSwitchKey, setProjectSwitchKey] = useState(0);
-  const [workspaceTick, setWorkspaceTick] = useState(0);
-  const [bootstrapped, setBootstrapped] = useState(false);
-  const [workspace, setWorkspace] = useState<WorkspaceInfo | null>(null);
   const [locale, setLocale] = useState<Locale>("zh-CN");
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem("popsicle.sidebarCollapsed") === "1";
-    } catch {
-      return false;
-    }
-  });
-
-  const onWorkspaceDataChange = useCallback(() => {
-    setWorkspaceTick((k) => k + 1);
-  }, []);
-  useRefresh(onWorkspaceDataChange);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const params = new URLSearchParams(window.location.search);
-      const queryProject = params.get("project") ?? undefined;
-
-      const active = await getActiveProject();
-      if (active && !cancelled) {
-        await syncProject(active);
-        setBootstrapped(true);
-        return;
-      }
-
-      const startup = await resolveStartupProject(queryProject);
-      if (startup && !cancelled) {
-        try {
-          const opened = await openProjectDir(startup);
-          if (!opened) {
-            // user declined bootstrap on startup
-          }
-        } catch {
-          // fall through to picker
-        }
-      }
-      if (!cancelled) setBootstrapped(true);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [openProjectDir, syncProject]);
-
-  useEffect(() => {
-    if (!project) {
-      setWorkspace(null);
-      return;
-    }
-    getWorkspaceInfo()
-      .then(setWorkspace)
-      .catch(() => setWorkspace(null));
-    getProjectConfig()
-      .then((cfg) => setLocale(normalizeLocale(cfg.language)))
-      .catch(() => {});
-  }, [project, workspaceTick]);
-
-  const handleSwitchProject = useCallback(
-    async (path: string) => {
-      const opened = await openProjectDir(path);
-      if (!opened) return;
-      setPage({ kind: "issues" });
-      setProjectSwitchKey((k) => k + 1);
-    },
-    [openProjectDir]
-  );
-
-  const handleBrowseOther = useCallback(() => {
-    closeProject();
-    setPage({ kind: "issues" });
-  }, [closeProject]);
-
-  const toggleSidebar = useCallback(() => {
-    setSidebarCollapsed((v) => {
-      const next = !v;
-      try {
-        localStorage.setItem("popsicle.sidebarCollapsed", next ? "1" : "0");
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
-  }, []);
-
-  const bootstrapModal = bootstrapPromptPath ? (
-    <BootstrapConfirmModal
-      path={bootstrapPromptPath}
-      locale={locale}
-      onConfirm={() => finishBootstrapPrompt(true)}
-      onCancel={() => finishBootstrapPrompt(false)}
-    />
-  ) : null;
-
-  if (!bootstrapped) {
-    return (
-      <>
-        {bootstrapModal}
-        <div className="flex h-screen flex-col items-center justify-center gap-3 text-[var(--text-muted)]">
-          <div className="spinner" aria-hidden />
-          <span className="text-[13px]">Loading workspace…</span>
-        </div>
-      </>
-    );
-  }
-
-  if (!project) {
-    return (
-      <>
-        {bootstrapModal}
-        <ProjectPicker
-          onSelect={async (path) => {
-            const opened = await openProjectDir(path);
-            if (opened) setPage({ kind: "issues" });
-          }}
-        />
-      </>
-    );
-  }
-
   return (
     <LocaleProvider locale={locale} onLocaleChange={setLocale}>
-    {bootstrapModal}
-    <div className="flex h-screen flex-col overflow-hidden">
-      <div className="flex min-h-0 flex-1">
-        <Sidebar
-          page={page}
-          setPage={setPage}
-          project={project}
-          collapsed={sidebarCollapsed}
-          onSwitchProject={handleSwitchProject}
-          onBrowseOther={handleBrowseOther}
-        />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <AppHeader
-            workspace={workspace}
-            page={page}
-            sidebarCollapsed={sidebarCollapsed}
-            onToggleSidebar={toggleSidebar}
-            onNavigate={setPage}
-          />
-          <main className="main-content page-enter flex-1 overflow-hidden px-4 py-3">
-            {page.kind === "issues" && (
-              <IssuesView
-                key={projectSwitchKey}
-                setPage={setPage}
-                initialSelectedKey={page.selectedKey}
-              />
-            )}
-            {page.kind === "issue" && (
-              <IssueDetailView
-                key={`${page.issueKey}-${projectSwitchKey}`}
-                issueKey={page.issueKey}
-                setPage={setPage}
-              />
-            )}
-            {page.kind === "pipeline" && (
-              <PipelineView
-                key={`${page.runId}-${projectSwitchKey}`}
-                runId={page.runId}
-                setPage={setPage}
-              />
-            )}
-            {page.kind === "document" && (
-              <DocumentView
-                key={`${page.docId}-${projectSwitchKey}`}
-                docId={page.docId}
-                setPage={setPage}
-              />
-            )}
-            {page.kind === "products" && (
-              <ProductExplorerView
-                key={`${page.product ?? ""}-${projectSwitchKey}`}
-                setPage={setPage}
-                product={page.product}
-                tab={page.tab}
-                taskId={page.taskId}
-                intentFile={page.intentFile}
-                intentBlock={page.intentBlock}
-              />
-            )}
-            {page.kind === "task" && (
-              <TaskDetailPage
-                key={`${page.taskId}-${projectSwitchKey}`}
-                product={page.product}
-                taskId={page.taskId}
-                returnTo={page.returnTo}
-                setPage={setPage}
-              />
-            )}
-            {page.kind === "intent" && (
-              <IntentDetailPage
-                key={`${page.file}-${page.block ?? ""}-${projectSwitchKey}`}
-                product={page.product}
-                file={page.file}
-                block={page.block}
-                returnTo={page.returnTo}
-                setPage={setPage}
-              />
-            )}
-            {page.kind === "overview" && (
-              <OverviewView
-                onOpenIssue={(issueKey) => setPage({ kind: "issue", issueKey })}
-                onOpenRun={(runId) => setPage({ kind: "pipeline", runId })}
-              />
-            )}
-            {page.kind === "sessions" && <SessionsView />}
-            {page.kind === "settings" && (
-              <SettingsView
-                key={projectSwitchKey}
-                setPage={setPage}
-                onSaved={() => setWorkspaceTick((k) => k + 1)}
-              />
-            )}
-            {page.kind === "workflows" && (
-              <WorkflowsView
-                key={`${page.tab ?? "pipelines"}-${page.contextRunId ?? ""}-${projectSwitchKey}`}
-                setPage={setPage}
-                tab={page.tab}
-                pipeline={page.pipeline}
-                skill={page.skill}
-                contextRunId={page.contextRunId}
-                contextIssueKey={page.contextIssueKey}
-                highlightStage={page.highlightStage}
-              />
-            )}
-          </main>
-        </div>
-      </div>
-    </div>
+      <Shell onLocale={setLocale} />
     </LocaleProvider>
   );
+}
+
+function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
+  const t = useT();
+  const [page, navigate] = useRoute();
+  const [project, setProject] = useState<string | null>(currentProject());
+  const [epoch, setEpoch] = useState(0);
+  const [workspace, setWorkspace] = useState<WorkspaceInfo | null>(null);
+  const [inboxCount, setInboxCount] = useState(0);
+  const [palette, setPalette] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [approving, setApproving] = useState<InboxItem | null>(null);
+  const [noWorkspace, setNoWorkspace] = useState(false);
+
+  // First visit without a project: the most recently opened existing checkout.
+  useEffect(() => {
+    if (project) return;
+    listLocalWorkspaces()
+      .then((list) => {
+        const root = list.flatMap((w) => w.roots).find((r) => r.exists);
+        if (root) selectProject(root.path);
+        else setNoWorkspace(true);
+      })
+      .catch(() => setNoWorkspace(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const selectProject = useCallback((path: string) => {
+    setCurrentProject(path);
+    setProject(path);
+    reconnectChanges();
+    setEpoch((e) => e + 1);
+    void call("POST", "/v1/projects", { path, open: true }).catch(() => {});
+  }, []);
+
+  const refreshChrome = useCallback(() => {
+    if (!currentProject()) return;
+    getWorkspaceInfo().then(setWorkspace).catch(() => setWorkspace(null));
+    getInbox()
+      .then((items) => setInboxCount(items.length))
+      .catch(() => setInboxCount(0));
+  }, []);
+  useEffect(() => {
+    refreshChrome();
+    getProjectConfig()
+      .then((c) => onLocale(normalizeLocale(c.language)))
+      .catch(() => {});
+  }, [epoch, refreshChrome, onLocale]);
+  useRefresh(refreshChrome);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPalette((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const nav: { id: ReturnType<typeof section>; label: string; icon: typeof HomeIcon; page: Page; badge?: number }[] = [
+    { id: "home", label: t("首页", "Home"), icon: HomeIcon, page: { kind: "home" }, badge: inboxCount },
+    { id: "runs", label: "Runs", icon: Workflow, page: { kind: "runs" } },
+    { id: "issues", label: "Issues", icon: LayoutList, page: { kind: "issues" } },
+    { id: "specs", label: t("规约", "Specs"), icon: FileText, page: { kind: "products" } },
+    { id: "settings", label: t("设置", "Settings"), icon: Settings, page: { kind: "settings" } },
+  ];
+  const active = section(page);
+
+  return (
+    <div className="app">
+      <aside className="sidebar">
+        <WorkspaceSwitcher current={project} onSelect={selectProject} />
+        <button type="button" className="search-trigger" onClick={() => setPalette(true)}>
+          <Search className="h-3.5 w-3.5" />
+          <span className="flex-1 text-left">{t("搜索或跳转…", "Search or jump…")}</span>
+          <kbd className="kbd">⌘K</kbd>
+        </button>
+        <nav className="mt-2 space-y-0.5">
+          {nav.map((n) => (
+            <button key={n.id} type="button" onClick={() => navigate(n.page)} className={`nav-item ${active === n.id ? "nav-item-on" : ""}`}>
+              <n.icon className="h-4 w-4" />
+              <span className="flex-1 text-left">{n.label}</span>
+              {!!n.badge && <span className="nav-badge">{n.badge}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="mt-auto flex items-center justify-between px-2 pt-4 text-[11px] text-[var(--text-muted)]">
+          <span>popsicle {workspace?.cli_version ?? ""}</span>
+          <span className="truncate" title={workspace?.storage_backend}>
+            {workspace?.project_name}
+          </span>
+        </div>
+      </aside>
+      <main className="main" key={`${project}-${epoch}`}>
+        {noWorkspace && !project ? (
+          <div className="page">
+            <div className="card px-6 py-8 text-center">
+              <div className="text-[15px] font-semibold">{t("本机还没有 workspace", "No workspaces on this machine")}</div>
+              <p className="mt-1 text-[13px] text-[var(--text-secondary)]">{t("在仓库里运行 popsicle init，然后刷新。", "Run popsicle init in a repository, then refresh.")}</p>
+            </div>
+          </div>
+        ) : !project ? (
+          <div className="page empty">…</div>
+        ) : (
+          <PageView page={page} navigate={navigate} onApprove={setApproving} onCreateIssue={() => setCreating(true)} />
+        )}
+      </main>
+      <CommandPalette open={palette} onClose={() => setPalette(false)} navigate={navigate} onCreateIssue={() => setCreating(true)} onApprove={setApproving} />
+      {creating && (
+        <CreateIssueDialog
+          onClose={() => setCreating(false)}
+          onCreated={(issue) => {
+            setCreating(false);
+            navigate({ kind: "issues", selectedKey: issue.key });
+          }}
+        />
+      )}
+      {approving && <ApproveDialog item={approving} onClose={() => setApproving(null)} onDone={refreshChrome} />}
+    </div>
+  );
+}
+
+function PageView({
+  page,
+  navigate,
+  onApprove,
+  onCreateIssue,
+}: {
+  page: Page;
+  navigate: (p: Page) => void;
+  onApprove: (i: InboxItem) => void;
+  onCreateIssue: () => void;
+}) {
+  switch (page.kind) {
+    case "home":
+      return <Home navigate={navigate} onApprove={onApprove} />;
+    case "runs":
+      return <Runs navigate={navigate} />;
+    case "pipeline":
+      return <RunDetail runId={page.runId} docId={page.docId} navigate={navigate} onApprove={onApprove} />;
+    case "issues":
+      return <Issues selectedKey={page.selectedKey} navigate={navigate} onCreateIssue={onCreateIssue} />;
+    case "issue":
+      return <Issues selectedKey={page.issueKey} navigate={navigate} onCreateIssue={onCreateIssue} />;
+    case "document":
+      return <DocumentView docId={page.docId} setPage={navigate} />;
+    case "products":
+      return (
+        <ProductExplorerView
+          setPage={navigate}
+          product={page.product}
+          tab={page.tab}
+          taskId={page.taskId}
+          intentFile={page.intentFile}
+          intentBlock={page.intentBlock}
+        />
+      );
+    case "task":
+      return <TaskDetailPage product={page.product} taskId={page.taskId} returnTo={page.returnTo} setPage={navigate} />;
+    case "intent":
+      return <IntentDetailPage product={page.product} file={page.file} block={page.block} returnTo={page.returnTo} setPage={navigate} />;
+    case "settings":
+      return <SettingsView />;
+  }
 }
