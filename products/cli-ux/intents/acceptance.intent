@@ -79,12 +79,6 @@ type MacosDmgInstallResult {
   initWorksInFreshDir: Bool
 }
 
-type IssueExportResult {
-  respectsFilters: Bool
-  hasMarkdownBody: Bool
-  includesTaskLinks: Bool
-}
-
 type IssueTaskLinkResult {
   linksUpdated: Bool
   linkedCount: Bool
@@ -188,9 +182,9 @@ intent ProjectRegistryOverridesWorkspace(r: ProjectRegistryResult) {
 // journey_stage: onboarding
 // source:        PDR-003 § Intent Impact row 2
 // query_anchors:
-//   - "双击 Popsicle.app 怎么进界面？"
-//   - "桌面版怎么选项目、看最近打开过的仓库？"
-//   - "UI 里换项目后 global.json 会不会一起更新？"
+//   - "网页里怎么切到另一个项目？"
+//   - "最近打开过的项目在哪看？"
+//   - "网页里换项目后 global.json 会不会一起更新？"
 @source("PDR-003", section: "Intent Impact row 2")
 @tobe
 intent UiProjectOpenPersistsRecents(r: UiProjectOpenResult) {
@@ -237,24 +231,6 @@ intent MacosDmgInstallExposesCli(r: MacosDmgInstallResult) {
   ensure r.initWorksInFreshDir' == true
 }
 
-// ---- Block 13 ----
-// task:          T-CU-0014
-// pdr:           PDR-004
-// journey_stage: daily-ops
-// source:        PDR-004 § Intent Impact
-// query_anchors:
-//   - "怎么把当前筛选的 Issue 列表导出成 Markdown？"
-//   - "导出简报里有没有 linked task？"
-//   - "导出是否尊重类型/状态/搜索筛选？"
-@source("PDR-004", section: "Intent Impact")
-@tobe
-intent IssueExportMarkdownBrief(r: IssueExportResult) {
-  require true
-  ensure r.respectsFilters' == true
-  ensure r.hasMarkdownBody' == true
-  ensure r.includesTaskLinks' == true
-}
-
 // ---- Block 14 ----
 // task:          T-CU-0015
 // pdr:           PDR-005
@@ -273,12 +249,6 @@ intent IssueTaskLinksMutable(r: IssueTaskLinkResult) {
   ensure r.taskFileValidated' == true
 }
 
-type ProjectContextUiResult {
-  pathFixed: Bool
-  readWriteOk: Bool
-  savedToRepo: Bool
-}
-
 type WeeklyHealthResult {
   pipelineInstalled: Bool
   stageRunnable: Bool
@@ -289,23 +259,6 @@ type AgentContextProjectResult {
   includesPreferences: Bool
   includesProjectContext: Bool
   respectsInjectFlag: Bool
-}
-
-// ---- Block 15 ----
-// task:          T-CU-0016
-// pdr:           PDR-006
-// journey_stage: daily-ops
-// source:        PDR-006 § Intent Impact
-// query_anchors:
-//   - "在哪里编辑工程画像 PROJECT_CONTEXT？"
-//   - "Settings 能否保存 docs/PROJECT_CONTEXT.md？"
-@source("PDR-006", section: "Intent Impact")
-@tobe
-intent ProjectContextEditableInSettings(r: ProjectContextUiResult) {
-  require true
-  ensure r.pathFixed' == true
-  ensure r.readWriteOk' == true
-  ensure r.savedToRepo' == true
 }
 
 // ---- Block 16 ----
@@ -342,30 +295,78 @@ intent AgentContextIncludesProjectContext(r: AgentContextProjectResult) {
   ensure r.respectsInjectFlag' == true
 }
 
-type WorkflowHelpCenterResult {
-  catalogLoads: Bool
-  pipelinesListed: Bool
-  skillsListed: Bool
-  issueStageContext: Bool
+type WorkspaceDiscoveryResult {
+  everyStateDirListed: Bool
+  missingRootsFlagged: Bool
+  selectableWithoutPath: Bool
 }
 
-// ---- Block 18 ----
-// task:          T-CU-0017
-// pdr:           PDR-007
+type InboxResult {
+  approvalsListed: Bool
+  gateFailuresListed: Bool
+  rebaseRequiredListed: Bool
+  expiredClaimsListed: Bool
+}
+
+type WebApprovalResult {
+  sameCommandAsCli: Bool
+  machineGatesRun: Bool
+  blockedWhileClaimed: Bool
+}
+
+// ---- Block 19 ----
+// task:          T-CU-0010
+// pdr:           PDR-009
 // journey_stage: onboarding
-// source:        PROJ-57 slice-delivery
+// source:        PDR-009 § Intent Mapping row 1
 // query_anchors:
-//   - "UI 在哪里看 pipeline 模板？"
-//   - "intent-coder skill 目录怎么浏览？"
-//   - "Issue 当前 pipeline 阶段在哪看？"
-@source("PROJ-57", section: "Workflow Help Center")
+//   - "网页里能看到本机所有 workspace 吗？"
+//   - "切换项目还要输入绝对路径吗？"
+//   - "路径失效的 workspace 会怎样显示？"
+@source("PDR-009", section: "Intent Mapping row 1")
 @tobe
-intent WorkflowHelpCenterBrowsable(r: WorkflowHelpCenterResult) {
+intent WorkspaceSwitcherListsLocalWorkspaces(r: WorkspaceDiscoveryResult) {
   require true
-  ensure r.catalogLoads' == true
-  ensure r.pipelinesListed' == true
-  ensure r.skillsListed' == true
-  ensure r.issueStageContext' == true
+  ensure r.everyStateDirListed' == true     // $POPSICLE_HOME/workspaces/* 全部列出
+  ensure r.missingRootsFlagged' == true     // 目录已不存在的 checkout 标为失效
+  ensure r.selectableWithoutPath' == true   // 选中即切换，不需要输入路径
+}
+
+// ---- Block 20 ----
+// task:          T-CU-0023
+// pdr:           PDR-009
+// journey_stage: daily-ops
+// source:        PDR-009 § Intent Mapping row 2
+// query_anchors:
+//   - "有哪些事在等我处理？"
+//   - "哪个阶段等我审批？"
+//   - "哪个 run 门禁没过、需要 rebase？"
+@source("PDR-009", section: "Intent Mapping row 2")
+@tobe
+intent InboxListsActionableItems(r: InboxResult) {
+  require true
+  ensure r.approvalsListed' == true
+  ensure r.gateFailuresListed' == true
+  ensure r.rebaseRequiredListed' == true
+  ensure r.expiredClaimsListed' == true
+}
+
+// ---- Block 21 ----
+// task:          T-CU-0023
+// pdr:           PDR-009
+// journey_stage: daily-ops
+// source:        PDR-009 § Intent Mapping row 3
+// query_anchors:
+//   - "在网页里审批和在 CLI 里 --confirm 一样吗？"
+//   - "网页审批会跳过门禁吗？"
+//   - "agent 还认领着的阶段能在网页审批吗？"
+@source("PDR-009", section: "Intent Mapping row 3")
+@tobe
+intent WebApprovalGoesThroughStageComplete(r: WebApprovalResult) {
+  require true
+  ensure r.sameCommandAsCli' == true        // = pipeline stage complete --confirm
+  ensure r.machineGatesRun' == true         // 门禁照常执行
+  ensure r.blockedWhileClaimed' == true     // 别的会话持有未过期认领时不能审批（CollabI4）
 }
 
 // ---- Examples（strict S0002；Bool 结果类型取 false→true 验收路径）----
@@ -430,19 +431,9 @@ example MacosDmgInstallExposesCli "MacosDmgInstallExposesCli 验收路径" {
   expect: { r.cliOnPath': true, r.doctorOk': true, r.initWorksInFreshDir': true }
 }
 
-example IssueExportMarkdownBrief "IssueExportMarkdownBrief 验收路径" {
-  given:  { r.respectsFilters: false, r.hasMarkdownBody: false, r.includesTaskLinks: false }
-  expect: { r.respectsFilters': true, r.hasMarkdownBody': true, r.includesTaskLinks': true }
-}
-
 example IssueTaskLinksMutable "IssueTaskLinksMutable 验收路径" {
   given:  { r.linksUpdated: false, r.linkedCount: false, r.taskFileValidated: false }
   expect: { r.linksUpdated': true, r.linkedCount': true, r.taskFileValidated': true }
-}
-
-example ProjectContextEditableInSettings "ProjectContextEditableInSettings 验收路径" {
-  given:  { r.pathFixed: false, r.readWriteOk: false, r.savedToRepo: false }
-  expect: { r.pathFixed': true, r.readWriteOk': true, r.savedToRepo': true }
 }
 
 example WeeklyHealthCheckPipeline "WeeklyHealthCheckPipeline 验收路径" {
@@ -455,7 +446,17 @@ example AgentContextIncludesProjectContext "AgentContextIncludesProjectContext �
   expect: { r.includesPreferences': true, r.includesProjectContext': true, r.respectsInjectFlag': true }
 }
 
-example WorkflowHelpCenterBrowsable "WorkflowHelpCenterBrowsable 验收路径" {
-  given:  { r.catalogLoads: false, r.pipelinesListed: false, r.skillsListed: false, r.issueStageContext: false }
-  expect: { r.catalogLoads': true, r.pipelinesListed': true, r.skillsListed': true, r.issueStageContext': true }
+example WorkspaceSwitcherListsLocalWorkspaces "WorkspaceSwitcherListsLocalWorkspaces 验收路径" {
+  given:  { r.everyStateDirListed: false, r.missingRootsFlagged: false, r.selectableWithoutPath: false }
+  expect: { r.everyStateDirListed': true, r.missingRootsFlagged': true, r.selectableWithoutPath': true }
+}
+
+example InboxListsActionableItems "InboxListsActionableItems 验收路径" {
+  given:  { r.approvalsListed: false, r.gateFailuresListed: false, r.rebaseRequiredListed: false, r.expiredClaimsListed: false }
+  expect: { r.approvalsListed': true, r.gateFailuresListed': true, r.rebaseRequiredListed': true, r.expiredClaimsListed': true }
+}
+
+example WebApprovalGoesThroughStageComplete "WebApprovalGoesThroughStageComplete 验收路径" {
+  given:  { r.sameCommandAsCli: false, r.machineGatesRun: false, r.blockedWhileClaimed: false }
+  expect: { r.sameCommandAsCli': true, r.machineGatesRun': true, r.blockedWhileClaimed': true }
 }

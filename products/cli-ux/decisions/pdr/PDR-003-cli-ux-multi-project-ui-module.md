@@ -1,6 +1,7 @@
 # PDR-003: cli-ux multi-project registry, UI shell, embedded intent-coder
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: PDR-009（网页 UI 第二版）
 > **Date**: 2026-06-11
 > **Product**: cli-ux
 > **Source**: PROJ-35（retro `slice-spec` for PROJ-29 / PROJ-30 / PROJ-34 deliveries）

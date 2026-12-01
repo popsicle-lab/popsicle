@@ -1,6 +1,7 @@
 # PDR-006: 工程画像单一源与 weekly 健康巡检
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: PDR-009（网页 UI 第二版）
 > **Date**: 2026-06-23
 > **Product**: cli-ux
 > **Source**: PROJ-55

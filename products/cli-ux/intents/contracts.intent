@@ -28,12 +28,12 @@ goal "CLI shell delegates domain behavior to domain crates" {
     UiProjectOpenPersistsRecents,
     InitInstallsEmbeddedIntentCoder,
     MacosDmgInstallExposesCli,
-    IssueExportMarkdownBrief,
     IssueTaskLinksMutable,
-    ProjectContextEditableInSettings,
     WeeklyHealthCheckPipeline,
     AgentContextIncludesProjectContext,
-    WorkflowHelpCenterBrowsable,
+    WorkspaceSwitcherListsLocalWorkspaces,
+    InboxListsActionableItems,
+    WebApprovalGoesThroughStageComplete,
     SelfHostSmokeUsesCurrentWorkspaceBinary
   ]
 }

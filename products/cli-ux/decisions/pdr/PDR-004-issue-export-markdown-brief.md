@@ -1,6 +1,7 @@
 # PDR-004: Issue 列表导出 Markdown 简报
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: PDR-009（网页 UI 第二版）
 > **Date**: 2026-06-11
 > **Product**: cli-ux
 > **Source**: PROJ-46（PROJ-45 dogfood proposed task）

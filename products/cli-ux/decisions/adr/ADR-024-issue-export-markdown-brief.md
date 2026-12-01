@@ -1,6 +1,7 @@
 # ADR-024 · Issue 列表导出 Markdown 简报（PROJ-46）
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: ADR-041（网页 UI 第二版）
 > **Date**: 2026-06-11
 > **Product**: cli-ux
 > **Generated-by**: rfc-writer / adr-writer（轻量 spec，无 legacy parity）

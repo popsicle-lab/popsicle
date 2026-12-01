@@ -1,6 +1,7 @@
 # PDR-007: 工作流帮助中心 UI（Pipeline / Skill 目录）
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: PDR-009（网页 UI 第二版）
 > **Date**: 2026-06-23
 > **Product**: cli-ux
 > **Source**: PROJ-57

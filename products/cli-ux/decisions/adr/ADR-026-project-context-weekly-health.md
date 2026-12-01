@@ -1,6 +1,7 @@
 # ADR-026 · Project context single source + weekly health pipeline（PROJ-55）
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: ADR-041（网页 UI 第二版）
 > **Date**: 2026-06-23
 > **Product**: cli-ux
 > **Source-PDR**: PDR-006

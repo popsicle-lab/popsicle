@@ -26,18 +26,18 @@
 | T-CU-0007 | lifecycle | 确认旧命令 disposition | RemovedCommandsStayRemoved |
 | T-CU-0008 | lifecycle | 自举运行 workflow 并确认 binary provenance | SelfHostedWorkflowSmokePasses / BinaryProvenanceVisible |
 | T-CU-0009 | daily-ops | 在多个已注册项目之间切换 | ProjectRegistryOverridesWorkspace |
-| T-CU-0010 | onboarding | 用桌面 UI 打开项目并看最近列表 | UiProjectOpenPersistsRecents |
+| T-CU-0010 | onboarding | 网页里切到本机任一 workspace，不用输入路径 | WorkspaceSwitcherListsLocalWorkspaces / UiProjectOpenPersistsRecents |
 | T-CU-0011 | onboarding | 全新目录 init 后获得 intent-coder 模块 | InitInstallsEmbeddedIntentCoder |
 | T-CU-0012 | onboarding | macOS DMG 安装 CLI 并加入 PATH | MacosDmgInstallExposesCli |
 | T-CU-0013 | onboarding | 配置本项目 Agent 偏好 | ADR-019 / project.yaml |
-| T-CU-0014 | daily-ops | 导出当前筛选 Issue 列表 Markdown 简报 | IssueExportMarkdownBrief |
 | T-CU-0015 | daily-ops | 维护 Issue 与 Task 关联（issue link） | IssueTaskLinksMutable |
-| T-CU-0016 | daily-ops | 工程画像（PROJECT_CONTEXT）与 weekly 健康巡检 | ProjectContextEditableInSettings / WeeklyHealthCheckPipeline / AgentContextIncludesProjectContext |
-| T-CU-0017 | onboarding | 浏览 intent-coder 工作流帮助（Pipeline / Skill） | WorkflowHelpCenterBrowsable |
+| T-CU-0016 | daily-ops | 工程画像（PROJECT_CONTEXT）与 weekly 健康巡检 | WeeklyHealthCheckPipeline / AgentContextIncludesProjectContext |
 | T-CU-0018 | lifecycle | 为大增量能力选用 feature-arch-spec pipeline 并完成 bundled 安装 | ADR-030 |
 | T-CU-0019 | daily-ops | 同机多会话并行推进 Issue（会话、阶段认领、worktree） | CollabI1–I5（collaboration.intent） |
 | T-CU-0020 | onboarding | 状态移到本机工作目录（workspace_id） | CollabI8 / CollabI9 |
 | T-CU-0021 | daily-ops | 生成项目进度上下文（popsicle context / run note） | CollabI10 |
+| T-CU-0022 | daily-ops | 本地 HTTP API、`popsicle ui` 与 `--server` | CollabI12DaemonListensOnLoopbackOnly / CollabI13ApiMatchesCli |
+| T-CU-0023 | daily-ops | 在网页首页处理需要我的事项（待办与审批） | InboxListsActionableItems / WebApprovalGoesThroughStageComplete |
 
 ## 命名约定
 

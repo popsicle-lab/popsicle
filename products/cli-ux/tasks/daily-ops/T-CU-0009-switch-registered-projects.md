@@ -13,9 +13,9 @@ involved_features: ["project", "global.json", "--project"]
 prerequisites:
   - "至少两个已初始化的 popsicle workspace（各自含 .popsicle/）"
 limits:
-  - "不覆盖网页 UI 内的项目选择器（见 T-CU-0010）"
+  - "网页 UI 内的 workspace 切换见 T-CU-0010"
 related_intents:
-  - "acceptance.intent#ProjectRegistryOverridesWorkspace"
+  - "cli-ux/acceptance#ProjectRegistryOverridesWorkspace"
 related_next_tasks:
   - T-CU-0010
   - T-CU-0002
