@@ -17,8 +17,8 @@ use skill_runtime::{Issue, IssueType};
 use storage::Counter;
 use storage::{
     ClaimRow, DocCheckRow, DocCreateRow, DocumentRow, IssueRow, IssueTaskLink, PipelineStatusRow,
-    ProductPinRow, RunRow, RunStartRow, RunStateRow, SessionRow, SqliteStateDb, StageCompleteRow,
-    StageRow, StateRead, WorkspaceError, WorkspaceStore, WriteTx,
+    ProductPinRow, RunNoteRow, RunRow, RunStartRow, RunStateRow, SessionRow, SqliteStateDb,
+    StageCompleteRow, StageRow, StateRead, WorkspaceError, WorkspaceStore, WriteTx,
 };
 
 use crate::global_config::{
@@ -435,6 +435,20 @@ impl LocalWorkspace {
         if let Promotion::RebaseRequired { pinned } = self.promotion_state(&session, idx, run_id)? {
             out.insert("rebase_required".into(), "true".into());
             out.insert("pinned_sha".into(), pinned);
+        }
+        let notes = self.stage_notes(run_id, Some(&def.name), 5)?;
+        if !notes.is_empty() {
+            out.insert("notes".into(), notes_json(&notes));
+        }
+        // The first stage of a run starts with the project's progress (ADR-037).
+        if idx == 0 && snap.stages[0].status == StageStatus::StageInProgress {
+            if let Some(run) = self.run_row(run_id)? {
+                let product = self.get_issue(&run.issue_key)?.product_id;
+                // A brief, not a precondition: never fail `pipeline next` over it.
+                if let Ok(report) = self.context_report(Some(&product)) {
+                    out.insert("context".into(), crate::progress::render_markdown(&report));
+                }
+            }
         }
         if let Some((claim, label)) = self.stage_claim(run_id, &def.name)? {
             out.insert("claimed_by".into(), claim.session_id);
@@ -1362,6 +1376,162 @@ impl WorkspaceStore for LocalWorkspace {
     }
 }
 
+impl LocalWorkspace {
+    /// `run note`: record progress on a run's current stage (ADR-037).
+    pub fn add_run_note(&mut self, run_id: &str, body: &str) -> Result<RunNoteRow, WorkspaceError> {
+        let session = self.session(run_id)?;
+        let stage = session.snapshot().current_stage_name().map(str::to_string);
+        let note = RunNoteRow {
+            id: 0,
+            at: storage::time::now_rfc3339(),
+            run_id: run_id.to_string(),
+            stage,
+            session_id: current_session_id(),
+            body: body.trim().to_string(),
+        };
+        if note.body.is_empty() {
+            return Err(WorkspaceError::InvalidState(
+                "run-note:empty:pass the note text: popsicle run note --run <id> \"<text>\"".into(),
+            ));
+        }
+        self.write(|tx| tx.insert_run_note(&note))?;
+        Ok(note)
+    }
+
+    /// The latest notes on a stage of a run (oldest first).
+    pub fn stage_notes(
+        &self,
+        run_id: &str,
+        stage: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<RunNoteRow>, WorkspaceError> {
+        self.read(|db| db.run_notes(run_id, stage, limit))
+    }
+
+    /// `popsicle context`: progress of the workspace, optionally one product.
+    pub fn context_report(
+        &self,
+        product: Option<&str>,
+    ) -> Result<crate::progress::ContextReport, WorkspaceError> {
+        use crate::progress::*;
+        let product = match product {
+            Some(p) => Some(crate::workspace_readers::resolve_product_id(
+                &self.workspace.root,
+                p,
+            )?),
+            None => None,
+        };
+        let issues: Vec<IssueRow> = self
+            .list_issues()?
+            .into_iter()
+            .filter(|i| product.as_ref().is_none_or(|p| &i.product_id == p))
+            .collect();
+        let mut active = Vec::new();
+        let mut closed: Vec<(String, ClosedIssue)> = Vec::new();
+        let mut open_items = Vec::new();
+        let mut accept: Option<(u64, Acceptance)> = None;
+        for issue in &issues {
+            let runs = self.read(|db| db.runs_for_issue(&issue.key))?;
+            let Some(latest) = runs.iter().max_by(|a, b| a.created_at.cmp(&b.created_at)) else {
+                continue;
+            };
+            let docs = self.run_documents(&latest.run_id)?;
+            let read_doc = |d: &DocumentRow| {
+                fs::read_to_string(self.workspace.doc_path(&d.file_path)).unwrap_or_default()
+            };
+            let is_active =
+                self.active_run_id(&issue.key)?.as_deref() == Some(latest.run_id.as_str());
+            if is_active || issue.status == "done" {
+                for d in &docs {
+                    for item in open_items_of(&read_doc(d)) {
+                        open_items.push(OpenItem {
+                            issue_key: issue.key.clone(),
+                            doc_id: d.id.clone(),
+                            item,
+                        });
+                    }
+                }
+            }
+            for c in load_evidence(&self.workspace, &latest.run_id).checks {
+                if c.check == "accept" && accept.as_ref().is_none_or(|(t, _)| c.finished_at > *t) {
+                    accept = Some((
+                        c.finished_at,
+                        Acceptance {
+                            issue_key: issue.key.clone(),
+                            run_id: latest.run_id.clone(),
+                            status: c.status.clone(),
+                            detail: c.detail.clone(),
+                            evidence: c.evidence.as_ref().map(|e| e.path.clone()),
+                        },
+                    ));
+                }
+            }
+            if is_active {
+                let session = self.session(&latest.run_id)?;
+                let snap = session.snapshot();
+                let stage = snap.current_stage_name().unwrap_or("done").to_string();
+                let claim = self.stage_claim(&latest.run_id, &stage)?;
+                let last_note = self
+                    .stage_notes(&latest.run_id, None, 1)?
+                    .pop()
+                    .map(|n| n.body);
+                active.push(ActiveRun {
+                    issue_key: issue.key.clone(),
+                    title: issue.title.clone(),
+                    product: issue.product_id.clone(),
+                    run_id: latest.run_id.clone(),
+                    pipeline: latest.pipeline_name.clone(),
+                    stage,
+                    stage_index: snap.current_stage_index,
+                    total_stages: snap.total_stages,
+                    worktree_path: latest.worktree_path.clone(),
+                    claimed_by: claim.as_ref().map(|(c, label)| {
+                        if label.is_empty() {
+                            c.session_id.clone()
+                        } else {
+                            format!("{label} ({})", c.session_id)
+                        }
+                    }),
+                    lease_expires_at: claim.map(|(c, _)| c.expires_at),
+                    last_note,
+                });
+            } else if issue.status == "done" {
+                let last = docs
+                    .iter()
+                    .max_by_key(|d| d.id.trim_start_matches("doc-").parse::<u64>().unwrap_or(0));
+                let conclusion = last
+                    .and_then(|d| conclusion_of(&read_doc(d)))
+                    .unwrap_or_default();
+                closed.push((
+                    latest.created_at.clone(),
+                    ClosedIssue {
+                        key: issue.key.clone(),
+                        title: issue.title.clone(),
+                        product: issue.product_id.clone(),
+                        conclusion,
+                    },
+                ));
+            }
+        }
+        closed.sort_by(|a, b| b.0.cmp(&a.0));
+        closed.truncate(10);
+        let keep: Vec<String> = closed
+            .iter()
+            .map(|c| c.1.key.clone())
+            .chain(active.iter().map(|a| a.issue_key.clone()))
+            .collect();
+        open_items.retain(|o| keep.contains(&o.issue_key));
+        Ok(ContextReport {
+            generated_at: storage::time::now_rfc3339(),
+            product,
+            active,
+            recently_closed: closed.into_iter().map(|c| c.1).collect(),
+            open_items,
+            acceptance: accept.map(|(_, a)| a),
+        })
+    }
+}
+
 /// Where a promoting stage stands against its product's pinned commit (ADR-036).
 enum Promotion {
     /// Not a promoting stage, no pin yet, or the run already contains the pin.
@@ -1507,6 +1677,20 @@ impl LocalWorkspace {
         self.write(|tx| tx.put_product_pin(&pin))?;
         Ok(pin)
     }
+}
+
+fn notes_json(notes: &[RunNoteRow]) -> String {
+    serde_json::to_string(
+        &notes
+            .iter()
+            .map(|n| {
+                serde_json::json!({
+                    "at": n.at, "stage": n.stage, "session": n.session_id, "body": n.body
+                })
+            })
+            .collect::<Vec<_>>(),
+    )
+    .unwrap_or_default()
 }
 
 /// `POPSICLE_SESSION`, when set: the session this process acts for.
@@ -2895,12 +3079,38 @@ impl crate::CliDomain for WorkspaceDomain {
             }
             Command::StageClaim { run_id, stage } => {
                 let claim = store.claim_stage(run_id, stage).map_err(ws_err)?;
+                let notes = store.stage_notes(run_id, Some(stage), 5).map_err(ws_err)?;
                 (
                     BTreeMap::from([
                         ("run_id".into(), claim.run_id),
                         ("stage".into(), claim.stage),
                         ("claimed_by".into(), claim.session_id),
                         ("lease_expires_at".into(), claim.expires_at),
+                        ("notes".into(), notes_json(&notes)),
+                    ]),
+                    format!("popsicle pipeline next --run {run_id}"),
+                )
+            }
+            Command::Context { product } => {
+                let report = store.context_report(product.as_deref()).map_err(ws_err)?;
+                (
+                    BTreeMap::from([
+                        ("markdown".into(), crate::progress::render_markdown(&report)),
+                        (
+                            "report".into(),
+                            serde_json::to_string(&report).unwrap_or_default(),
+                        ),
+                    ]),
+                    "popsicle issue list".into(),
+                )
+            }
+            Command::RunNote { run_id, text } => {
+                let note = store.add_run_note(run_id, text).map_err(ws_err)?;
+                (
+                    BTreeMap::from([
+                        ("run_id".into(), note.run_id),
+                        ("stage".into(), note.stage.unwrap_or_default()),
+                        ("at".into(), note.at),
                     ]),
                     format!("popsicle pipeline next --run {run_id}"),
                 )

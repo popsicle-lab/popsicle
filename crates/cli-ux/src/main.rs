@@ -75,6 +75,8 @@ fn needs_workspace(command: &Command) -> bool {
             | Command::SessionList
             | Command::SessionEnd { .. }
             | Command::ProductPin { .. }
+            | Command::Context { .. }
+            | Command::RunNote { .. }
             | Command::ToolRun { .. }
             | Command::Admin(_)
             | Command::ProjectCurrent

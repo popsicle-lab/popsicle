@@ -103,6 +103,7 @@ query_anchors:
 
 ## 检查清单（提交前勾完）
 
+- [ ] 本 run 要长期保留的结论已写进 `products/`（阶段文档只在本机工作目录，进度由 `popsicle context` 汇总）
 - [ ] 四类 drift 信号都已扫描并列出（或写「（无）」）
 - [ ] 刷新动作每条都对应真实文件改动
 - [ ] last_verified 只回填了 verified 的 task

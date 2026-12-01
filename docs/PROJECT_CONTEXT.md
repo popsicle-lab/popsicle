@@ -2,7 +2,7 @@
 
 > **Last-Updated**: 2026-06-26
 > **Last-Decision-Ref**: ADR-001
-> **Owner**: 仓库维护者 + Settings UI；§现在状态 由 doc-sync-weekly 刷新
+> **Owner**: 仓库维护者 + Settings UI；进度由 `popsicle context` 生成
 
 `docs/PROJECT_CONTEXT.md` 是本仓库**唯一的工程画像权威源**（git 追踪）。Agent 在 `inject_on_run: true` 时通过 `issue start` / `doc create` 的 `agent_context` 注入 §工程画像（不含 §现在状态）。
 
@@ -64,15 +64,7 @@ Workspace members：`crates/*`（ADR-003）。
 
 ## 现在状态
 
-> 由 `doc-sync-weekly` pipeline + `living-doc-author --target product-context` 机械刷新。请勿在 Settings 中手工编辑本节。
-
-| 指标 | 值 |
-|---|---|
-| Products | skill-runtime, artifact-system, cli-ux, telemetry（cutover/MVP 已交付）；agent-runtime 已去掉（agent-runtime/PDR-003、CADR-002；agent-server 迁到私有仓库 `popsicle-team`） |
-| 迁移 slice | skill-runtime / artifact-system / cli-ux → cutover-done |
-| 活跃 task 数 | 37 个 task 文件（cli-ux 21 · artifact-system 6 · skill-runtime 6 · telemetry 4） |
-| 最近决策 | PDR-008 协作与多会话、ADR-033–039（PROJ-97）；CADR-002 不做 Agent 宿主、agent-runtime/PDR-003 去掉 agent-runtime（PROJ-98） |
-| Telemetry 健康 | weekly 2026-07-08（PROJ-96 doc-sync-weekly）；上次基线 2026-06-26：最近 10 run doc_check 失败 0；Agent span 缺口见 `popsicle tool run telemetry action=report` |
+项目进度见 `popsicle context`（从状态库生成：进行中的 run、最近关闭的 issue 与结论、未关闭的遗留项、最近一次验收；ADR-037）。本文件只保留工程画像与工程备忘。
 
 ## 相关链接
 

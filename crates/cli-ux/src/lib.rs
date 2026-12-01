@@ -9,6 +9,7 @@ mod intent_coder_bundle;
 mod intent_coder_resolve;
 mod pipeline_gate;
 mod pipeline_taxonomy;
+pub mod progress;
 pub mod project_config;
 pub mod project_context;
 mod telemetry_bridge;
@@ -53,7 +54,6 @@ pub const DEFERRED_TOP_LEVEL_COMMANDS: &[&str] = &[
     "prompt",
     "git",
     "memory",
-    "context",
     "registry",
     "completions",
 ];
@@ -120,6 +120,14 @@ pub enum Command {
     ProductPin {
         product: String,
         sha: Option<String>,
+    },
+    /// `context [--product <p>] [--format md|json]` (ADR-037).
+    Context {
+        product: Option<String>,
+    },
+    RunNote {
+        run_id: String,
+        text: String,
     },
     StageRelease {
         run_id: String,
@@ -657,6 +665,25 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
         "session" if args.get(1).map(String::as_str) == Some("end") => Ok(Command::SessionEnd {
             session: optional_flag_value(args, "--session"),
         }),
+        "context" => Ok(Command::Context {
+            product: optional_flag_value(args, "--product"),
+        }),
+        "run" if args.get(1).map(String::as_str) == Some("note") => {
+            let run_id = flag_value(args, "--run")?;
+            let mut rest = args[2..].iter();
+            let mut text = Vec::new();
+            while let Some(a) = rest.next() {
+                if a == "--run" {
+                    rest.next();
+                } else {
+                    text.push(a.as_str());
+                }
+            }
+            Ok(Command::RunNote {
+                run_id,
+                text: text.join(" "),
+            })
+        }
         "product" if args.get(1).map(String::as_str) == Some("pin") => {
             let product = args
                 .get(2)
@@ -1006,6 +1033,7 @@ pub fn run_command<D: CliDomain>(
         | Command::StageClaim { .. }
         | Command::StageRelease { .. } => domain.session_command(&command),
         Command::ProductPin { product, sha } => domain.pin_product(&product, sha.as_deref()),
+        Command::Context { .. } | Command::RunNote { .. } => domain.session_command(&command),
         Command::DocCreate {
             skill,
             title,
@@ -1443,6 +1471,8 @@ pub const COMMAND_USAGE: &[&str] = &[
     "session end [--session <id>]",
     "pipeline claim --run <run_id> --stage <stage>",
     "product pin <product> [--sha <commit>]",
+    "context [--product <p>] [--format md|json]",
+    "run note --run <run_id> <text>",
     "pipeline release --run <run_id> --stage <stage>",
     "project list",
     "project add <path> [--name <n>]",

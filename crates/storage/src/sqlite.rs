@@ -14,8 +14,8 @@ use std::time::Duration;
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
 use crate::{
-    ClaimRow, DocumentRow, IssueRow, IssueTaskLink, ProductPinRow, RunRow, RunStateRow, SessionRow,
-    StageRow, TelemetryEventRow, WorkspaceError,
+    ClaimRow, DocumentRow, IssueRow, IssueTaskLink, ProductPinRow, RunNoteRow, RunRow, RunStateRow,
+    SessionRow, StageRow, TelemetryEventRow, WorkspaceError,
 };
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
@@ -43,6 +43,14 @@ CREATE TABLE IF NOT EXISTS product_pins (
     pinned_sha     TEXT NOT NULL,
     updated_at     TEXT NOT NULL,
     updated_by_run TEXT
+);
+CREATE TABLE IF NOT EXISTS run_notes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    at         TEXT NOT NULL,
+    run_id     TEXT NOT NULL,
+    stage      TEXT,
+    session_id TEXT,
+    body       TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS telemetry_events (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -441,6 +449,16 @@ impl WriteTx<'_> {
             .map_err(db_err)
     }
 
+    pub fn insert_run_note(&self, n: &RunNoteRow) -> Result<(), WorkspaceError> {
+        self.0
+            .execute(
+                "INSERT INTO run_notes (at, run_id, stage, session_id, body) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![n.at, n.run_id, n.stage, n.session_id, n.body],
+            )
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
     pub fn put_product_pin(&self, pin: &ProductPinRow) -> Result<(), WorkspaceError> {
         self.0
             .execute(
@@ -700,6 +718,38 @@ pub trait StateRead {
             .query_map([limit as i64], |row| row.get(0))
             .map_err(db_err)?;
         rows.collect::<Result<_, _>>().map_err(db_err)
+    }
+
+    /// The latest `limit` notes of a run (of one stage when given), newest last.
+    fn run_notes(
+        &self,
+        run_id: &str,
+        stage: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<RunNoteRow>, WorkspaceError> {
+        let mut stmt = self
+            .conn()
+            .prepare(
+                "SELECT id, at, run_id, stage, session_id, body FROM run_notes
+                 WHERE run_id = ?1 AND (?2 IS NULL OR stage = ?2) ORDER BY id DESC LIMIT ?3",
+            )
+            .map_err(db_err)?;
+        let mut rows: Vec<RunNoteRow> = stmt
+            .query_map(params![run_id, stage, limit as i64], |row| {
+                Ok(RunNoteRow {
+                    id: row.get(0)?,
+                    at: row.get(1)?,
+                    run_id: row.get(2)?,
+                    stage: row.get(3)?,
+                    session_id: row.get(4)?,
+                    body: row.get(5)?,
+                })
+            })
+            .map_err(db_err)?
+            .collect::<Result<_, _>>()
+            .map_err(db_err)?;
+        rows.reverse();
+        Ok(rows)
     }
 
     fn get_meta(&self, key: &str) -> Result<Option<i64>, WorkspaceError> {

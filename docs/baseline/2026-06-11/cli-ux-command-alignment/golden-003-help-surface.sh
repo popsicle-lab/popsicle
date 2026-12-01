@@ -11,7 +11,7 @@ echo "$HELP_JSON" | grep -q '"usage"'
 echo "$HELP_JSON" | grep -q '"deferred_commands"'
 # Advertised command list must not contain deferred names.
 COMMANDS_FIELD="$($BIN help | sed -n '/^commands:/,/^deferred_commands:/p')"
-for deferred in module skill spec namespace prompt git memory context registry completions; do
+for deferred in module skill spec namespace prompt git memory registry completions; do
   if echo "$COMMANDS_FIELD" | grep -qx "$deferred"; then
     echo "FAIL: help advertises deferred command: $deferred" >&2
     exit 1

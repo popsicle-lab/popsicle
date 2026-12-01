@@ -84,6 +84,17 @@ pub struct RunRow {
     pub created_at: String,
 }
 
+/// A progress note on a run (`popsicle run note`, ADR-037).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunNoteRow {
+    pub id: i64,
+    pub at: String,
+    pub run_id: String,
+    pub stage: Option<String>,
+    pub session_id: Option<String>,
+    pub body: String,
+}
+
 /// The last promoted commit of a product (ADR-036).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProductPinRow {

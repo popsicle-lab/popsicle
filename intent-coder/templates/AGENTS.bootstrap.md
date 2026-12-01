@@ -201,6 +201,14 @@ removed (see below).
   reports `rebase_required` and the promoting stage cannot complete until you rebase; after the rebase the engine
   reruns the `spec` check before completing it.
 
+### Progress（ADR-037）
+
+- `popsicle context [--product <p>] [--format md|json]` — progress generated from the state db: active runs (stage,
+  worktree, claim, last note), recently closed issues with the one-line conclusion of their last document, open items
+  left in stage documents (`open_items`), the latest acceptance check. `pipeline next` attaches it on a run's first stage.
+- `popsicle run note --run <run_id> <text>` — record where you are in the current stage; `pipeline next` and
+  `pipeline claim` return the stage's latest 5 notes, so another session can pick up after a lease expires.
+
 ### Session（ADR-035）
 
 - `popsicle session start [--label <name>]` — register this agent / terminal; then `export POPSICLE_SESSION=<id>`
@@ -254,7 +262,7 @@ the run's base commit). A stage with a skill completes only when its document pa
 ## Deferred & Removed Commands
 
 **Deferred from the self-host MVP** (fail with a `deferred` error; do not use):
-`module`, `skill`, `spec`, `namespace`, `prompt`, `git`, `memory`, `context`,
+`module`, `skill`, `spec`, `namespace`, `prompt`, `git`, `memory`,
 `registry`, `completions`.
 
 **Removed permanently** (PDR-001): `checklist`, `item`, `sync`.
@@ -264,7 +272,7 @@ Replacement practices until these are re-adjudicated:
 | Missing capability | Do this instead |
 |---|---|
 | `memory save/list` | record decisions as PDR/ADR files under `products/<product>/decisions/`, gotchas in `docs/PROJECT_CONTEXT.md` |
-| `context search` | use `rg` over `products/`, `docs/`, and the state directory's `artifacts/` |
+| `context search` | `popsicle context` for progress; `rg` over `products/`, `docs/`, and the state directory's `artifacts/` for content |
 | `doc summarize` | write a `## Summary` section directly in the artifact document |
 | `git link` | reference the run id and doc ids in the commit message body |
 | `checklist check` | `popsicle doc check <doc_id>` validates content/checkboxes; check items off by editing `- [ ]` → `- [x]` in the document |

@@ -307,3 +307,40 @@ fn issues_start_in_separate_worktrees_sharing_state() {
     let doctor = ws.ok(&["doctor"], None);
     assert!(doctor.get("warnings").is_none(), "{doctor}");
 }
+
+/// ADR-037: notes come back on `pipeline next` / `claim`; `context` lists the run.
+#[test]
+fn run_notes_and_context_report_progress() {
+    let ws = Ws::new("context", 30);
+    let run = ws.start_issue("context work");
+    let next = ws.ok(&["pipeline", "next", "--run", &run], None);
+    assert!(
+        next["context"].as_str().unwrap().contains("context work"),
+        "first stage carries the progress brief: {next}"
+    );
+    ws.ok(
+        &[
+            "run", "note", "--run", &run, "parser", "done;", "tests", "next",
+        ],
+        None,
+    );
+    let next = ws.ok(&["pipeline", "next", "--run", &run], None);
+    let notes = &next["notes"];
+    assert_eq!(notes[0]["body"], "parser done; tests next");
+    assert_eq!(notes[0]["stage"], "build");
+    let a = ws.session("agent-a");
+    let claim = ws.ok(
+        &["pipeline", "claim", "--run", &run, "--stage", "build"],
+        Some(&a),
+    );
+    assert_eq!(claim["notes"][0]["body"], "parser done; tests next");
+    let ctx = ws.ok(&["context", "--product", "demo"], None);
+    let report = &ctx["report"];
+    assert_eq!(report["active"][0]["stage"], "build");
+    assert_eq!(report["active"][0]["last_note"], "parser done; tests next");
+    assert!(report["active"][0]["claimed_by"]
+        .as_str()
+        .unwrap()
+        .contains("agent-a"));
+    assert!(ctx["markdown"].as_str().unwrap().contains("## 进行中"));
+}

@@ -74,6 +74,7 @@ query_anchors:
 
 ## 检查清单
 
+- [ ] 本 run 要长期保留的结论已写进 `products/`（阶段文档只在本机工作目录，进度由 `popsicle context` 汇总）
 - [ ] 固化门五项已逐项核对
 - [ ] ADR Status 已改 Accepted、审批信息已填（或已退回并说明）
 - [ ] contracts 种子 [Awaiting] 已解锁为 [Accepted]
