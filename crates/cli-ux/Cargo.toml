@@ -15,16 +15,6 @@ path = "src/lib.rs"
 name = "popsicle"
 path = "src/main.rs"
 
-[features]
-default = ["ui"]
-ui = [
-    "dep:tauri",
-    "dep:tauri-plugin-shell",
-    "dep:rfd",
-    "dep:notify",
-    "tauri-build",
-]
-
 [dependencies]
 artifact-system.workspace = true
 skill-runtime.workspace = true
@@ -35,10 +25,6 @@ serde_json = "1"
 serde_yaml = "0.9"
 sha2 = "0.10"
 include_dir = "0.7"
-tauri = { version = "2", optional = true , features = [] }
-tauri-plugin-shell = { version = "2", optional = true }
-rfd = { version = "0.15", optional = true }
-notify = { version = "7", optional = true }
 ulid = "3.0.0"
 axum = { version = "0.7.9", features = ["ws"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "signal", "macros"] }
@@ -46,8 +32,6 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 rand = "0.8.6"
 open = "5.3.5"
 
-[build-dependencies]
-tauri-build = { version = "2", optional = true , features = [] }
 
 [dev-dependencies]
 api-spec = { path = "../api-spec" }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, FileText } from "lucide-react";
-import type { ProductHealthReport } from "../hooks/useTauri";
+import type { ProductHealthReport } from "../hooks/useApi";
 
 interface Props {
   health: ProductHealthReport;

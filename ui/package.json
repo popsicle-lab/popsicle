@@ -11,8 +11,6 @@
   },
   "dependencies": {
     "@tailwindcss/typography": "^0.5.19",
-    "@tauri-apps/api": "^2.10.1",
-    "@tauri-apps/plugin-shell": "^2.3.5",
     "@xyflow/react": "^12.10.1",
     "lucide-react": "^0.577.0",
     "mermaid": "^11.12.0",

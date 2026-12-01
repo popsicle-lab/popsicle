@@ -1,5 +1,5 @@
 import { GitBranch } from "lucide-react";
-import type { IssueInfo } from "../hooks/useTauri";
+import type { IssueInfo } from "../hooks/useApi";
 import { IssueTypeBadge } from "./IssueTypeBadge";
 import { StatusBadge } from "./StatusBadge";
 

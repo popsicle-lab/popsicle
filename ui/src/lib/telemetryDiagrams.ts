@@ -1,4 +1,4 @@
-import type { TelemetrySpan } from "../hooks/useTauri";
+import type { TelemetrySpan } from "../hooks/useApi";
 
 const AGENT_SPANS = new Set([
   "gen_ai.chat",

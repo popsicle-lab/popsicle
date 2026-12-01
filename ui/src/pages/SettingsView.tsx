@@ -6,7 +6,7 @@ import {
   saveProjectContextMd,
   type ProjectConfigDto,
   type ProjectContextDto,
-} from "../hooks/useTauri";
+} from "../hooks/useApi";
 import { normalizeLocale, useLocale } from "../i18n/LocaleContext";
 import type { Page } from "../App";
 

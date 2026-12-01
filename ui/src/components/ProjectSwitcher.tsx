@@ -7,12 +7,12 @@ import {
   Star,
   Trash2,
 } from "lucide-react";
-import type { ProjectInfo } from "../hooks/useTauri";
+import type { ProjectInfo } from "../hooks/useApi";
 import {
   listRegisteredProjects,
   pickProjectDirectory,
   removeRegisteredProject,
-} from "../hooks/useTauri";
+} from "../hooks/useApi";
 
 interface Props {
   current: ProjectInfo;

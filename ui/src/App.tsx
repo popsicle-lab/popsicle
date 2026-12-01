@@ -1,3 +1,4 @@
+import { SessionsView } from "./pages/SessionsView";
 import { useCallback, useEffect, useState } from "react";
 import {
   getActiveProject,
@@ -6,7 +7,7 @@ import {
   useProjectSession,
   useRefresh,
   type WorkspaceInfo,
-} from "./hooks/useTauri";
+} from "./hooks/useApi";
 import { Sidebar } from "./components/Sidebar";
 import { BootstrapConfirmModal } from "./components/BootstrapConfirmModal";
 import { ProjectPicker } from "./components/ProjectPicker";
@@ -25,7 +26,7 @@ import {
   normalizeLocale,
   type Locale,
 } from "./i18n/LocaleContext";
-import { getProjectConfig } from "./hooks/useTauri";
+import { getProjectConfig } from "./hooks/useApi";
 
 export type Page =
   | { kind: "issues"; selectedKey?: string }
@@ -49,6 +50,7 @@ export type Page =
       returnTo?: Page;
     }
   | { kind: "settings" }
+  | { kind: "sessions" }
   | {
       kind: "workflows";
       tab?: "pipelines" | "skills";
@@ -273,6 +275,7 @@ export default function App() {
                 setPage={setPage}
               />
             )}
+            {page.kind === "sessions" && <SessionsView />}
             {page.kind === "settings" && (
               <SettingsView
                 key={projectSwitchKey}

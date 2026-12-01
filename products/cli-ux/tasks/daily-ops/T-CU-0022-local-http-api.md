@@ -45,9 +45,10 @@ fact_cite:
 ## 完成路径
 
 1. **启动 daemon**：`popsicle serve [--port <p>]`——监听 `127.0.0.1`，把地址、令牌与进程号写进 `$POPSICLE_HOME/daemon.json`（仅当前用户可读；一台机器一个 daemon，服务所有已注册项目，请求头 `Popsicle-Project` 选项目）。
-2. **程序调用**：读 `daemon.json` 的 `url` 与 `token`，带 `Authorization: Bearer <token>` 调用 `/v1/...`；变更事件订阅 `/v1/ws?token=<token>`。
-3. **CLI 走 daemon**：`popsicle --server <url> <命令>`（令牌取 `POPSICLE_TOKEN` 或本机 `daemon.json`）——输出与直连模式相同。
-4. **验证实现一致**：`cargo test -p api-spec`（或把 `POPSICLE_API_URL`、`POPSICLE_API_TOKEN` 指向任意实现运行一致性测试）。
+2. **打开网页**：`popsicle ui`——复用或启动 daemon，用带令牌的地址打开浏览器（令牌在 URL 片段里，载入后移入 `sessionStorage` 并清除）。
+3. **程序调用**：读 `daemon.json` 的 `url` 与 `token`，带 `Authorization: Bearer <token>` 调用 `/v1/...`；变更事件订阅 `/v1/ws?token=<token>`。
+4. **CLI 走 daemon**：`popsicle --server <url> <命令>`（令牌取 `POPSICLE_TOKEN` 或本机 `daemon.json`）——输出与直连模式相同。
+5. **验证实现一致**：`cargo test -p api-spec`（或把 `POPSICLE_API_URL`、`POPSICLE_API_TOKEN` 指向任意实现运行一致性测试）。
 
 ## 可观察的成功标志
 

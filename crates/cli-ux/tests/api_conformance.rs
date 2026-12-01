@@ -295,3 +295,32 @@ fn request_for_inverts_resolve() {
         assert_eq!(back, Endpoint::Command(cmd), "{line}");
     }
 }
+
+/// ADR-038 Decision 3: the daemon serves the web UI at non-`/v1` paths
+/// (client-side routes fall back to the index); static files need no token,
+/// but still only for the local Host.
+#[test]
+fn web_ui_is_served_locally() {
+    let d = Daemon::start("web");
+    let http = reqwest::blocking::Client::new();
+    for path in ["/", "/issues/PROJ-1"] {
+        let resp = http.get(format!("{}{path}", d.url)).send().unwrap();
+        assert_eq!(resp.status().as_u16(), 200, "{path}");
+        assert!(resp.headers()["content-type"]
+            .to_str()
+            .unwrap()
+            .starts_with("text/html"));
+        assert!(resp.text().unwrap().contains("<title>"), "{path}");
+    }
+    let foreign = http
+        .get(format!("{}/", d.url))
+        .header("Host", "evil.example")
+        .send()
+        .unwrap();
+    assert_eq!(foreign.status().as_u16(), 403);
+    let api = http
+        .get(format!("{}/v1/views/issues", d.url))
+        .send()
+        .unwrap();
+    assert_eq!(api.status().as_u16(), 401, "API still needs the token");
+}

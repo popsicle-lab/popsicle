@@ -1,5 +1,5 @@
 import { CircleDot, GitBranch } from "lucide-react";
-import type { IssueInfo } from "../hooks/useTauri";
+import type { IssueInfo } from "../hooks/useApi";
 import { IssueTypeBadge, issueTypeAccentClass } from "./IssueTypeBadge";
 import { StatusBadge } from "./StatusBadge";
 import { getLinkedTaskIds } from "../lib/issueListUtils";

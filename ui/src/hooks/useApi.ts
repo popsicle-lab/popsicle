@@ -1,5 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke, onChange, reconnectChanges, setCurrentProject } from "../lib/api";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface WorkspaceInfo {
@@ -235,12 +234,7 @@ export interface IntentGraph {
 }
 
 export function useRefresh(callback: () => void) {
-  useEffect(() => {
-    const unlisten = listen("popsicle://refresh", callback);
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, [callback]);
+  useEffect(() => onChange(callback), [callback]);
 }
 
 export async function getInitialDir(): Promise<string> {
@@ -290,6 +284,8 @@ export function useProjectSession() {
   >(null);
 
   const syncProject = useCallback(async (info: ProjectInfo) => {
+    setCurrentProject(info.path);
+    reconnectChanges();
     setProject(info);
   }, []);
 
@@ -327,6 +323,7 @@ export function useProjectSession() {
   }, []);
 
   const closeProject = useCallback(() => {
+    setCurrentProject(null);
     setProject(null);
   }, []);
 

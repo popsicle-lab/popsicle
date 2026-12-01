@@ -34,15 +34,15 @@ fact_cite:
 
 ## 前提与限制
 
-DMG 内含 `Popsicle.app`、裸 `popsicle` 二进制与 `Install CLI.command`；intent-coder **在 CLI 二进制内**（ADR-017），不在 DMG 独立目录。
+DMG 内含 `popsicle` 二进制（网页 UI 内嵌，ADR-038）、`intent` 与 `Install CLI.command`，不含桌面应用；intent-coder **在 CLI 二进制内**（ADR-017），不在 DMG 独立目录。
 
 ## 完成路径
 
-1. 打开 `Popsicle_<version>_arm64.dmg`，将 `Popsicle.app` 拖入 Applications（可选）。
+1. 打开 `Popsicle_<version>_arm64.dmg`。
 2. 双击 `Install CLI.command`，按提示把 CLI 安装到 `~/.local/bin` 并配置 PATH。
 3. 新开终端窗口，运行 `popsicle doctor --format json` 确认可执行。
 4. 在空目录执行 `popsicle init`（见 T-CU-0011）验证嵌入模块解压。
-5. 需要 UI 时从 Applications 启动 `Popsicle.app`（见 T-CU-0010）。
+5. 需要界面时在项目目录执行 `popsicle ui`（见 T-CU-0010）。
 
 ## 可观察的成功标志
 

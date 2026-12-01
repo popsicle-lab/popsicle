@@ -1,4 +1,4 @@
-import type { IssueGroupBy, IssueInfo } from "../hooks/useTauri";
+import type { IssueGroupBy, IssueInfo } from "../hooks/useApi";
 import { getLinkedTaskIds } from "./issueListUtils";
 
 export interface TaskMeta {

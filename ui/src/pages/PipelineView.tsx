@@ -17,7 +17,7 @@ import {
   type ApprovalMode,
   type PipelineStatusFull,
   type StageStatusInfo,
-} from "../hooks/useTauri";
+} from "../hooks/useApi";
 import { LoadingState } from "../components/LoadingState";
 import { StatusBadge } from "../components/StatusBadge";
 import { TelemetryRunPanel } from "../components/TelemetryRunPanel";

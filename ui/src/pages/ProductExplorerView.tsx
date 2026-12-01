@@ -16,7 +16,7 @@ import {
   type IntentBlockNode,
   type ProductHealthReport,
   type TaskNode,
-} from "../hooks/useTauri";
+} from "../hooks/useApi";
 import { IntentDetailPanel } from "../components/IntentDetailPanel";
 import { IntentVisualizationPanel } from "../components/IntentVisualizationPanel";
 import { ProductHealthPanel } from "../components/ProductHealthPanel";

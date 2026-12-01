@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import type { IntentBlockNode, IntentDiagramView } from "../hooks/useTauri";
+import type { IntentBlockNode, IntentDiagramView } from "../hooks/useApi";
 import { MermaidDiagramCanvas } from "./MermaidDiagramCanvas";
 
 const LEGEND = [

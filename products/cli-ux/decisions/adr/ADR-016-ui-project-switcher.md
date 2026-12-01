@@ -1,6 +1,7 @@
 # ADR-016 · UI project switcher + recents (global.json bridge)
 
 > **Status**: Accepted
+> **Superseded-By**: ADR-038（网页 UI；`.app` 零参数启动随 Tauri 删除，项目切换走 `/v1/views/projects`）
 > **Date**: 2026-06-11
 > **Product**: cli-ux
 > **Generated-by**: cutover-author（PROJ-30）

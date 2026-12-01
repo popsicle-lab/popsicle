@@ -13,9 +13,26 @@ export type Messages = {
     issues: string;
     products: string;
     workflows: string;
+    sessions: string;
     settings: string;
     tagline: string;
     footer: string;
+  };
+  sessions: {
+    title: string;
+    empty: string;
+    label: string;
+    owner: string;
+    lastSeen: string;
+    claims: string;
+    until: string;
+    runs: string;
+    noRuns: string;
+    claimedBy: string;
+    telemetry: string;
+    bySession: string;
+    byRun: string;
+    bySkill: string;
   };
   header: {
     expandSidebar: string;
@@ -212,9 +229,26 @@ const zhCN: Messages = {
     issues: "Issues",
     products: "Products",
     workflows: "工作流帮助",
+    sessions: "会话",
     settings: "设置",
     tagline: "Spec 工作区",
     footer: "Spec-driven development",
+  },
+  sessions: {
+    title: "活跃会话",
+    empty: "没有打开的会话（popsicle session start）",
+    label: "会话",
+    owner: "用户@主机",
+    lastSeen: "最后心跳",
+    claims: "认领",
+    until: "至",
+    runs: "进行中的 run",
+    noRuns: "没有进行中的 run",
+    claimedBy: "认领",
+    telemetry: "观测（进行中的 run）",
+    bySession: "按会话",
+    byRun: "按 run",
+    bySkill: "按技能",
   },
   header: {
     expandSidebar: "展开侧栏",
@@ -419,9 +453,26 @@ const en: Messages = {
     issues: "Issues",
     products: "Products",
     workflows: "Workflow guide",
+    sessions: "Sessions",
     settings: "Settings",
     tagline: "Spec workspace",
     footer: "Spec-driven development",
+  },
+  sessions: {
+    title: "Active sessions",
+    empty: "No open sessions (popsicle session start)",
+    label: "Session",
+    owner: "user@host",
+    lastSeen: "Last heartbeat",
+    claims: "Claims",
+    until: "until",
+    runs: "Runs in progress",
+    noRuns: "No runs in progress",
+    claimedBy: "claimed by",
+    telemetry: "Telemetry (runs in progress)",
+    bySession: "By session",
+    byRun: "By run",
+    bySkill: "By skill",
   },
   header: {
     expandSidebar: "Expand sidebar",

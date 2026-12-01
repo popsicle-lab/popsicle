@@ -2617,6 +2617,11 @@ pub(crate) fn load_session(
     Ok(session)
 }
 
+/// `blocked` | `ready` | `in_progress` | `completed` | `error`.
+pub fn stage_status_name(s: StageStatus) -> &'static str {
+    stage_status_to_str(s)
+}
+
 fn stage_status_to_str(s: StageStatus) -> &'static str {
     match s {
         StageStatus::StageBlocked => "blocked",

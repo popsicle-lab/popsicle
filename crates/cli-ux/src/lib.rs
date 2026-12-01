@@ -1,6 +1,5 @@
 //! Thin IO shell for the `cli-ux` slice (ADR-007 / ADR-009 Phase 1).
 
-pub mod cli_install;
 pub mod exec;
 pub mod gate;
 pub mod global_config;
@@ -20,9 +19,6 @@ pub mod test_support;
 pub mod workflow_catalog;
 pub mod workspace;
 pub mod workspace_readers;
-
-#[cfg(feature = "ui")]
-pub mod ui;
 
 pub use global_config::WorkspaceSource;
 pub use workflow_catalog::build_workflow_catalog;

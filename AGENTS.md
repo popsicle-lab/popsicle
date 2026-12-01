@@ -189,7 +189,7 @@ removed (see below).
 - `popsicle init [--new-id]` — write `.popsicle/project.yaml` (with a new `workspace_id`) and create the state directory; `--new-id` gives a copied project its own `workspace_id`
 - `popsicle doctor [--format json]` — binary/workspace provenance check
 - `popsicle help` — top-level commands + full usage lines
-- `popsicle ui [--project <path>]` — Tauri 2 desktop UI（需 `cargo build --features ui -p cli-ux`；见 ADR-015）
+- `popsicle ui [--project <path>]` — open the web UI: reuses or starts the local daemon (`popsicle serve`) and opens the browser with the token (ADR-038)
 
 ### Project（全局多项目，macOS DMG / `~/.local/bin` 安装）
 

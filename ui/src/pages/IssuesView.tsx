@@ -21,7 +21,7 @@ import {
   type CreateIssueFormOptions,
   type IssueInfo,
   type TaskNode,
-} from "../hooks/useTauri";
+} from "../hooks/useApi";
 import { sortIssues, type IssueSortKey } from "../lib/issueSort";
 import { buildTaskMetaMap, groupIssues, type IssueGroup } from "../lib/issueGroup";
 import { computeIssueStats, filterIssues } from "../lib/issueListUtils";

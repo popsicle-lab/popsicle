@@ -13,20 +13,22 @@ fmt-fix:
 	cargo fmt --all
 
 clippy:
-	RUSTFLAGS="-Dwarnings" cargo clippy --all-targets --no-default-features
+	RUSTFLAGS="-Dwarnings" cargo clippy --all-targets
 
 test:
-	RUSTFLAGS="-Dwarnings" cargo test --all-targets --no-default-features
+	RUSTFLAGS="-Dwarnings" cargo test --all-targets
 
 build:
-	cargo build --release --no-default-features
+	cd ui && npm ci && npm run build
+	cargo build --release -p cli-ux
 
 build-ui:
 	cd ui && npm ci && npm run build
 	cargo build -p cli-ux
 
 ui-dev:
-	cd ui && npm run dev
+	@echo "run \`popsicle serve --port 4100\` in another terminal"
+	cd ui && POPSICLE_API_URL=http://127.0.0.1:4100 npm run dev
 
 build-dmg:
 	bash packaging/macos/build-dmg.sh
@@ -41,7 +43,7 @@ golden:
 
 # Intent validation over product specs (requires intent >= 0.3 on PATH or INTENT_BIN).
 intent:
-	cargo build -p cli-ux --no-default-features
+	cargo build -p cli-ux
 	./target/debug/popsicle tool run intent-validate path=products
 
 install:

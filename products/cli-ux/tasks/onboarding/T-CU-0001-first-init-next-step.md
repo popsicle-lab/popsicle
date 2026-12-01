@@ -13,7 +13,7 @@ involved_features: ["init", "intent-coder", "pipelines"]
 prerequisites:
   - "空仓库或未初始化 workspace"
 limits:
-  - "不覆盖 cloud sync / Tauri UI"
+  - "不覆盖 cloud sync / 网页 UI"
 related_intents:
   - "acceptance.intent#InitShowsNextStep"
 related_next_tasks:
@@ -32,7 +32,7 @@ fact_cite:
 
 ## 前提与限制
 
-你需要先有一个本地 repo。此 task 不覆盖 sync/cloud/Tauri。
+你需要先有一个本地 repo。此 task 不覆盖 sync/cloud/网页 UI。
 
 ## 完成路径
 

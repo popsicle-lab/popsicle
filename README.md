@@ -18,7 +18,7 @@ Popsicle 是 [intent-coder](intent-coder/README.md) 的**私有引擎**（D4 决
 1. 在 `products/<product>/` 下维护 **任务图**（`tasks/`）、**形式化契约**（`intents/*.intent`）与 **活文档**（`PRODUCT.md` / `ARCHITECTURE.md`）。
 2. 用 `popsicle issue start` 启动 pipeline run，按阶段产出 artifact 文档。
 3. 用 `intent-validate`（Z3）校验 intent 与实现是否一致。
-4. 可选：用 **Tauri 桌面 UI** 浏览 Issue、Pipeline、文档与产品内容。
+4. 可选：`popsicle ui` 打开**网页 UI**，浏览 Issue、Pipeline、文档、产品内容与活跃会话。
 
 本仓库同时是 **popsicle 自身的 dogfood 场**：用 intent-coder 技能包，以 Strangler Fig 方式把 legacy 单体逐步迁到新的 crate 布局。
 
@@ -30,7 +30,7 @@ Popsicle 是 [intent-coder](intent-coder/README.md) 的**私有引擎**（D4 决
 
 | 分支 | 定位 | 适合谁 |
 |---|---|---|
-| **`main`**（默认）| IDD 迁移后的**新架构**：`crates/{skill-runtime,artifact-system,cli-ux,storage}` + 自托管 CLI MVP + 可选 Tauri UI | 新用户、贡献者、IDD 工作流 |
+| **`main`**（默认）| IDD 迁移后的**新架构**：`crates/{skill-runtime,artifact-system,cli-ux,storage}` + 自托管 CLI + 本地 HTTP API 与网页 UI | 新用户、贡献者、IDD 工作流 |
 | **`backup-v0.5`** | 迁移前的 **legacy 全量 popsicle**（单体 `popsicle-core`、完整命令面、旧存储模型） | 需要对照 legacy 行为、跑 golden 对账、查阅历史实现 |
 
 ```bash
@@ -105,7 +105,7 @@ flowchart TB
     SR["skill-runtime<br/>Pipeline · Skill · Run"]
     AS["artifact-system<br/>Document · Guard · Context"]
     ST["storage<br/>SQLite / TSV"]
-    CU["cli-ux<br/>popsicle CLI + Tauri UI"]
+    CU["cli-ux<br/>popsicle CLI + HTTP API + 网页 UI"]
   end
 
   subgraph orchestration [编排]
@@ -129,7 +129,7 @@ flowchart TB
 | [`skill-runtime`](crates/skill-runtime/) | Skill 状态机、Pipeline DAG、Run/Spec、Hook、Tool/Memory 注册表 | cutover-done |
 | [`artifact-system`](crates/artifact-system/) | Document 实体、Markdown guard、Context 装配、chunk 抽取 | cutover-done |
 | [`storage`](crates/storage/) | 工作区持久化（SQLite 状态库在 `$POPSICLE_HOME/workspaces/<workspace_id>/`，行级事务；仓库里只留 `.popsicle/project.yaml`） | 使用中 |
-| [`cli-ux`](crates/cli-ux/) | `popsicle` 二进制、自托管 domain、Tauri IPC（feature `ui`） | cutover-done · dogfood-usable |
+| [`cli-ux`](crates/cli-ux/) | `popsicle` 二进制、自托管 domain、本地 HTTP API（`serve`）与内嵌网页 UI | cutover-done · dogfood-usable |
 
 ### Product 域（`products/`）
 
@@ -163,9 +163,9 @@ flowchart TB
 - **Deferred**（调用返回结构化错误，不在 help 宣传）：`module` / `skill` / `spec` / `namespace` / `prompt` / `git` / `memory` / `context` / `registry` / `completions`
 - **Removed**：`checklist` / `item` / `sync`
 
-### 桌面 UI（`popsicle ui`，ADR-015）
+### 网页 UI（`popsicle ui`，ADR-038）
 
-可选 Cargo feature `ui`（Tauri 2）。IPC **直连** `LocalWorkspace`，不 subprocess CLI、不读 legacy `.popsicle/popsicle.db`。
+`ui/` 的构建产物内嵌进 CLI，由本地 daemon `popsicle serve` 提供（只监听 `127.0.0.1`，令牌 + Host/Origin 校验）；页面经 HTTP API v1 读写，`/v1/ws` 推送变更。
 
 | 页面 | 能力 |
 |---|---|
@@ -186,11 +186,11 @@ popsicle/
 │   ├── skill-runtime/
 │   ├── artifact-system/
 │   ├── storage/
-│   └── cli-ux/             # popsicle 二进制 + ui/ Tauri 桥
+│   └── cli-ux/             # popsicle 二进制 + HTTP API（serve/）
 ├── products/               # IDD 产品文档（任务图 + intent + 决策）
 ├── docs/                   # 仓库级 charter、baseline、invariants
 ├── intent-coder/           # IDD 编排技能包（10+ skills、pipeline 模板）
-├── ui/                     # Tauri 前端（Vite + React 19）
+├── ui/                     # 网页 UI（Vite + React 19，内嵌进 CLI）
 ├── migration/              # Strangler Fig 进度与 traceability
 ├── docs/baseline/          # 冻结 baseline（含 legacy pin 快照）
 ├── migration/              # 切流 traceability（历史）
@@ -214,9 +214,8 @@ popsicle/
 ### macOS 安装（DMG，推荐）
 
 1. 从 [GitHub Releases](https://github.com/popsicle-lab/popsicle/releases) 下载 `Popsicle_*_aarch64.dmg` 或 `x86_64.dmg`。
-2. 挂载 DMG，将 **Popsicle.app** 拖入 **Applications**，从 Applications **首次打开** Popsicle（会静默把 CLI 安装到 `~/.local/bin` 并创建 `~/.popsicle/`）。
-3. 重启终端（或 `source ~/.zshrc`），运行 `popsicle doctor --format json`。
-4. *(可选)* 若暂不打开 App，可双击 DMG 内的 **Install CLI.command** 手动安装 CLI。
+2. 挂载 DMG，双击 **Install CLI.command**，把 `popsicle` 与 `intent` 安装到 `~/.local/bin` 并创建 `~/.popsicle/`。
+3. 重启终端（或 `source ~/.zshrc`），运行 `popsicle doctor --format json`；在项目目录 `popsicle ui` 打开网页界面。
 
 未签名 DMG 首次打开需在系统设置中放行。详见 [`packaging/macos/README.md`](packaging/macos/README.md)。
 
@@ -280,7 +279,7 @@ popsicle project current
 ### 桌面 UI
 
 ```bash
-make build-ui                 # npm build + cargo build --features ui
+make build-ui                 # npm build（网页 UI）+ cargo build（内嵌）
 ./target/debug/popsicle ui [--project <workspace-path>]
 
 # 开发热更新
@@ -296,7 +295,7 @@ make ui-dev                   # 另开终端运行 popsicle ui
 | `make check` | fmt + clippy + test（`-Dwarnings`，CI 主路径）|
 | `make golden` | golden-baseline 全链（legacy vs new 对账）|
 | `make intent` | Z3 intent 校验 |
-| `make build-ui` / `make ui-dev` | Tauri UI 构建 / 开发 |
+| `make build-ui` / `make ui-dev` | 网页 UI 构建（内嵌进 CLI）/ 开发（Vite 代理到 `popsicle serve`） |
 | `make build-dmg` | macOS DMG（App + CLI + 安装脚本）|
 | `make install-hooks` | pre-commit（fmt/clippy/test）|
 
@@ -361,6 +360,6 @@ make ui-dev                   # 另开终端运行 popsicle ui
 |---|---|
 | [`migration/progress.md`](migration/progress.md) | 切片迁移看板 |
 | [`products/cli-ux/PRODUCT.md`](products/cli-ux/PRODUCT.md) | CLI/UI 用户面规格 |
-| [`products/cli-ux/decisions/adr/ADR-015-tauri-ui-self-host-bridge.md`](products/cli-ux/decisions/adr/ADR-015-tauri-ui-self-host-bridge.md) | 桌面 UI 架构决策 |
+| [`products/cli-ux/decisions/adr/ADR-038-http-api-web-ui.md`](products/cli-ux/decisions/adr/ADR-038-http-api-web-ui.md) | HTTP API 与网页 UI 架构决策（取代 ADR-015 Tauri） |
 | [`docs/glossary.md`](docs/glossary.md) | IDD / slice / Z3 闸等术语 |
 | [`LEGACY_PIN.md`](LEGACY_PIN.md) | Legacy submodule pin 与已知限制 |

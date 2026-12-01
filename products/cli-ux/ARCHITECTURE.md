@@ -61,7 +61,7 @@ cli-ux (bin: popsicle)
 | `products/cli-ux/decisions/adr/ADR-031-self-host-only-backend-c2.md` | SQLite-only + C2 脱离 submodule | Accepted |
 | `crates/cli-ux` 会话/认领/worktree 命令面 | `session` / `pipeline claim` / `issue start --worktree` | spec（ADR-035）|
 | `crates/api-spec/` | OpenAPI v1 + HTTP 黑盒一致性测试（默认自起 daemon，可指向任意实现） | cutover-done（ADR-040）|
-| `popsicle serve` / `--server` / Web UI | 本地 daemon（只绑 127.0.0.1，Bearer 令牌 + Host/Origin 校验，请求经 CLI 同一 `run_command`；`crates/cli-ux/src/serve/`）+ 浏览器 UI（Issue 9） | API cutover-done（ADR-040）；Web UI spec（ADR-038）|
+| `popsicle serve` / `--server` / Web UI | 本地 daemon（只绑 127.0.0.1，Bearer 令牌 + Host/Origin 校验，请求经 CLI 同一 `run_command`；`crates/cli-ux/src/serve/`）+ 浏览器 UI（`ui/` 内嵌，`serve/web.rs`；`ui/src/lib/api.ts` 传输层） | cutover-done（ADR-038、ADR-040）|
 | `products/cli-ux/proposals/proposed/RFC-0001-collaboration-multisession.md` | 协作与多会话 RFC | Proposed |
 
 > 由 rfc-writer 写到 RFC 文档的 "ARCHITECTURE.md 增量" 章节，再在 RFC 接受时合并到本表。

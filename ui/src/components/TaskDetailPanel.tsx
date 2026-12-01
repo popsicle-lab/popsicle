@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { MarkdownWithMermaid } from "./MarkdownWithMermaid";
 import { ArrowLeft } from "lucide-react";
-import { readTaskContent, type TaskFull } from "../hooks/useTauri";
+import { readTaskContent, type TaskFull } from "../hooks/useApi";
 import { FrontmatterSidebar } from "./FrontmatterSidebar";
 import { LoadingState } from "./LoadingState";
 import type { Page } from "../App";

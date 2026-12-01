@@ -3,7 +3,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { CheckCircle2, XCircle } from "lucide-react";
-import { readDoc, useRefresh, type DocFull } from "../hooks/useTauri";
+import { readDoc, useRefresh, type DocFull } from "../hooks/useApi";
 import { LoadingState } from "../components/LoadingState";
 import { StatusBadge } from "../components/StatusBadge";
 import { MermaidRenderer } from "../components/MermaidRenderer";

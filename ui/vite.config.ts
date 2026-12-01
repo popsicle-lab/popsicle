@@ -2,7 +2,8 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-const host = process.env.TAURI_DEV_HOST;
+// `npm run dev` proxies the API to a running `popsicle serve` (POPSICLE_API_URL).
+const api = process.env.POPSICLE_API_URL ?? "http://127.0.0.1:4100";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -10,7 +11,7 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
-    host: host || false,
-    hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
+    // The daemon only accepts its own Host/Origin (ADR-040), so the proxy presents them.
+    proxy: { "/v1": { target: api, ws: true, changeOrigin: true, headers: { origin: api } } },
   },
 });

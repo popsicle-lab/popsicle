@@ -19,7 +19,7 @@ import {
   type PipelineStatusFull,
   type SkillCatalogEntry,
   type WorkflowCatalog,
-} from "../hooks/useTauri";
+} from "../hooks/useApi";
 import { layoutStageDag } from "../lib/pipelineLayout";
 import { LoadingState } from "../components/LoadingState";
 import { StatusBadge } from "../components/StatusBadge";

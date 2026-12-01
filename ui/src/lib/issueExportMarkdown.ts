@@ -1,4 +1,4 @@
-import type { IssueInfo } from "../hooks/useTauri";
+import type { IssueInfo } from "../hooks/useApi";
 import { getLinkedTaskIds } from "./issueListUtils";
 
 export interface IssueExportContext {

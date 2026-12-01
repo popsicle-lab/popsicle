@@ -15,7 +15,7 @@ import {
   useRefresh,
   type TelemetryRunDetail,
   type TelemetrySpan,
-} from "../hooks/useTauri";
+} from "../hooks/useApi";
 import { MermaidRenderer } from "./MermaidRenderer";
 import { useLocale } from "../i18n/LocaleContext";
 import {

@@ -71,10 +71,17 @@ pub fn read_wal_lines(workspace_root: &Path, run_id: &str) -> Vec<WalLine> {
     db.telemetry_events(run_id)
         .unwrap_or_default()
         .into_iter()
-        .map(|e| WalLine {
-            ts: e.at,
-            span: e.span,
-            attributes: serde_json::from_str(&e.payload).unwrap_or_default(),
+        .map(|e| {
+            let mut attributes: BTreeMap<String, String> =
+                serde_json::from_str(&e.payload).unwrap_or_default();
+            if let Some(session) = e.session_id {
+                attributes.insert("popsicle.session".into(), session);
+            }
+            WalLine {
+                ts: e.at,
+                span: e.span,
+                attributes,
+            }
         })
         .collect()
 }

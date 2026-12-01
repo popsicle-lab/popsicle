@@ -9,7 +9,7 @@ import {
   type DocInfo,
   type IssueGuidance,
   type IssueInfo,
-} from "../hooks/useTauri";
+} from "../hooks/useApi";
 import { LoadingState } from "../components/LoadingState";
 import { RetroDocBanner } from "../components/RetroDocBanner";
 import { TelemetryRunPanel } from "../components/TelemetryRunPanel";

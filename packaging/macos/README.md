@@ -4,13 +4,9 @@
 
 | Item | Purpose |
 |---|---|
-| `Popsicle.app` | Tauri desktop UI |
-| `popsicle` | CLI binary (default `ui` feature: Tauri + intent-lang-visualizer); **embeds intent-coder** at compile time (ADR-017) |
+| `popsicle` | CLI binary; **embeds intent-coder** (ADR-017) and the web UI (`popsicle ui`, ADR-038) |
 | `intent` | [intent-lang](https://github.com/popsicle-lab/intent-lang) CLI from `packaging/intent-lang-pin.toml` (v0.1.1+ bundles Z3) |
-| `Install CLI.command` | Optional fallback: copies `popsicle` + `intent` to `~/.local/bin` |
-| `Applications` | Drag target symlink |
-
-`intent` is also copied into `Popsicle.app/Contents/Resources/intent` for silent install on first app launch.
+| `Install CLI.command` | Copies `popsicle` + `intent` to `~/.local/bin` |
 
 There is **no** separate `intent-coder/` folder on the DMG volume. On `popsicle init`
 in a new project, the CLI extracts the bundled module into
@@ -35,7 +31,7 @@ chmod +x packaging/macos/fetch-intent.sh
 make build-dmg
 ```
 
-Requires: macOS, Xcode CLI tools (`sips`, `iconutil`, `hdiutil`), Node 18+, Rust, `cargo-tauri`, network access to fetch intent-lang release.
+Requires: macOS, Xcode CLI tools (`hdiutil`), Node 18+, Rust, network access to fetch intent-lang release.
 
 Fetch only (smoke test):
 
@@ -45,13 +41,10 @@ POPSICLE_DMG_ARCH=aarch64 bash packaging/macos/fetch-intent.sh
 
 ## First open (unsigned)
 
-The DMG is a **folder image**, not a wizard installer — mount it, then:
-
-1. Drag **Popsicle.app** into **Applications** (do not run the app from inside the DMG).
-2. Open **Popsicle** from Applications. If macOS blocks the unsigned app: **Right-click → Open** once, or System Settings → Privacy & Security → **Open Anyway**. On first launch the app **silently** copies `popsicle` and `intent` to `~/.local/bin` and ensures `~/.popsicle/` exists (PATH appended to `~/.zshrc` when needed).
-3. *(Optional)* Double-click **Install CLI.command** on the mounted volume if you need the toolchain without opening the app first.
-
-Terminal CLI remains `popsicle ui` (or any other subcommand); double-clicking the `.app` opens the desktop UI directly.
+The DMG is a **folder image**, not a wizard installer — mount it, then double-click **Install CLI.command**
+(if macOS blocks it: **Right-click → Open** once). It copies `popsicle` and `intent` to `~/.local/bin`,
+ensures `~/.popsicle/` exists and appends `~/.local/bin` to `PATH` in `~/.zshrc` when needed.
+Open the web UI from any project directory with `popsicle ui`.
 
 Verify intent after install:
 

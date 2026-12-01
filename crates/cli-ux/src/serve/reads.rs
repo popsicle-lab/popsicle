@@ -30,13 +30,29 @@ fn to_value(v: impl serde::Serialize) -> Result<Value, CliError> {
 }
 
 pub fn handle(read: Read, project: Option<&str>) -> Result<Value, CliError> {
-    if read == Read::Capabilities {
-        return Ok(capabilities());
+    match &read {
+        Read::Capabilities => return Ok(capabilities()),
+        Read::ViewProjects => return super::views::projects().map(ok),
+        Read::InitProject { path, name } => {
+            crate::bootstrap_workspace_at(std::path::Path::new(path)).map_err(err)?;
+            let entry = crate::global_config::add_project(path, name.as_deref()).map_err(err)?;
+            return Ok(ok(json!({"name": entry.name, "path": entry.path})));
+        }
+        _ => {}
     }
     let mut domain = WorkspaceDomain::open_with(project)?;
     let root = domain.workspace_root().to_path_buf();
     let v = match read {
-        Read::Capabilities => unreachable!(),
+        Read::Capabilities | Read::ViewProjects | Read::InitProject { .. } => unreachable!(),
+        Read::ViewWorkspace => super::views::workspace(&domain)?,
+        Read::ViewIssues => super::views::issues(domain.store())?,
+        Read::ViewIssue { key } => {
+            let row = domain.store().get_issue(&key).map_err(err)?;
+            super::views::issue(domain.store(), row)?
+        }
+        Read::ViewRun { run_id } => super::views::run(domain.store(), &run_id)?,
+        Read::ViewRunDocs { run_id } => super::views::run_docs(domain.store(), &run_id)?,
+        Read::ViewSessions => super::views::sessions(domain.store())?,
         Read::IssueGuidance { key } => {
             let store = domain.store();
             let issue = store.get_issue(&key).map_err(err)?;
@@ -113,6 +129,7 @@ pub fn handle(read: Read, project: Option<&str>) -> Result<Value, CliError> {
             let row = store.get_doc(&doc_id).map_err(err)?;
             let path = store.workspace.doc_path(&row.file_path);
             json!({
+                "check_passed": store.check_doc(&doc_id).map(|c| c.passed).unwrap_or(false),
                 "id": row.id, "title": row.title, "doc_type": row.doc_type, "status": row.status,
                 "file_path": path.display().to_string(),
                 "body": std::fs::read_to_string(&path).unwrap_or_default(),

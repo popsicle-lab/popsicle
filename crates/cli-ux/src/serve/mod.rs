@@ -9,6 +9,8 @@ pub mod client;
 pub mod daemon;
 mod reads;
 pub mod routes;
+mod views;
+mod web;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -124,6 +126,21 @@ async fn handle(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
+    // The web UI itself: static files, gated by the local Host only.
+    if method == Method::GET && !uri.path().starts_with("/v1/") {
+        let host = headers
+            .get("host")
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or_default();
+        if host != format!("127.0.0.1:{}", st.port) && host != format!("localhost:{}", st.port) {
+            return denied(
+                403,
+                "Host is not this local daemon",
+                "connect to http://127.0.0.1:<port>",
+            );
+        }
+        return web::serve(uri.path());
+    }
     if let Some(r) = authorize(&st, &headers, None) {
         return r;
     }
@@ -249,6 +266,71 @@ fn new_token() -> String {
     let mut bytes = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut bytes);
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `popsicle ui`: reuse the running daemon or start one in the background,
+/// then open the web UI with the token in the URL fragment (ADR-040 Decision 4).
+pub fn open_ui(project: Option<&str>) -> Result<crate::CommandResponse, CliError> {
+    let info = match daemon::read().filter(daemon::alive) {
+        Some(info) => info,
+        None => {
+            let exe = std::env::current_exe().map_err(io_err)?;
+            let mut cmd = std::process::Command::new(exe);
+            cmd.arg("serve")
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            if let Some(p) = project {
+                cmd.args(["--project", p]);
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::process::CommandExt;
+                cmd.process_group(0);
+            }
+            cmd.spawn().map_err(io_err)?;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+            loop {
+                if let Some(info) = daemon::read().filter(daemon::alive) {
+                    break info;
+                }
+                if std::time::Instant::now() > deadline {
+                    return Err(CliError::actionable(
+                        "io",
+                        "ui",
+                        "run `popsicle serve` in a terminal to see why it does not start",
+                        "the daemon did not start within 15s",
+                    ));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+    };
+    let root = WorkspaceDomain::open_with(project)
+        .ok()
+        .map(|d| d.workspace_root().display().to_string());
+    let mut launch = format!("{}/#token={}", info.url, info.token);
+    if let Some(r) = &root {
+        launch.push_str(&format!("&project={}", routes::urlencode(r)));
+    }
+    let opened = open::that(&launch).is_ok();
+    let mut fields = std::collections::BTreeMap::from([
+        ("url".to_string(), info.url.clone()),
+        ("pid".to_string(), info.pid.to_string()),
+        ("browser_opened".to_string(), opened.to_string()),
+    ]);
+    if let Some(r) = root {
+        fields.insert("project".into(), r);
+    }
+    Ok(crate::CommandResponse {
+        status: "ok",
+        next_step: Some(if opened {
+            format!("the UI is open; stop the daemon with `kill {}`", info.pid)
+        } else {
+            format!("open {launch} in a browser")
+        }),
+        fields,
+    })
 }
 
 fn io_err(e: impl std::fmt::Display) -> CliError {

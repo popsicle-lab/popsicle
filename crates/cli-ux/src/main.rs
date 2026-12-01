@@ -82,14 +82,6 @@ fn dispatch_remote(server: &str, project: Option<&str>, command: &Command, forma
 fn main() {
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
 
-    // Double-clicking Popsicle.app invokes the binary with no argv; open the UI instead of help.
-    #[cfg(feature = "ui")]
-    if raw_args.is_empty() && cli_ux::cli_install::launched_from_app_bundle() {
-        cli_ux::cli_install::ensure_silent_if_app_bundle();
-        cli_ux::ui::run(None);
-        return;
-    }
-
     let raw_format = cli_ux::parse_format_flag(&raw_args);
     let parsed = match parse_cli(raw_args) {
         Ok(p) => p,
@@ -102,25 +94,16 @@ fn main() {
     let cli_project = parsed.globals.project.clone();
     let command = parsed.command;
 
-    #[cfg(feature = "ui")]
     if let Command::Ui { project } = &command {
-        let ui_project = cli_project
-            .as_deref()
-            .or(project.as_deref())
-            .map(str::to_string);
-        cli_ux::ui::run(ui_project);
+        let project = cli_project.as_deref().or(project.as_deref());
+        match cli_ux::serve::open_ui(project) {
+            Ok(response) => print_response(response, format),
+            Err(err) => {
+                print_error(&err, format);
+                std::process::exit(1);
+            }
+        }
         return;
-    }
-    #[cfg(not(feature = "ui"))]
-    if matches!(command, Command::Ui { .. }) {
-        let err = CliError::actionable(
-            "feature-disabled",
-            "ui",
-            "rebuild with `cargo build -p cli-ux` (ui is enabled by default; use `--no-default-features` for headless CLI)",
-            "desktop UI requires the `ui` Cargo feature",
-        );
-        print_error(&err, format);
-        std::process::exit(2);
     }
 
     if let Command::Serve { port, open } = command {

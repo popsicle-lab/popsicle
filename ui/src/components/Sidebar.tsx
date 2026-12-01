@@ -1,6 +1,6 @@
-import { BookOpen, ClipboardList, Layers, Package, Settings } from "lucide-react";
+import { BookOpen, ClipboardList, Layers, Package, Settings, Users } from "lucide-react";
 import type { Page } from "../App";
-import type { ProjectInfo } from "../hooks/useTauri";
+import type { ProjectInfo } from "../hooks/useApi";
 import { useLocale } from "../i18n/LocaleContext";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 
@@ -30,6 +30,7 @@ export function Sidebar({
     { kind: "issues", label: m.nav.issues, icon: ClipboardList },
     { kind: "products", label: m.nav.products, icon: Package },
     { kind: "workflows", label: m.nav.workflows, icon: BookOpen },
+    { kind: "sessions", label: m.nav.sessions, icon: Users },
     { kind: "settings", label: m.nav.settings, icon: Settings },
   ];
 
@@ -111,6 +112,8 @@ export function Sidebar({
                   setPage({ kind: "settings" });
                 } else if (item.kind === "workflows") {
                   setPage({ kind: "workflows", tab: "pipelines" });
+                } else if (item.kind === "sessions") {
+                  setPage({ kind: "sessions" });
                 } else {
                   setPage({ kind: "issues" });
                 }

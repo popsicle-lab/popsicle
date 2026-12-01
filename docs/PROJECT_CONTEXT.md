@@ -11,7 +11,7 @@
 ### Tech Stack
 
 - **语言**：Rust（workspace，`rust-toolchain.toml` pin）
-- **前端**：Tauri 2 + React + TypeScript（`ui/`，`cargo build --features ui -p cli-ux`）
+- **前端**：React + TypeScript 网页 UI（`ui/`；`npm run build` 后内嵌进 CLI，`popsicle ui` 打开）
 - **形式化**：IntentLang + Z3（`intent-validate` / `make intent`）
 - **存储**：SQLite @ `$POPSICLE_HOME/workspaces/<workspace_id>/`（ADR-033 / ADR-034）；仓库里只留 `.popsicle/project.yaml`（含 `workspace_id`），状态、阶段文档、证据不入 git
 
@@ -21,7 +21,7 @@
 |---|---|
 | `crates/skill-runtime/` | Skill 加载、Pipeline 会话、Issue 实体 |
 | `crates/artifact-system/` | Document、Guard、Context 装配 |
-| `crates/cli-ux/` | `popsicle` CLI + Tauri IPC + telemetry inject |
+| `crates/cli-ux/` | `popsicle` CLI + 本地 HTTP API（`serve`）+ 内嵌网页 UI + telemetry inject |
 | `crates/telemetry/` | Agent 观测旁路：WAL + OTLP export（fail-open） |
 | `crates/storage/` | DocumentRow / WorkspaceStore |
 | `products/<product>/` | IDD 四件套（PRODUCT / ARCHITECTURE / intents / decisions） |

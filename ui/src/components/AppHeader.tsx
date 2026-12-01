@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, PanelLeft } from "lucide-react";
 import type { Page } from "../App";
-import type { WorkspaceInfo } from "../hooks/useTauri";
+import type { WorkspaceInfo } from "../hooks/useApi";
 import { useLocale } from "../i18n/LocaleContext";
 import { pageBack, pageCrumbs } from "../lib/navigation";
 

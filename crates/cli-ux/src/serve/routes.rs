@@ -64,6 +64,13 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/telemetry/runs/{id}"),
     ("POST", "/v1/tools/{tool}"),
     ("GET", "/v1/ws"),
+    ("GET", "/v1/views/workspace"),
+    ("GET", "/v1/views/projects"),
+    ("GET", "/v1/views/issues"),
+    ("GET", "/v1/views/issues/{key}"),
+    ("GET", "/v1/views/runs/{id}"),
+    ("GET", "/v1/views/runs/{id}/docs"),
+    ("GET", "/v1/views/sessions"),
 ];
 
 /// Reads with no CLI command (former desktop IPC reads), served from the store.
@@ -124,6 +131,24 @@ pub enum Read {
     TelemetryRun {
         run_id: String,
     },
+    /// `POST /v1/projects` with `init: true`: bootstrap the directory, then register it.
+    InitProject {
+        path: String,
+        name: Option<String>,
+    },
+    ViewWorkspace,
+    ViewProjects,
+    ViewIssues,
+    ViewIssue {
+        key: String,
+    },
+    ViewRun {
+        run_id: String,
+    },
+    ViewRunDocs {
+        run_id: String,
+    },
+    ViewSessions,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -199,6 +224,23 @@ pub fn resolve(
         }),
         ("GET", ["v1", "project"]) => C(Command::ProjectCurrent),
         ("GET", ["v1", "projects"]) => C(Command::ProjectList),
+        ("POST", ["v1", "projects"]) if b(body, "init") => R(Read::InitProject {
+            path: req(body, "path")?,
+            name: s(body, "name"),
+        }),
+        ("GET", ["v1", "views", "workspace"]) => R(Read::ViewWorkspace),
+        ("GET", ["v1", "views", "projects"]) => R(Read::ViewProjects),
+        ("GET", ["v1", "views", "issues"]) => R(Read::ViewIssues),
+        ("GET", ["v1", "views", "issues", key]) => R(Read::ViewIssue {
+            key: key.to_string(),
+        }),
+        ("GET", ["v1", "views", "runs", id]) => R(Read::ViewRun {
+            run_id: id.to_string(),
+        }),
+        ("GET", ["v1", "views", "runs", id, "docs"]) => R(Read::ViewRunDocs {
+            run_id: id.to_string(),
+        }),
+        ("GET", ["v1", "views", "sessions"]) => R(Read::ViewSessions),
         ("POST", ["v1", "projects"]) => C(Command::ProjectAdd {
             path: req(body, "path")?,
             name: s(body, "name"),

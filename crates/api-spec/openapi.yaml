@@ -7,6 +7,7 @@ info:
     carries `Authorization: Bearer <token>` (WebSocket: `?token=`); the local daemon only accepts
     `Host`/`Origin` of 127.0.0.1/localhost and its own port (ADR-040). Responses are the CLI
     `--format json` object; errors are `{status: error, category, object, message, next}`.
+    `/v1/views/*` are the structured shapes the web UI renders. Non-`/v1` paths serve the web UI.
 servers:
   - url: http://127.0.0.1:{port}
     variables:
@@ -55,7 +56,7 @@ paths:
         default: {$ref: "#/components/responses/Error"}
   /v1/projects:
     get:
-      summary: "已注册项目（project list / add）"
+      summary: "已注册项目（project list / add；init=true 时先初始化目录）"
       parameters:
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"
@@ -63,7 +64,7 @@ paths:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
     post:
-      summary: "已注册项目（project list / add）"
+      summary: "已注册项目（project list / add；init=true 时先初始化目录）"
       parameters:
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"
@@ -285,7 +286,7 @@ paths:
         default: {$ref: "#/components/responses/Error"}
   /v1/docs/{id}/content:
     get:
-      summary: "文档正文"
+      summary: "文档正文与 check_passed"
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - $ref: "#/components/parameters/project"
@@ -493,7 +494,7 @@ paths:
         default: {$ref: "#/components/responses/Error"}
   /v1/telemetry/runs/{id}:
     get:
-      summary: "run 的观测报告与 span"
+      summary: "run 的观测报告与 span（含会话）"
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - $ref: "#/components/parameters/project"
@@ -514,7 +515,73 @@ paths:
         default: {$ref: "#/components/responses/Error"}
   /v1/ws:
     get:
-      summary: "变更事件（WebSocket，?token=）"
+      summary: "变更事件（WebSocket，?token=&project=）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/views/workspace:
+    get:
+      summary: "网页：当前工作区"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/views/projects:
+    get:
+      summary: "网页：已注册项目（默认项、是否有效、最近打开）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/views/issues:
+    get:
+      summary: "网页：issue 列表（task 关联、活跃 run）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/views/issues/{key}:
+    get:
+      summary: "网页：issue 详情"
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/views/runs/{id}:
+    get:
+      summary: "网页：run 的阶段（技能、依赖、文档、认领、worktree）"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/views/runs/{id}/docs:
+    get:
+      summary: "网页：run 的文档"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/views/sessions:
+    get:
+      summary: "网页：活跃会话、认领与进行中的 run"
       parameters:
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"

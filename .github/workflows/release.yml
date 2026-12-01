@@ -47,8 +47,18 @@ jobs:
           shared-key: "release-cli"
           save-if: true
 
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Build web UI (embedded into the binary)
+        run: cd ui && npm ci && npm run build
+
       - name: Build release binary
-        run: cargo build --release --bin popsicle --target ${{ matrix.target }} --no-default-features
+        run: cargo build --release --bin popsicle --target ${{ matrix.target }}
 
       - name: Package (tar.gz)
         if: matrix.archive == 'tar.gz'
