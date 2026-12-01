@@ -1,9 +1,7 @@
 # CI (migrated from legacy/popsicle ci.yml, ADR-014).
-# Differences from legacy: the `check` job is pure Rust; the optional `ui` job
-# installs Node + Linux webkit/gtk deps for `make build-ui`. The cargo test suite includes the golden
-# tests (golden_001-011), TSV/SQLite backend tests, and the isolated e2e
-# workflow smoke. The intent-validate / shell golden chain needs intent-lang
-# and runs locally via `make golden` / `make intent` (see Makefile).
+# `check`: fmt, clippy and the full cargo test suite (with the prebuilt intent-lang);
+# `ui`: builds the web UI and embeds it into the CLI. The shell golden chain runs
+# locally via `make golden` / `make intent` (see Makefile).
 
 name: CI
 
@@ -41,9 +39,18 @@ jobs:
         run: cargo clippy --all-targets -- -Dwarnings
 
       - name: Install intent-lang (requirement checks are delegated to it)
+        # The prebuilt release binary (Z3 bundled); building from source needs a C++/Z3 toolchain.
+        env:
+          INTENT_VERSION: v0.3.2
         run: |
-          sudo apt-get update && sudo apt-get install -y cmake build-essential
-          cargo install --locked --git https://github.com/popsicle-lab/intent-lang --tag v0.3.0 intent-lang-cli
+          base="https://github.com/popsicle-lab/intent-lang/releases/download/${INTENT_VERSION}"
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL -o /tmp/intent-linux-x86_64 "$base/intent-linux-x86_64"
+          curl -fsSL -o /tmp/intent-linux-x86_64.sha256 "$base/intent-linux-x86_64.sha256"
+          (cd /tmp && sha256sum -c <(awk '{print $1"  intent-linux-x86_64"}' intent-linux-x86_64.sha256))
+          install -m 0755 /tmp/intent-linux-x86_64 "$HOME/.local/bin/intent"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/intent" --version
 
       - name: Run tests
         run: cargo test --all-targets

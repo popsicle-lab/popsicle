@@ -1732,6 +1732,19 @@ pub fn with_session<T>(session: Option<String>, f: impl FnOnce() -> T) -> T {
     out
 }
 
+/// The process that started the session: the agent's shell on unix, this
+/// process elsewhere.
+fn session_pid() -> u32 {
+    #[cfg(unix)]
+    {
+        std::os::unix::process::parent_id()
+    }
+    #[cfg(not(unix))]
+    {
+        std::process::id()
+    }
+}
+
 fn local_user() -> String {
     std::env::var("USER")
         .or_else(|_| std::env::var("USERNAME"))
@@ -1792,7 +1805,7 @@ impl LocalWorkspace {
             id: ulid::Ulid::generate().to_string(),
             label: label.to_string(),
             owner: local_user(),
-            pid: i64::from(std::os::unix::process::parent_id()),
+            pid: i64::from(session_pid()),
             host: local_host(),
             started_at: now.clone(),
             last_seen_at: now.clone(),
