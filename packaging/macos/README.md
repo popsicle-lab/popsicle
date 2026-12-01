@@ -26,7 +26,7 @@ DMG build downloads the matching macOS asset:
 | `aarch64` | `intent-macos-aarch64` |
 | `x86_64` | `intent-macos-x86_64` |
 
-`vender/intent-lang/` in the popsicle repo (if present) is for AI/docs only — runtime uses the installed `intent` binary.
+The runtime uses the installed `intent` binary.
 
 ## Build (local)
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Download pinned intent-lang release binary for DMG / local packaging.
-# Reads packaging/intent-lang-pin.toml; does not use vender/intent-lang.
+# Reads packaging/intent-lang-pin.toml.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

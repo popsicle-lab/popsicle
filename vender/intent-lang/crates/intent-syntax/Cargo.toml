@@ -1,7 +1,0 @@
-[package]
-name = "intent-syntax"
-version.workspace = true
-edition.workspace = true
-
-[dependencies]
-logos = "0.14"
