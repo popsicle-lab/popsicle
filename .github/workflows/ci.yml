@@ -18,7 +18,7 @@ env:
 jobs:
   check:
     name: Check & Lint
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -39,7 +39,8 @@ jobs:
         run: cargo clippy --all-targets -- -Dwarnings
 
       - name: Install intent-lang (requirement checks are delegated to it)
-        # The prebuilt release binary (Z3 bundled); building from source needs a C++/Z3 toolchain.
+        # The prebuilt release binary (Z3 bundled; needs glibc 2.39, hence ubuntu-24.04);
+        # building from source needs a C++/Z3 toolchain.
         env:
           INTENT_VERSION: v0.3.2
         run: |
@@ -60,7 +61,7 @@ jobs:
 
   ui:
     name: Web UI
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
