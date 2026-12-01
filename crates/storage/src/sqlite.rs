@@ -14,8 +14,8 @@ use std::time::Duration;
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
 use crate::{
-    ClaimRow, DocumentRow, IssueRow, IssueTaskLink, ProductPinRow, RunNoteRow, RunRow, RunStateRow,
-    SessionRow, StageRow, TelemetryEventRow, WorkspaceError,
+    ActivityRow, ClaimRow, DocumentRow, IssueRow, IssueTaskLink, ProductPinRow, RunNoteRow, RunRow,
+    RunStateRow, SessionRow, StageRow, TelemetryEventRow, WorkspaceError,
 };
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
@@ -194,6 +194,14 @@ impl SqliteStateDb {
     pub fn checkpoint(&self) -> Result<(), WorkspaceError> {
         self.conn
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+            .map_err(db_err)
+    }
+
+    /// Changes whenever another connection commits a write (the HTTP API's
+    /// change feed, ADR-040 Decision 7).
+    pub fn data_version(&self) -> Result<i64, WorkspaceError> {
+        self.conn
+            .query_row("PRAGMA data_version", [], |row| row.get(0))
             .map_err(db_err)
     }
 }
@@ -750,6 +758,38 @@ pub trait StateRead {
             .map_err(db_err)?;
         rows.reverse();
         Ok(rows)
+    }
+
+    /// Activity entries, newest first, optionally of one run or issue.
+    fn activity(
+        &self,
+        run_id: Option<&str>,
+        issue_key: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<ActivityRow>, WorkspaceError> {
+        let mut stmt = self
+            .conn()
+            .prepare(
+                "SELECT id, at, actor, issue_key, run_id, stage, action, payload FROM activity
+                 WHERE (?1 IS NULL OR run_id = ?1) AND (?2 IS NULL OR issue_key = ?2)
+                 ORDER BY id DESC LIMIT ?3",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(params![run_id, issue_key, limit as i64], |row| {
+                Ok(ActivityRow {
+                    id: row.get(0)?,
+                    at: row.get(1)?,
+                    actor: row.get(2)?,
+                    issue_key: row.get(3)?,
+                    run_id: row.get(4)?,
+                    stage: row.get(5)?,
+                    action: row.get(6)?,
+                    payload: row.get(7)?,
+                })
+            })
+            .map_err(db_err)?;
+        rows.collect::<Result<_, _>>().map_err(db_err)
     }
 
     fn get_meta(&self, key: &str) -> Result<Option<i64>, WorkspaceError> {

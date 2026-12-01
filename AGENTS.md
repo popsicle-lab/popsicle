@@ -44,6 +44,7 @@ Every command accepts:
 - `--project <path>` — target a specific `.popsicle/` workspace (overrides default)
 - `POPSICLE_PROJECT` env var — same as `--project`
 - `POPSICLE_HOME` — override `~/.popsicle/` global config directory
+- `--server <url>` — send the command to an HTTP API (`popsicle serve` or a team server) instead of the local state db; token from `POPSICLE_TOKEN`, else the local `daemon.json`
 
 Workspace resolution: `--project` → `POPSICLE_PROJECT` → cwd walk (nearest `.popsicle/project.yaml`) → `global.json` default.
 State lives outside the repository in `$POPSICLE_HOME/workspaces/<workspace_id>/` (ADR-034): `workspace_id` comes from
@@ -231,6 +232,15 @@ removed (see below).
   left in stage documents (`open_items`), the latest acceptance check. `pipeline next` attaches it on a run's first stage.
 - `popsicle run note --run <run_id> <text>` — record where you are in the current stage; `pipeline next` and
   `pipeline claim` return the stage's latest 5 notes, so another session can pick up after a lease expires.
+
+### HTTP API（ADR-040）
+
+- `popsicle serve [--port <p>] [--open]` — local HTTP API v1 daemon: listens on `127.0.0.1` only, new random token per
+  start in `$POPSICLE_HOME/daemon.json` (mode 0600); every request needs `Authorization: Bearer <token>` and a local
+  `Host`/`Origin` (else 401/403). Requests run the same commands as the CLI, so responses are the CLI `--format json`
+  objects. `Popsicle-Project` header selects the project, `Popsicle-Session` acts as a session; `/v1/ws?token=` pushes
+  `{"type":"changed"}` on every state change. Endpoints: `crates/api-spec/openapi.yaml`; conformance suite:
+  `cargo test -p api-spec` with `POPSICLE_API_URL` / `POPSICLE_API_TOKEN` against any implementation.
 
 ### Session（ADR-035）
 

@@ -15,7 +15,7 @@ pub use document_row::DocumentRow;
 pub use memory_store::{MemoryDocumentStore, StoreError};
 pub use sqlite::{Counter, SqliteStateDb, StateRead, WriteTx};
 pub use workspace::{
-    ClaimRow, DocCheckRow, DocCreateRow, IssueRow, IssueTaskLink, PipelineStatusRow, ProductPinRow,
-    RunNoteRow, RunRow, RunStartRow, RunStateRow, SessionRow, StageCompleteRow, StageRow,
-    TelemetryEventRow, WorkspaceError, WorkspaceStore,
+    ActivityRow, ClaimRow, DocCheckRow, DocCreateRow, IssueRow, IssueTaskLink, PipelineStatusRow,
+    ProductPinRow, RunNoteRow, RunRow, RunStartRow, RunStateRow, SessionRow, StageCompleteRow,
+    StageRow, TelemetryEventRow, WorkspaceError, WorkspaceStore,
 };

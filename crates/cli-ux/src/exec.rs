@@ -1,0 +1,70 @@
+//! One execution path for a parsed [`Command`]: used by the CLI (`main`) and
+//! by the HTTP API (`popsicle serve`), so the two cannot diverge (ADR-040
+//! Decision 1, CollabI13).
+
+use crate::{
+    help_response_for, run_command, run_command_stateless, CliError, Command, CommandResponse,
+    WorkspaceDomain,
+};
+
+/// Commands that read or write a workspace (everything else is stateless).
+pub fn needs_workspace(command: &Command) -> bool {
+    !matches!(
+        command,
+        Command::Help
+            | Command::Version
+            | Command::ProjectList
+            | Command::ProjectAdd { .. }
+            | Command::ProjectUse { .. }
+            | Command::ProjectRemove { .. }
+            | Command::Ui { .. }
+            | Command::Serve { .. }
+    )
+}
+
+/// Run `command` against the workspace `project` resolves to (`--project`
+/// semantics; `None` = default resolution).
+pub fn execute(command: Command, project: Option<&str>) -> Result<CommandResponse, CliError> {
+    if matches!(command, Command::Help) {
+        let lang = WorkspaceDomain::open_with(project)
+            .map(|d| d.project_language())
+            .unwrap_or_else(|_| crate::project_config::detect_default_language());
+        return Ok(help_response_for(lang));
+    }
+    if !needs_workspace(&command) {
+        return run_command_stateless(command);
+    }
+    let mut domain = match &command {
+        Command::Init { .. } => WorkspaceDomain::open_or_bootstrap_with(project)?,
+        _ => WorkspaceDomain::open_with(project)?,
+    };
+    run_command(&mut domain, command)
+}
+
+/// The CLI `--format json` object of a response.
+pub fn response_json(response: &CommandResponse) -> serde_json::Value {
+    let mut obj = serde_json::Map::new();
+    obj.insert("status".into(), response.status.into());
+    if let Some(next) = &response.next_step {
+        obj.insert("next".into(), next.clone().into());
+    }
+    for (k, v) in &response.fields {
+        // Structured fields travel as JSON text; emit them as JSON.
+        let structured = (v.starts_with('[') || v.starts_with('{'))
+            .then(|| serde_json::from_str::<serde_json::Value>(v).ok())
+            .flatten();
+        obj.insert(k.clone(), structured.unwrap_or_else(|| v.clone().into()));
+    }
+    serde_json::Value::Object(obj)
+}
+
+/// The CLI `--format json` object of an error.
+pub fn error_json(err: &CliError) -> serde_json::Value {
+    serde_json::json!({
+        "status": "error",
+        "category": err.category,
+        "object": err.object_ref,
+        "message": err.message,
+        "next": err.next_step,
+    })
+}

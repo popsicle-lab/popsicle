@@ -9,19 +9,7 @@ use cli_ux::{
 fn print_response(response: CommandResponse, format: OutputFormat) {
     let mut buf = String::new();
     if matches!(format, OutputFormat::Json) {
-        let mut obj = serde_json::Map::new();
-        obj.insert("status".into(), response.status.into());
-        if let Some(next) = response.next_step {
-            obj.insert("next".into(), next.into());
-        }
-        for (k, v) in response.fields {
-            // Structured fields travel as JSON text; emit them as JSON.
-            let structured = (v.starts_with('[') || v.starts_with('{'))
-                .then(|| serde_json::from_str::<serde_json::Value>(&v).ok())
-                .flatten();
-            obj.insert(k, structured.unwrap_or_else(|| v.into()));
-        }
-        let _ = writeln!(buf, "{}", serde_json::Value::Object(obj));
+        let _ = writeln!(buf, "{}", cli_ux::exec::response_json(&response));
     } else {
         let _ = writeln!(buf, "status: {}", response.status);
         for (key, value) in response.fields {
@@ -38,49 +26,57 @@ fn print_response(response: CommandResponse, format: OutputFormat) {
 
 fn print_error(err: &CliError, format: OutputFormat) {
     if matches!(format, OutputFormat::Json) {
-        let obj = serde_json::json!({
-            "status": "error",
-            "category": err.category,
-            "object": err.object_ref,
-            "message": err.message,
-            "next": err.next_step,
-        });
-        eprintln!("{obj}");
+        eprintln!("{}", cli_ux::exec::error_json(err));
     } else {
         eprintln!("{err}");
     }
 }
 
 fn needs_workspace(command: &Command) -> bool {
-    matches!(
-        command,
-        Command::Doctor { .. }
-            | Command::Init { .. }
-            | Command::IssueCreate { .. }
-            | Command::IssueList
-            | Command::IssueShow { .. }
-            | Command::IssueClose { .. }
-            | Command::IssueLink { .. }
-            | Command::IssueStart { .. }
-            | Command::DocCreate { .. }
-            | Command::DocList { .. }
-            | Command::DocShow { .. }
-            | Command::DocCheck { .. }
-            | Command::PipelineStatus { .. }
-            | Command::PipelineNext { .. }
-            | Command::StageComplete { .. }
-            | Command::StageClaim { .. }
-            | Command::StageRelease { .. }
-            | Command::SessionStart { .. }
-            | Command::SessionList
-            | Command::SessionEnd { .. }
-            | Command::ProductPin { .. }
-            | Command::Context { .. }
-            | Command::RunNote { .. }
-            | Command::ToolRun { .. }
-            | Command::Admin(_)
-            | Command::ProjectCurrent
-    )
+    cli_ux::exec::needs_workspace(command)
+}
+
+/// `--server <url>`: the command runs on the HTTP API; print its JSON as the
+/// CLI would (ADR-040 Decision 9).
+fn dispatch_remote(server: &str, project: Option<&str>, command: &Command, format: OutputFormat) {
+    let (value, ok) = match cli_ux::serve::client::send(server, project, command) {
+        Ok(v) => (v, true),
+        Err(v) => (v, false),
+    };
+    let failed = value.get("status").and_then(|s| s.as_str()) == Some("failed");
+    let text = if matches!(format, OutputFormat::Json) {
+        value.to_string()
+    } else {
+        let obj = value.as_object().cloned().unwrap_or_default();
+        let mut lines = vec![format!(
+            "status: {}",
+            obj.get("status")
+                .and_then(|s| s.as_str())
+                .unwrap_or("error")
+        )];
+        for (k, v) in &obj {
+            if k != "status" && k != "next" {
+                lines.push(format!(
+                    "{k}: {}",
+                    v.as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| v.to_string())
+                ));
+            }
+        }
+        if let Some(next) = obj.get("next").and_then(|n| n.as_str()) {
+            lines.push(format!("next: {next}"));
+        }
+        lines.join("\n")
+    };
+    if ok {
+        println!("{text}");
+    } else {
+        eprintln!("{text}");
+    }
+    if !ok || failed {
+        std::process::exit(1);
+    }
 }
 
 fn main() {
@@ -125,6 +121,20 @@ fn main() {
         );
         print_error(&err, format);
         std::process::exit(2);
+    }
+
+    if let Command::Serve { port, open } = command {
+        if let Err(err) = cli_ux::serve::run(port, cli_project, open) {
+            print_error(&err, format);
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    if let Some(server) = parsed.globals.server.as_deref() {
+        if !matches!(command, Command::Help | Command::Version) {
+            return dispatch_remote(server, cli_project.as_deref(), &command, format);
+        }
     }
 
     if matches!(command, Command::Help) {

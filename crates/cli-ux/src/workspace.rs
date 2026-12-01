@@ -149,6 +149,22 @@ pub fn register_root(workspace: &Workspace, entry: RootEntry) -> Result<(), Work
         return Ok(());
     }
     roots.push(entry);
+    save_roots(workspace, &roots)
+}
+
+/// Drop worktree entries whose directory no longer exists (`git worktree
+/// remove` happened); returns the forgotten paths.
+pub fn forget_missing_worktrees(workspace: &Workspace) -> Result<Vec<String>, WorkspaceError> {
+    let (gone, kept): (Vec<RootEntry>, Vec<RootEntry>) = load_roots(workspace)
+        .into_iter()
+        .partition(|r| r.kind == "worktree" && !Path::new(&r.path).is_dir());
+    if !gone.is_empty() {
+        save_roots(workspace, &kept)?;
+    }
+    Ok(gone.into_iter().map(|r| r.path).collect())
+}
+
+fn save_roots(workspace: &Workspace, roots: &[RootEntry]) -> Result<(), WorkspaceError> {
     fs::create_dir_all(&workspace.state).map_err(io_err)?;
     let tmp = workspace
         .state
@@ -1695,10 +1711,25 @@ fn notes_json(notes: &[RunNoteRow]) -> String {
 
 /// `POPSICLE_SESSION`, when set: the session this process acts for.
 pub fn current_session_id() -> Option<String> {
-    std::env::var("POPSICLE_SESSION")
-        .ok()
+    SESSION_OVERRIDE
+        .with(|s| s.borrow().clone())
+        .or_else(|| std::env::var("POPSICLE_SESSION").ok())
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
+}
+
+thread_local! {
+    /// The session of the HTTP request this thread serves (`Popsicle-Session`
+    /// header); takes precedence over `POPSICLE_SESSION`.
+    static SESSION_OVERRIDE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Act as `session` on this thread until the guard drops (HTTP API requests).
+pub fn with_session<T>(session: Option<String>, f: impl FnOnce() -> T) -> T {
+    SESSION_OVERRIDE.with(|s| *s.borrow_mut() = session);
+    let out = f();
+    SESSION_OVERRIDE.with(|s| *s.borrow_mut() = None);
+    out
 }
 
 fn local_user() -> String {
@@ -1811,6 +1842,36 @@ impl LocalWorkspace {
         let now = storage::time::now_rfc3339();
         let until = self.lease_until();
         self.write(|tx| tx.heartbeat(&id, &now, &until))
+    }
+
+    /// `POST /v1/sessions/{id}/heartbeat`: renew a named session.
+    pub fn heartbeat_session(&mut self, id: &str) -> Result<SessionRow, WorkspaceError> {
+        let session = self
+            .read(|db| db.get_session(id))?
+            .filter(|s| s.ended_at.is_none())
+            .ok_or_else(|| WorkspaceError::NotFound(format!("session {id}")))?;
+        let now = storage::time::now_rfc3339();
+        let until = self.lease_until();
+        self.write(|tx| tx.heartbeat(id, &now, &until))?;
+        Ok(SessionRow {
+            last_seen_at: now,
+            ..session
+        })
+    }
+
+    /// The activity feed, newest first (`GET /v1/activity`).
+    pub fn activity(
+        &self,
+        run_id: Option<&str>,
+        issue_key: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<storage::ActivityRow>, WorkspaceError> {
+        self.read(|db| db.activity(run_id, issue_key, limit))
+    }
+
+    /// The state db's change counter (`/v1/ws`); `None` before the db exists.
+    pub fn data_version(&self) -> Option<i64> {
+        self.db.as_ref().and_then(|db| db.data_version().ok())
     }
 
     fn require_session(&self) -> Result<String, WorkspaceError> {
@@ -2729,6 +2790,15 @@ impl WorkspaceDomain {
             .map_err(ws_err)
     }
 
+    /// The underlying store (HTTP API reads that have no CLI command).
+    pub fn store(&self) -> &LocalWorkspace {
+        &self.store
+    }
+
+    pub fn store_mut(&mut self) -> &mut LocalWorkspace {
+        &mut self.store
+    }
+
     pub fn workspace_root(&self) -> &std::path::Path {
         &self.store.workspace.root
     }
@@ -3433,16 +3503,26 @@ impl crate::CliDomain for WorkspaceDomain {
             self.store.workspace.state.display().to_string(),
         );
         let mut warnings = shared_id_warnings(&self.store.workspace);
-        let missing: Vec<String> = load_roots(&self.store.workspace)
-            .into_iter()
-            .filter(|r| r.kind == "worktree" && !Path::new(&r.path).is_dir())
-            .map(|r| r.path)
-            .collect();
-        if !missing.is_empty() {
-            warnings.push(format!(
-                "worktree-missing:{} no longer exist; run `git worktree prune`",
-                missing.join(", ")
-            ));
+        let forgotten = forget_missing_worktrees(&self.store.workspace).unwrap_or_default();
+        if !forgotten.is_empty() {
+            fields.insert("worktrees_forgotten".into(), forgotten.join(", "));
+            // Deleted by hand (not `git worktree remove`): git still lists them.
+            let listed = ProcessCommand::new("git")
+                .args(["worktree", "list", "--porcelain"])
+                .current_dir(&self.store.workspace.root)
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+                .unwrap_or_default();
+            let stale: Vec<&String> = forgotten
+                .iter()
+                .filter(|p| listed.lines().any(|l| l == format!("worktree {p}")))
+                .collect();
+            if !stale.is_empty() {
+                warnings.push(format!(
+                    "worktree-missing:{} deleted without `git worktree remove`; run `git worktree prune`",
+                    stale.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
+                ));
+            }
         }
         if !warnings.is_empty() {
             fields.insert("warnings".into(), warnings.join("; "));

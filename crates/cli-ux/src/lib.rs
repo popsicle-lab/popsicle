@@ -1,6 +1,7 @@
 //! Thin IO shell for the `cli-ux` slice (ADR-007 / ADR-009 Phase 1).
 
 pub mod cli_install;
+pub mod exec;
 pub mod gate;
 pub mod global_config;
 pub mod i18n;
@@ -12,6 +13,7 @@ mod pipeline_taxonomy;
 pub mod progress;
 pub mod project_config;
 pub mod project_context;
+pub mod serve;
 mod telemetry_bridge;
 #[doc(hidden)]
 pub mod test_support;
@@ -180,12 +182,19 @@ pub enum Command {
     Ui {
         project: Option<String>,
     },
+    /// `serve [--port <p>] [--open]`: the local HTTP API daemon (ADR-040).
+    Serve {
+        port: u16,
+        open: bool,
+    },
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct GlobalArgs {
     pub format: OutputFormat,
     pub project: Option<String>,
+    /// `--server <url>`: send the command to an HTTP API instead of the local db.
+    pub server: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -513,7 +522,13 @@ fn strip_global_flags(args: &mut Vec<String>) -> GlobalArgs {
     drain_flag(args, "--format");
     let project = optional_flag_value(args, "--project");
     drain_flag(args, "--project");
-    GlobalArgs { format, project }
+    let server = optional_flag_value(args, "--server");
+    drain_flag(args, "--server");
+    GlobalArgs {
+        format,
+        project,
+        server,
+    }
 }
 
 fn drain_flag(args: &mut Vec<String>, flag: &str) {
@@ -664,6 +679,20 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
         }
         "session" if args.get(1).map(String::as_str) == Some("end") => Ok(Command::SessionEnd {
             session: optional_flag_value(args, "--session"),
+        }),
+        "serve" => Ok(Command::Serve {
+            port: match optional_flag_value(args, "--port") {
+                Some(p) => p.parse().map_err(|_| {
+                    CliError::actionable(
+                        "invalid-args",
+                        "--port",
+                        "popsicle serve --port <1-65535>",
+                        format!("invalid port `{p}`"),
+                    )
+                })?,
+                None => 0,
+            },
+            open: args.iter().any(|a| a == "--open"),
         }),
         "context" => Ok(Command::Context {
             product: optional_flag_value(args, "--product"),
@@ -1186,11 +1215,11 @@ pub fn run_command<D: CliDomain>(
             next_step: None,
             fields: domain.current_workspace()?,
         }),
-        Command::Ui { .. } => Err(CliError::actionable(
+        Command::Ui { .. } | Command::Serve { .. } => Err(CliError::actionable(
             "invalid-args",
-            "ui",
-            "run `popsicle ui` without other CLI dispatch",
-            "desktop UI is launched from main, not run_command",
+            "command",
+            "run `popsicle ui` / `popsicle serve` directly",
+            "long-running commands are launched from main, not run_command",
         )),
     }
 }
@@ -1472,6 +1501,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "pipeline claim --run <run_id> --stage <stage>",
     "product pin <product> [--sha <commit>]",
     "context [--product <p>] [--format md|json]",
+    "serve [--port <p>] [--open]",
     "run note --run <run_id> <text>",
     "pipeline release --run <run_id> --stage <stage>",
     "project list",

@@ -84,6 +84,19 @@ pub struct RunRow {
     pub created_at: String,
 }
 
+/// One entry of the activity feed (`GET /v1/activity`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActivityRow {
+    pub id: i64,
+    pub at: String,
+    pub actor: String,
+    pub issue_key: Option<String>,
+    pub run_id: Option<String>,
+    pub stage: Option<String>,
+    pub action: String,
+    pub payload: Option<String>,
+}
+
 /// A progress note on a run (`popsicle run note`, ADR-037).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunNoteRow {

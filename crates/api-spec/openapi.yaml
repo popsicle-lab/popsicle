@@ -1,0 +1,523 @@
+openapi: 3.0.3
+info:
+  title: popsicle HTTP API
+  version: v1
+  description: >-
+    One API, two implementations (local daemon `popsicle serve`, team server). Every request
+    carries `Authorization: Bearer <token>` (WebSocket: `?token=`); the local daemon only accepts
+    `Host`/`Origin` of 127.0.0.1/localhost and its own port (ADR-040). Responses are the CLI
+    `--format json` object; errors are `{status: error, category, object, message, next}`.
+servers:
+  - url: http://127.0.0.1:{port}
+    variables:
+      port: {default: "0"}
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+  parameters:
+    project: {name: Popsicle-Project, in: header, required: false, schema: {type: string}, description: "workspace path or registered name; default: the daemon project"}
+    session: {name: Popsicle-Session, in: header, required: false, schema: {type: string}, description: "act as this session (claims, stage completion)"}
+  schemas:
+    Response: {type: object, required: [status], properties: {status: {type: string}, next: {type: string}}, additionalProperties: true}
+    Error: {type: object, required: [status, category, message, next], properties: {status: {type: string, enum: [error]}, category: {type: string}, object: {type: string}, message: {type: string}, next: {type: string}}}
+  responses:
+    Ok: {description: CLI-shaped response, content: {application/json: {schema: {$ref: "#/components/schemas/Response"}}}}
+    Error: {description: "400 invalid-args, 401 token, 403 Host/Origin, 404 not-found, 409 conflict, 422 gate, 500", content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
+paths:
+  /v1/capabilities:
+    get:
+      summary: "版本与功能（edition、api_version、features）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/doctor:
+    get:
+      summary: "doctor"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/project:
+    get:
+      summary: "project current"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/projects:
+    get:
+      summary: "已注册项目（project list / add）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      summary: "已注册项目（project list / add）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/projects/{name}:
+    delete:
+      summary: "project remove（?purge=true）"
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/projects/default:
+    post:
+      summary: "project use"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/issues:
+    get:
+      summary: "issue list / create"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      summary: "issue list / create"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/issues/{key}:
+    get:
+      summary: "issue show"
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/issues/{key}/guidance:
+    get:
+      summary: "issue 指引"
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/issues/{key}/start:
+    post:
+      summary: "issue start（pipeline、worktree、path）"
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/issues/{key}/close:
+    post:
+      summary: "issue close（no_run）"
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/issues/{key}/tasks:
+    post:
+      summary: "issue link"
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/issue-form:
+    get:
+      summary: "创建 issue 的表单选项"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/runs/{id}:
+    get:
+      summary: "pipeline status"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/runs/{id}/next:
+    get:
+      summary: "pipeline next"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/runs/{id}/stages/{stage}/claim:
+    post:
+      summary: "pipeline claim / release（Popsicle-Session）"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: stage, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      summary: "pipeline claim / release（Popsicle-Session）"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: stage, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/runs/{id}/stages/{stage}/complete:
+    post:
+      summary: "pipeline stage complete（confirm）"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: stage, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/runs/{id}/notes:
+    get:
+      summary: "run note"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      summary: "run note"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/runs/{id}/docs:
+    get:
+      summary: "doc list --run"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/docs:
+    get:
+      summary: "doc list / doc create"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      summary: "doc list / doc create"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/docs/{id}:
+    get:
+      summary: "doc show"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/docs/{id}/content:
+    get:
+      summary: "文档正文"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/docs/{id}/check:
+    post:
+      summary: "doc check"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/sessions:
+    get:
+      summary: "session list / start"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      summary: "session list / start"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/sessions/{id}:
+    delete:
+      summary: "session end"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/sessions/{id}/heartbeat:
+    post:
+      summary: "会话心跳"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/activity:
+    get:
+      summary: "活动流（?run=&issue=&limit=）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/products:
+    get:
+      summary: "product 列表"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/products/{id}/health:
+    get:
+      summary: "product 健康度"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/products/{id}/pin:
+    post:
+      summary: "product pin（sha）"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/project/config:
+    get:
+      summary: "项目配置（PUT 为合并补丁）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      summary: "项目配置（PUT 为合并补丁）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/project/context:
+    get:
+      summary: "PROJECT_CONTEXT.md"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      summary: "PROJECT_CONTEXT.md"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/context:
+    get:
+      summary: "进度上下文（?product=）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/graph/tasks:
+    get:
+      summary: "task 图（?product=&format=mermaid）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/graph/intents:
+    get:
+      summary: "intent 图（?product=&format=mermaid）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/files/task:
+    get:
+      summary: "task 文件（?id=&product=）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/files/intent:
+    get:
+      summary: "intent 文件（?product=&file=）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/intent-ref:
+    get:
+      summary: "解析 intent 引用（?ref=&product=）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/workflows:
+    get:
+      summary: "pipeline 与技能目录"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/telemetry/events:
+    post:
+      summary: "写入一个观测 span（run、span、属性）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/telemetry/runs/{id}:
+    get:
+      summary: "run 的观测报告与 span"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/tools/{tool}:
+    post:
+      summary: "tool run（args）"
+      parameters:
+        - {name: tool, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/ws:
+    get:
+      summary: "变更事件（WebSocket，?token=）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}

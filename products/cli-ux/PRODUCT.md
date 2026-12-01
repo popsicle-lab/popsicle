@@ -57,6 +57,7 @@
 - ADR-015：Tauri 2 桌面 UI（MVP+）— `popsicle ui`，Cargo feature `ui`，直连 `WorkspaceDomain`。
 - ADR-016：UI 项目切换器 + MRU，桥接 `global.json`；`.app` 零参数启动 UI。
 - ADR-018：UI modern layout — collapsible sidebar、breadcrumb、Issues/Pipeline/Products master-detail split（≥1100px）；D-701 美学 divergence。
+- ADR-038 / ADR-040：`popsicle serve` 本地 HTTP API v1（只绑 127.0.0.1、令牌 + Host/Origin 校验、请求走 CLI 同一命令分发、`/v1/ws` 变更事件）、全局 `--server <url>` 客户端模式、`crates/api-spec`（OpenAPI + 可指向任意实现的一致性测试）。
 - ADR-017：intent-coder 编译期嵌入，`init` 解压到工作目录的 `cache/modules/intent-coder/`（DMG 无独立 module 目录）。
 - PDR-003：多项目注册表、UI shell、嵌入模块、DMG 安装路径的 retro task/intent（PROJ-35，pipeline closed）。
 - ADR-020：`workflow.approval_mode`、默认产品、`agent.language` 驱动 UI/CLI i18n（PROJ-39）。

@@ -306,6 +306,19 @@ fn issues_start_in_separate_worktrees_sharing_state() {
     }
     let doctor = ws.ok(&["doctor"], None);
     assert!(doctor.get("warnings").is_none(), "{doctor}");
+
+    // `git worktree remove` → doctor forgets the registration, no lingering warning.
+    git(
+        &ws.root,
+        &["worktree", "remove", "--force", paths[0].to_str().unwrap()],
+    );
+    let doctor = ws.ok(&["doctor"], None);
+    assert!(doctor.get("warnings").is_none(), "{doctor}");
+    assert_eq!(doctor["worktrees_forgotten"], paths[0].to_str().unwrap());
+    assert!(ws
+        .ok(&["doctor"], None)
+        .get("worktrees_forgotten")
+        .is_none());
 }
 
 /// ADR-037: notes come back on `pipeline next` / `claim`; `context` lists the run.

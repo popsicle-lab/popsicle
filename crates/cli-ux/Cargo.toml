@@ -40,7 +40,16 @@ tauri-plugin-shell = { version = "2", optional = true }
 rfd = { version = "0.15", optional = true }
 notify = { version = "7", optional = true }
 ulid = "3.0.0"
+axum = { version = "0.7.9", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "signal", "macros"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json"] }
+rand = "0.8.6"
+open = "5.3.5"
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true , features = [] }
+
+[dev-dependencies]
+api-spec = { path = "../api-spec" }
+tungstenite = { version = "0.24.0", default-features = false, features = ["handshake"] }
 

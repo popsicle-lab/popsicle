@@ -17,6 +17,7 @@ repository = "https://github.com/popsicle-lab/popsicle-new"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_yaml = "0.9"
+api-spec = { path = "crates/api-spec" }
 artifact-system = { path = "crates/artifact-system" }
 skill-runtime = { path = "crates/skill-runtime" }
 storage = { path = "crates/storage" }

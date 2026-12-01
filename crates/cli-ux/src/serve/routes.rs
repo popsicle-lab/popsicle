@@ -1,0 +1,679 @@
+//! HTTP API v1 routes (RFC-0002 endpoint table).
+//!
+//! A request becomes either a CLI [`Command`] (run through the same
+//! `exec::execute` as the CLI, CollabI13) or a [`Read`] for the reads the
+//! desktop UI did without a CLI command. [`request_for`] is the inverse used by
+//! `--server` client mode.
+
+use std::collections::BTreeMap;
+
+use serde_json::{json, Value};
+
+use crate::{AdminCommand, CliError, Command, OutputFormat};
+
+/// Every route: `(method, path template)`; `openapi.yaml` must list exactly these.
+pub const ROUTES: &[(&str, &str)] = &[
+    ("GET", "/v1/capabilities"),
+    ("GET", "/v1/doctor"),
+    ("GET", "/v1/project"),
+    ("GET", "/v1/projects"),
+    ("POST", "/v1/projects"),
+    ("DELETE", "/v1/projects/{name}"),
+    ("POST", "/v1/projects/default"),
+    ("GET", "/v1/issues"),
+    ("POST", "/v1/issues"),
+    ("GET", "/v1/issues/{key}"),
+    ("GET", "/v1/issues/{key}/guidance"),
+    ("POST", "/v1/issues/{key}/start"),
+    ("POST", "/v1/issues/{key}/close"),
+    ("POST", "/v1/issues/{key}/tasks"),
+    ("GET", "/v1/issue-form"),
+    ("GET", "/v1/runs/{id}"),
+    ("GET", "/v1/runs/{id}/next"),
+    ("POST", "/v1/runs/{id}/stages/{stage}/claim"),
+    ("DELETE", "/v1/runs/{id}/stages/{stage}/claim"),
+    ("POST", "/v1/runs/{id}/stages/{stage}/complete"),
+    ("GET", "/v1/runs/{id}/notes"),
+    ("POST", "/v1/runs/{id}/notes"),
+    ("GET", "/v1/runs/{id}/docs"),
+    ("GET", "/v1/docs"),
+    ("POST", "/v1/docs"),
+    ("GET", "/v1/docs/{id}"),
+    ("GET", "/v1/docs/{id}/content"),
+    ("POST", "/v1/docs/{id}/check"),
+    ("GET", "/v1/sessions"),
+    ("POST", "/v1/sessions"),
+    ("DELETE", "/v1/sessions/{id}"),
+    ("POST", "/v1/sessions/{id}/heartbeat"),
+    ("GET", "/v1/activity"),
+    ("GET", "/v1/products"),
+    ("GET", "/v1/products/{id}/health"),
+    ("POST", "/v1/products/{id}/pin"),
+    ("GET", "/v1/project/config"),
+    ("PUT", "/v1/project/config"),
+    ("GET", "/v1/project/context"),
+    ("PUT", "/v1/project/context"),
+    ("GET", "/v1/context"),
+    ("GET", "/v1/graph/tasks"),
+    ("GET", "/v1/graph/intents"),
+    ("GET", "/v1/files/task"),
+    ("GET", "/v1/files/intent"),
+    ("GET", "/v1/intent-ref"),
+    ("GET", "/v1/workflows"),
+    ("POST", "/v1/telemetry/events"),
+    ("GET", "/v1/telemetry/runs/{id}"),
+    ("POST", "/v1/tools/{tool}"),
+    ("GET", "/v1/ws"),
+];
+
+/// Reads with no CLI command (former desktop IPC reads), served from the store.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Read {
+    Capabilities,
+    IssueGuidance {
+        key: String,
+    },
+    IssueForm,
+    RunNotes {
+        run_id: String,
+    },
+    DocContent {
+        doc_id: String,
+    },
+    SessionHeartbeat {
+        id: String,
+    },
+    Activity {
+        run: Option<String>,
+        issue: Option<String>,
+        limit: usize,
+    },
+    Products,
+    ProductHealth {
+        product: String,
+    },
+    ProjectConfig,
+    SaveProjectConfig {
+        patch: Value,
+    },
+    ProjectContext,
+    SaveProjectContext {
+        content: String,
+    },
+    TaskGraph {
+        product: Option<String>,
+        mermaid: bool,
+    },
+    IntentGraph {
+        product: String,
+        mermaid: bool,
+    },
+    TaskFile {
+        id: String,
+        product: Option<String>,
+    },
+    IntentFile {
+        product: String,
+        file: String,
+    },
+    IntentRef {
+        reference: String,
+        product: Option<String>,
+    },
+    Workflows,
+    TelemetryRun {
+        run_id: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Endpoint {
+    Command(Command),
+    Read(Read),
+}
+
+pub(crate) fn bad_request(object: &str, message: impl Into<String>) -> CliError {
+    CliError::actionable(
+        "invalid-args",
+        object,
+        "see GET /v1/capabilities and RFC-0002",
+        message,
+    )
+}
+
+fn not_found(method: &str, path: &str) -> CliError {
+    CliError::actionable(
+        "not-found",
+        path,
+        "see the endpoint table in crates/api-spec/openapi.yaml",
+        format!("no route {method} {path}"),
+    )
+}
+
+fn s(body: &Value, key: &str) -> Option<String> {
+    body.get(key).and_then(|v| v.as_str()).map(str::to_string)
+}
+
+fn req(body: &Value, key: &str) -> Result<String, CliError> {
+    s(body, key)
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| bad_request(key, format!("body field `{key}` is required")))
+}
+
+fn b(body: &Value, key: &str) -> bool {
+    body.get(key).and_then(|v| v.as_bool()).unwrap_or(false)
+}
+
+fn list(body: &Value, key: &str) -> Vec<String> {
+    body.get(key)
+        .and_then(|v| v.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Resolve one request to an endpoint.
+pub fn resolve(
+    method: &str,
+    path: &str,
+    query: &BTreeMap<String, String>,
+    body: &Value,
+) -> Result<Endpoint, CliError> {
+    use Endpoint::{Command as C, Read as R};
+    let owned: Vec<String> = path
+        .trim_end_matches('/')
+        .split('/')
+        .skip(1)
+        .map(urldecode)
+        .collect();
+    let seg: Vec<&str> = owned.iter().map(String::as_str).collect();
+    let q = |k: &str| query.get(k).filter(|v| !v.is_empty()).cloned();
+    let mermaid = q("format").as_deref() == Some("mermaid");
+    let ep = match (method, seg.as_slice()) {
+        ("GET", ["v1", "capabilities"]) => R(Read::Capabilities),
+        ("GET", ["v1", "doctor"]) => C(Command::Doctor {
+            format: OutputFormat::Json,
+        }),
+        ("GET", ["v1", "project"]) => C(Command::ProjectCurrent),
+        ("GET", ["v1", "projects"]) => C(Command::ProjectList),
+        ("POST", ["v1", "projects"]) => C(Command::ProjectAdd {
+            path: req(body, "path")?,
+            name: s(body, "name"),
+        }),
+        ("POST", ["v1", "projects", "default"]) => C(Command::ProjectUse {
+            target: req(body, "target")?,
+        }),
+        ("DELETE", ["v1", "projects", name]) => C(Command::ProjectRemove {
+            name: name.to_string(),
+            purge: q("purge").as_deref() == Some("true"),
+        }),
+        ("GET", ["v1", "issues"]) => C(Command::IssueList),
+        ("POST", ["v1", "issues"]) => C(Command::IssueCreate {
+            issue_type: req(body, "type")?,
+            title: req(body, "title")?,
+            product_id: s(body, "product").unwrap_or_default(),
+            pipeline: s(body, "pipeline"),
+            priority: s(body, "priority").unwrap_or_else(|| "medium".into()),
+            description: s(body, "description").unwrap_or_default(),
+            epic_task_id: None,
+            linked_task_ids: list(body, "tasks"),
+            proposed_tasks: body
+                .get("proposed_tasks")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|t| Some((s(t, "title")?, s(t, "journey"))))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            scope: list(body, "scope"),
+        }),
+        ("GET", ["v1", "issues", key]) => C(Command::IssueShow {
+            key: key.to_string(),
+        }),
+        ("GET", ["v1", "issues", key, "guidance"]) => R(Read::IssueGuidance {
+            key: key.to_string(),
+        }),
+        ("POST", ["v1", "issues", key, "start"]) => C(Command::IssueStart {
+            key: key.to_string(),
+            spec_id: String::new(),
+            pipeline: s(body, "pipeline").unwrap_or_default(),
+            worktree: b(body, "worktree").then(|| s(body, "path").unwrap_or_default()),
+        }),
+        ("POST", ["v1", "issues", key, "close"]) => C(Command::IssueClose {
+            key: key.to_string(),
+            no_run: s(body, "no_run"),
+        }),
+        ("POST", ["v1", "issues", key, "tasks"]) => C(Command::IssueLink {
+            key: key.to_string(),
+            linked_task_ids: list(body, "tasks"),
+            replace: b(body, "replace"),
+            drop_proposed: b(body, "drop_proposed"),
+        }),
+        ("GET", ["v1", "issue-form"]) => R(Read::IssueForm),
+        ("GET", ["v1", "runs", id]) => C(Command::PipelineStatus {
+            run_id: id.to_string(),
+        }),
+        ("GET", ["v1", "runs", id, "next"]) => C(Command::PipelineNext {
+            run_id: id.to_string(),
+        }),
+        ("POST", ["v1", "runs", id, "stages", stage, "claim"]) => C(Command::StageClaim {
+            run_id: id.to_string(),
+            stage: stage.to_string(),
+        }),
+        ("DELETE", ["v1", "runs", id, "stages", stage, "claim"]) => C(Command::StageRelease {
+            run_id: id.to_string(),
+            stage: stage.to_string(),
+        }),
+        ("POST", ["v1", "runs", id, "stages", stage, "complete"]) => C(Command::StageComplete {
+            stage: stage.to_string(),
+            run_id: id.to_string(),
+            confirm: b(body, "confirm"),
+        }),
+        ("GET", ["v1", "runs", id, "notes"]) => R(Read::RunNotes {
+            run_id: id.to_string(),
+        }),
+        ("POST", ["v1", "runs", id, "notes"]) => C(Command::RunNote {
+            run_id: id.to_string(),
+            text: req(body, "text")?,
+        }),
+        ("GET", ["v1", "runs", id, "docs"]) => C(Command::DocList {
+            run_id: Some(id.to_string()),
+        }),
+        ("GET", ["v1", "docs"]) => C(Command::DocList { run_id: q("run") }),
+        ("POST", ["v1", "docs"]) => C(Command::DocCreate {
+            skill: req(body, "skill")?,
+            title: req(body, "title")?,
+            run_id: req(body, "run")?,
+        }),
+        ("GET", ["v1", "docs", id]) => C(Command::DocShow {
+            doc_id: id.to_string(),
+        }),
+        ("GET", ["v1", "docs", id, "content"]) => R(Read::DocContent {
+            doc_id: id.to_string(),
+        }),
+        ("POST", ["v1", "docs", id, "check"]) => C(Command::DocCheck {
+            doc_id: id.to_string(),
+        }),
+        ("GET", ["v1", "sessions"]) => C(Command::SessionList),
+        ("POST", ["v1", "sessions"]) => C(Command::SessionStart {
+            label: s(body, "label").unwrap_or_default(),
+        }),
+        ("DELETE", ["v1", "sessions", id]) => C(Command::SessionEnd {
+            session: Some(id.to_string()),
+        }),
+        ("POST", ["v1", "sessions", id, "heartbeat"]) => {
+            R(Read::SessionHeartbeat { id: id.to_string() })
+        }
+        ("GET", ["v1", "activity"]) => R(Read::Activity {
+            run: q("run"),
+            issue: q("issue"),
+            limit: q("limit").and_then(|l| l.parse().ok()).unwrap_or(50),
+        }),
+        ("GET", ["v1", "products"]) => R(Read::Products),
+        ("GET", ["v1", "products", id, "health"]) => R(Read::ProductHealth {
+            product: id.to_string(),
+        }),
+        ("POST", ["v1", "products", id, "pin"]) => C(Command::ProductPin {
+            product: id.to_string(),
+            sha: s(body, "sha"),
+        }),
+        ("GET", ["v1", "project", "config"]) => R(Read::ProjectConfig),
+        ("PUT", ["v1", "project", "config"]) => R(Read::SaveProjectConfig {
+            patch: body.clone(),
+        }),
+        ("GET", ["v1", "project", "context"]) => R(Read::ProjectContext),
+        ("PUT", ["v1", "project", "context"]) => R(Read::SaveProjectContext {
+            content: s(body, "content").unwrap_or_default(),
+        }),
+        ("GET", ["v1", "context"]) => C(Command::Context {
+            product: q("product"),
+        }),
+        ("GET", ["v1", "graph", "tasks"]) => R(Read::TaskGraph {
+            product: q("product"),
+            mermaid,
+        }),
+        ("GET", ["v1", "graph", "intents"]) => R(Read::IntentGraph {
+            product: q("product")
+                .ok_or_else(|| bad_request("product", "query `product` is required"))?,
+            mermaid,
+        }),
+        ("GET", ["v1", "files", "task"]) => R(Read::TaskFile {
+            id: q("id").ok_or_else(|| bad_request("id", "query `id` is required"))?,
+            product: q("product"),
+        }),
+        ("GET", ["v1", "files", "intent"]) => R(Read::IntentFile {
+            product: q("product")
+                .ok_or_else(|| bad_request("product", "query `product` is required"))?,
+            file: q("file").ok_or_else(|| bad_request("file", "query `file` is required"))?,
+        }),
+        ("GET", ["v1", "intent-ref"]) => R(Read::IntentRef {
+            reference: q("ref").ok_or_else(|| bad_request("ref", "query `ref` is required"))?,
+            product: q("product"),
+        }),
+        ("GET", ["v1", "workflows"]) => R(Read::Workflows),
+        ("POST", ["v1", "telemetry", "events"]) => {
+            let mut args: BTreeMap<String, String> = body
+                .as_object()
+                .map(|o| {
+                    o.iter()
+                        .map(|(k, v)| {
+                            (
+                                k.clone(),
+                                v.as_str()
+                                    .map(str::to_string)
+                                    .unwrap_or_else(|| v.to_string()),
+                            )
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            args.insert("action".into(), "record".into());
+            args.insert("format".into(), "json".into());
+            C(Command::ToolRun {
+                tool: "telemetry".into(),
+                args,
+            })
+        }
+        ("GET", ["v1", "telemetry", "runs", id]) => R(Read::TelemetryRun {
+            run_id: id.to_string(),
+        }),
+        ("POST", ["v1", "tools", tool]) => C(Command::ToolRun {
+            tool: tool.to_string(),
+            args: body
+                .get("args")
+                .and_then(|v| v.as_object())
+                .map(|o| {
+                    o.iter()
+                        .map(|(k, v)| {
+                            (
+                                k.clone(),
+                                v.as_str()
+                                    .map(str::to_string)
+                                    .unwrap_or_else(|| v.to_string()),
+                            )
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+        }),
+        _ => return Err(not_found(method, path)),
+    };
+    Ok(ep)
+}
+
+/// `(method, path, query, body)` of an HTTP request.
+pub type Request = (&'static str, String, BTreeMap<String, String>, Value);
+
+/// `(method, path, query, body)` of a command for `--server` client mode; the
+/// inverse of [`resolve`] for every command that has a route.
+pub fn request_for(command: &Command) -> Result<Request, CliError> {
+    let none = BTreeMap::new;
+    let enc = |v: &str| urlencode(v);
+    let r = match command {
+        Command::Doctor { .. } => ("GET", "/v1/doctor".into(), none(), Value::Null),
+        Command::ProjectCurrent => ("GET", "/v1/project".into(), none(), Value::Null),
+        Command::ProjectList => ("GET", "/v1/projects".into(), none(), Value::Null),
+        Command::ProjectAdd { path, name } => (
+            "POST",
+            "/v1/projects".into(),
+            none(),
+            json!({"path": path, "name": name}),
+        ),
+        Command::ProjectUse { target } => (
+            "POST",
+            "/v1/projects/default".into(),
+            none(),
+            json!({ "target": target }),
+        ),
+        Command::ProjectRemove { name, purge } => (
+            "DELETE",
+            format!("/v1/projects/{}", enc(name)),
+            if *purge {
+                BTreeMap::from([("purge".to_string(), "true".to_string())])
+            } else {
+                none()
+            },
+            Value::Null,
+        ),
+        Command::IssueList => ("GET", "/v1/issues".into(), none(), Value::Null),
+        Command::IssueCreate {
+            issue_type,
+            title,
+            product_id,
+            pipeline,
+            priority,
+            description,
+            linked_task_ids,
+            proposed_tasks,
+            scope,
+            ..
+        } => (
+            "POST",
+            "/v1/issues".into(),
+            none(),
+            json!({
+                "type": issue_type, "title": title, "product": product_id, "pipeline": pipeline,
+                "priority": priority, "description": description, "tasks": linked_task_ids,
+                "proposed_tasks": proposed_tasks.iter().map(|(t, j)| json!({"title": t, "journey": j})).collect::<Vec<_>>(),
+                "scope": scope,
+            }),
+        ),
+        Command::IssueShow { key } => (
+            "GET",
+            format!("/v1/issues/{}", enc(key)),
+            none(),
+            Value::Null,
+        ),
+        Command::IssueStart {
+            key,
+            pipeline,
+            worktree,
+            ..
+        } => (
+            "POST",
+            format!("/v1/issues/{}/start", enc(key)),
+            none(),
+            json!({
+                "pipeline": (!pipeline.is_empty()).then_some(pipeline),
+                "worktree": worktree.is_some(),
+                "path": worktree.as_ref().filter(|p| !p.is_empty()),
+            }),
+        ),
+        Command::IssueClose { key, no_run } => (
+            "POST",
+            format!("/v1/issues/{}/close", enc(key)),
+            none(),
+            json!({ "no_run": no_run }),
+        ),
+        Command::IssueLink {
+            key,
+            linked_task_ids,
+            replace,
+            drop_proposed,
+        } => (
+            "POST",
+            format!("/v1/issues/{}/tasks", enc(key)),
+            none(),
+            json!({"tasks": linked_task_ids, "replace": replace, "drop_proposed": drop_proposed}),
+        ),
+        Command::PipelineStatus { run_id } => (
+            "GET",
+            format!("/v1/runs/{}", enc(run_id)),
+            none(),
+            Value::Null,
+        ),
+        Command::PipelineNext { run_id } => (
+            "GET",
+            format!("/v1/runs/{}/next", enc(run_id)),
+            none(),
+            Value::Null,
+        ),
+        Command::StageClaim { run_id, stage } => (
+            "POST",
+            format!("/v1/runs/{}/stages/{}/claim", enc(run_id), enc(stage)),
+            none(),
+            Value::Null,
+        ),
+        Command::StageRelease { run_id, stage } => (
+            "DELETE",
+            format!("/v1/runs/{}/stages/{}/claim", enc(run_id), enc(stage)),
+            none(),
+            Value::Null,
+        ),
+        Command::StageComplete {
+            stage,
+            run_id,
+            confirm,
+        } => (
+            "POST",
+            format!("/v1/runs/{}/stages/{}/complete", enc(run_id), enc(stage)),
+            none(),
+            json!({ "confirm": confirm }),
+        ),
+        Command::RunNote { run_id, text } => (
+            "POST",
+            format!("/v1/runs/{}/notes", enc(run_id)),
+            none(),
+            json!({ "text": text }),
+        ),
+        Command::DocList { run_id: Some(run) } => (
+            "GET",
+            format!("/v1/runs/{}/docs", enc(run)),
+            none(),
+            Value::Null,
+        ),
+        Command::DocList { run_id: None } => ("GET", "/v1/docs".into(), none(), Value::Null),
+        Command::DocCreate {
+            skill,
+            title,
+            run_id,
+        } => (
+            "POST",
+            "/v1/docs".into(),
+            none(),
+            json!({"skill": skill, "title": title, "run": run_id}),
+        ),
+        Command::DocShow { doc_id } => (
+            "GET",
+            format!("/v1/docs/{}", enc(doc_id)),
+            none(),
+            Value::Null,
+        ),
+        Command::DocCheck { doc_id } => (
+            "POST",
+            format!("/v1/docs/{}/check", enc(doc_id)),
+            none(),
+            Value::Null,
+        ),
+        Command::SessionList => ("GET", "/v1/sessions".into(), none(), Value::Null),
+        Command::SessionStart { label } => (
+            "POST",
+            "/v1/sessions".into(),
+            none(),
+            json!({ "label": label }),
+        ),
+        Command::SessionEnd { session } => {
+            let id = session
+                .clone()
+                .or_else(crate::workspace::current_session_id)
+                .ok_or_else(|| {
+                    bad_request("session", "pass --session <id> or set POPSICLE_SESSION")
+                })?;
+            (
+                "DELETE",
+                format!("/v1/sessions/{}", enc(&id)),
+                none(),
+                Value::Null,
+            )
+        }
+        Command::ProductPin { product, sha } => (
+            "POST",
+            format!("/v1/products/{}/pin", enc(product)),
+            none(),
+            json!({ "sha": sha }),
+        ),
+        Command::Context { product } => (
+            "GET",
+            "/v1/context".into(),
+            product
+                .iter()
+                .map(|p| ("product".to_string(), p.clone()))
+                .collect(),
+            Value::Null,
+        ),
+        Command::ToolRun { tool, args } => (
+            "POST",
+            format!("/v1/tools/{}", enc(tool)),
+            none(),
+            json!({ "args": args }),
+        ),
+        Command::Admin(AdminCommand::Checkpoint { .. })
+        | Command::Admin(_)
+        | Command::Init { .. }
+        | Command::Help
+        | Command::Version
+        | Command::Ui { .. }
+        | Command::Serve { .. } => {
+            return Err(CliError::actionable(
+                "invalid-args",
+                "--server",
+                "run this command without --server (it acts on the local machine)",
+                "this command has no HTTP API equivalent",
+            ))
+        }
+    };
+    Ok(r)
+}
+
+/// Percent-encode one path segment / query value.
+pub fn urlencode(v: &str) -> String {
+    let mut out = String::new();
+    for b in v.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// Decode a percent-encoded path segment / query value.
+pub fn urldecode(v: &str) -> String {
+    let bytes = v.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = (bytes[i] == b'%' && i + 2 < bytes.len())
+            .then(|| std::str::from_utf8(&bytes[i + 1..i + 3]).ok())
+            .flatten()
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        match (hex, bytes[i]) {
+            (Some(n), _) => {
+                out.push(n);
+                i += 3;
+                continue;
+            }
+            (None, b'+') => out.push(b' '),
+            (None, c) => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// `capabilities` (ADR-038 Decision 6).
+pub fn capabilities() -> Value {
+    json!({
+        "status": "ok",
+        "edition": "personal",
+        "api_version": "v1",
+        "cli_version": env!("CARGO_PKG_VERSION"),
+        "features": ["issues", "runs", "claims", "sessions", "docs", "context", "notes", "products", "graph", "telemetry", "ws"],
+    })
+}
