@@ -3,7 +3,7 @@
 > **Intent-Driven Development（IDD）** 的 spec-and-verify 运行时——把产品任务图、形式化 intent、
 > pipeline 阶段文档与 Rust 实现绑在一起，让人和 AI agent 按同一套规则协作。
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](Cargo.toml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Repository](https://img.shields.io/badge/github-popsicle--lab%2Fpopsicle-181717)](https://github.com/popsicle-lab/popsicle)
 
 ---
@@ -351,7 +351,7 @@ make ui-dev                   # 另开终端运行 popsicle ui
 
 ## 许可证
 
-- 本仓库 workspace crate：**MIT**（见各 crate `Cargo.toml`）
+- 本仓库 workspace crate：**MIT**（见根目录 `LICENSE`）
 - Legacy baseline 快照：`docs/baseline/`（Apache-2.0，见 LEGACY_PIN.md）
 
 ---

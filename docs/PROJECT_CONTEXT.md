@@ -68,10 +68,10 @@ Workspace members：`crates/*`（ADR-003）。
 
 | 指标 | 值 |
 |---|---|
-| Products | skill-runtime, artifact-system, cli-ux, telemetry（cutover/MVP 已交付）；**agent-runtime**（greenfield，P8 Expo + P9 Chat Intake 交付中，PDR-001/002） |
-| 迁移 slice | skill-runtime / artifact-system / cli-ux → cutover-done；agent-runtime 为增量 product（见 `products/agent-runtime/`） |
-| 活跃 task 数 | 42 个 task 文件（cli-ux 18 · agent-runtime 8 · artifact-system 6 · skill-runtime 6 · telemetry 4） |
-| 最近决策 | PDR-002 agent-runtime Chat Intake；CADR-001 IDD-only 派活；PROJ-90–95 agent-runtime P7–P9；ADR-030 feature-arch-spec |
+| Products | skill-runtime, artifact-system, cli-ux, telemetry（cutover/MVP 已交付）；agent-runtime 已去掉（agent-runtime/PDR-003、CADR-002；agent-server 迁到私有仓库 `popsicle-team`） |
+| 迁移 slice | skill-runtime / artifact-system / cli-ux → cutover-done |
+| 活跃 task 数 | 37 个 task 文件（cli-ux 21 · artifact-system 6 · skill-runtime 6 · telemetry 4） |
+| 最近决策 | PDR-008 协作与多会话、ADR-033–039（PROJ-97）；CADR-002 不做 Agent 宿主、agent-runtime/PDR-003 去掉 agent-runtime（PROJ-98） |
 | Telemetry 健康 | weekly 2026-07-08（PROJ-96 doc-sync-weekly）；上次基线 2026-06-26：最近 10 run doc_check 失败 0；Agent span 缺口见 `popsicle tool run telemetry action=report` |
 
 ## 相关链接

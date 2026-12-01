@@ -648,25 +648,15 @@ pub fn save_project_config_cmd(
         crate::workspace_readers::resolve_product_id(&dir, default_product)
             .map_err(|e| e.to_string())?;
     }
-    let cfg = ProjectConfig {
-        version: 1,
-        agent: crate::project_config::AgentConfig {
-            language: AgentLanguage::parse(&input.language),
-        },
-        paths: crate::project_config::PathConfig {
-            products_dir: products_dir.to_string(),
-            default_product: default_product.to_string(),
-        },
-        workflow: crate::project_config::WorkflowConfig {
-            profile: WorkflowProfile::parse(&input.workflow_profile),
-            sync_agents_md: input.sync_agents_md,
-            inject_on_run: input.inject_on_run,
-            approval_mode: crate::project_config::ApprovalMode::parse(&input.approval_mode),
-        },
-        git: crate::project_config::GitConfig {
-            track_workspace: input.track_workspace,
-        },
-    };
+    let mut cfg = load_project_config(&dir).map_err(|e| e.to_string())?;
+    cfg.agent.language = AgentLanguage::parse(&input.language);
+    cfg.paths.products_dir = products_dir.to_string();
+    cfg.paths.default_product = default_product.to_string();
+    cfg.workflow.profile = WorkflowProfile::parse(&input.workflow_profile);
+    cfg.workflow.sync_agents_md = input.sync_agents_md;
+    cfg.workflow.inject_on_run = input.inject_on_run;
+    cfg.workflow.approval_mode = crate::project_config::ApprovalMode::parse(&input.approval_mode);
+    cfg.git.track_workspace = input.track_workspace;
     save_project_config(&dir, &cfg).map_err(|e| e.to_string())?;
     if cfg.workflow.sync_agents_md {
         sync_agents_md(&dir, &cfg).map_err(|e| e.to_string())?;

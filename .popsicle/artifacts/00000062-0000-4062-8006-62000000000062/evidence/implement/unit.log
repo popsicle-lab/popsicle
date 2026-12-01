@@ -1,0 +1,362 @@
+cargo fmt --all -- --check
+RUSTFLAGS="-Dwarnings" cargo clippy --all-targets --no-default-features
+RUSTFLAGS="-Dwarnings" cargo test --all-targets --no-default-features
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 6 tests
+test golden_005_task_chunk_rename_preserves_fields ... ok
+test golden_001_document_roundtrip ... ok
+test golden_006_upstream_port_requires_checker ... ok
+test golden_002_guard_sections_and_checklist ... ok
+test golden_003_context_assembly_order ... ok
+test golden_004_extractors_preserve_kind ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 15 tests
+test context_assembly_orders_by_relevance ... ok
+test document_round_trips_preserves_body_id_version ... ok
+test extract_preserves_kind ... ok
+test guard_checklist_complete_iff_no_unchecked ... ok
+test assemble_layers_skips_empty_renders ... ok
+test guard_checklist_complete_end_to_end_matches_box_counts ... ok
+test ordering_key_is_registration_independent_total_order ... ok
+test recognized_guards_are_not_invalid ... ok
+test composed_guard_all_must_pass ... ok
+test rename_work_item_to_task_chunk_preserves_kind_and_fields ... ok
+test unknown_guard_is_invalid_and_total ... ok
+test assemble_layers_is_independent_of_registration_order ... ok
+test document_new_revision_bumps_version_and_links_parent ... ok
+test upstream_approved_requires_injected_checker ... ok
+test extract_is_total_on_noisy_input ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 33 tests
+test gate::tests::globs ... ok
+test intent_cli::tests::versions ... ok
+test intent_coder_resolve::tests::live_root_precedes_everything ... ok
+test intent_cli::tests::reference_format ... ok
+test intent_coder_resolve::tests::skills_dir_uses_live_root_in_dogfood ... ok
+test intent_cli::tests::project_can_require_a_patch_release ... ok
+test pipeline_gate::tests::bugfix_allows_gate_meta_issue ... ok
+test pipeline_gate::tests::bugfix_allows_ui_regression_fix ... ok
+test pipeline_gate::tests::bugfix_rejects_skill_chain ... ok
+test gate::tests::assert_numeric_and_manifest_recompute ... ok
+test pipeline_gate::reference_tests::start_rejects_a_reference_that_does_not_resolve ... ok
+test pipeline_gate::tests::bugfix_rejects_product_type ... ok
+test pipeline_gate::tests::bugfix_rejects_visualizer_capability ... ok
+test pipeline_gate::tests::create_rejects_slice_delivery_with_proposed ... ok
+test pipeline_taxonomy::tests::aliases_resolve_to_canonical ... ok
+test pipeline_taxonomy::tests::canonicalize_if_deprecated_maps_aliases ... ok
+test intent_coder_resolve::tests::stale_local_copy_is_ignored_unless_listed_as_override ... ok
+test pipeline_taxonomy::tests::domain_labels_follow_prefix ... ok
+test pipeline_gate::tests::start_rejects_missing_task_in_description ... ok
+test project_config::tests::agents_md_needs_bootstrap_detects_legacy_stub ... ok
+test project_config::tests::approval_mode_policy ... ok
+test project_config::tests::sync_gitignore_track_workspace_allows_popsicle_dir ... ok
+test project_config::tests::sync_gitignore_writes_managed_block_when_missing ... ok
+test project_config::tests::upsert_replaces_existing_marker_block ... ok
+test project_config::tests::workflow_profile_default_pipelines ... ok
+test project_config::tests::roundtrip_yaml ... ok
+test telemetry_bridge::tests::gen_ai_hint_includes_run_and_doc ... ok
+test telemetry_bridge::tests::parse_run_and_skill_from_artifact_path ... ok
+test project_config::tests::sync_gitignore_strips_legacy_standalone_entry ... ok
+test pipeline_gate::tests::start_passes_when_description_cites_linked_task ... ok
+test gate::tests::assert_on_evidence_fails_the_check ... ok
+test workflow_catalog::tests::catalog_lists_bundled_pipelines_and_skills ... ok
+test gate::tests::named_check_runs_the_bound_command_and_records_evidence ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 5 tests
+test cli_project_flag_overrides_default ... ok
+test doctor_reports_workspace_source ... ok
+test open_project_records_recent_and_default ... ok
+test project_add_use_and_default_resolution ... ok
+test project_list_stateless_without_cwd_workspace ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 14 tests
+test golden_001_help_exposes_idd_main_path_without_removed_commands ... ok
+test golden_002_issue_start_returns_run_id_and_lock_signal ... ok
+test golden_003_doc_create_writes_artifact_and_document_row ... ok
+test golden_004_stage_complete_requires_confirm_then_advances ... ok
+test golden_006_removed_commands_return_actionable_errors ... ok
+test golden_005_admin_commands_are_nested_under_admin ... ok
+test golden_007_deferred_commands_return_actionable_errors ... ok
+test golden_008b_help_flag_works_in_any_position ... ok
+test golden_008_format_flag_is_global ... ok
+test golden_008c_version_flag_is_recognized ... ok
+test golden_008d_migration_bootstrap_allows_missing_product ... ok
+test golden_009_help_advertises_only_implemented_commands ... ok
+test golden_010_issue_type_default_pipelines_are_bundled ... ok
+test golden_011_doc_check_and_issue_close_parse ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 2 tests
+test install_intent_coder_module_from_repo_root ... ok
+test install_intent_coder_module_embedded_without_repo_root ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test workflow_catalog_uses_live_intent_coder_pipelines_in_dogfood_layout ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 7 tests
+test init_shows_next_step ... ok
+test admin_commands_are_explicit ... ok
+test issue_start_creates_run ... ok
+test errors_are_actionable ... ok
+test doc_command_writes_artifact_and_row ... ok
+test render_top_level_help_keeps_removed_commands_removed ... ok
+test stage_advance_reflects_state ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 27 tests
+test bugfix_create_rejects_intent_spec_mismatch ... ok
+test admin_backfill_removes_deprecated_pipeline_installs ... ok
+test fresh_workspace_defaults_to_sqlite_backend ... ok
+test closing_without_a_completed_run_needs_a_reason ... ok
+test auto_approval_mode_completes_gated_stage_without_confirm ... ok
+test fresh_workspace_uses_bundled_pipelines_and_numbers_from_one ... ok
+test issue_link_replace_and_drop_proposed ... ok
+test inject_on_run_keeps_artifact_frontmatter_parseable ... ok
+test auto_mode_cannot_bypass_a_failing_machine_gate ... ok
+test issue_tasks_multi_linked_and_proposed_persist ... ok
+test slice_delivery_create_rejects_proposed_with_delivery_pipeline ... ok
+test legacy_tsv_imports_to_sqlite_on_open ... ok
+test legacy_self_host_layout_relocates_on_open ... ok
+test delegate_dangerous_mode_splits_gated_and_cutover ... ok
+test slice_delivery_start_requires_task_id_in_description ... ok
+test migrate_to_sqlite_preserves_rows_and_is_idempotent ... ok
+test tsv_doc_check_fails_stub_and_passes_filled_doc ... ok
+test passing_machine_gate_allows_completion ... ok
+test stage_with_a_skill_needs_a_passing_document ... ok
+test slice_delivery_start_passes_with_valid_links_and_description ... ok
+test tsv_issue_close_requires_completed_run ... ok
+test tsv_pipeline_status_uses_stable_status_strings ... ok
+test tsv_gated_stage_requires_confirm_but_open_stage_does_not ... ok
+test tsv_roundtrip_persists_issue_and_doc ... ok
+test tsv_start_issue_rejects_duplicate_active_run_and_spec_mismatch ... ok
+test another_runs_commit_does_not_count_against_this_runs_boundary ... ok
+test delivery_run_may_not_change_requirements ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+
+running 3 tests
+test mermaid_diagram_guide_action_prints_guide ... ok
+test mermaid_diagram_tool_yaml_exists_in_repo ... ok
+test parse_tool_spec_reads_required_and_defaults ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test scan_cli_ux_product_health_ok ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 7 tests
+test default_spec_alias_deserializes_as_default_product ... ok
+test zh_cn_prompt_context_requires_chinese_issue_titles ... ok
+test load_returns_defaults_when_missing ... ok
+test agent_prompt_context_empty_when_inject_disabled ... ok
+test sync_replaces_marker_block_on_full_agents_md ... ok
+test sync_upgrades_legacy_stub_agents_md ... ok
+test ensure_writes_default_yaml_and_agents_md ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 5 tests
+test bundled_weekly_health_pipeline_name ... ok
+test injection_prefers_engineering_section ... ok
+test refresh_telemetry_health_row_inserts_summary ... ok
+test save_load_roundtrip ... ok
+test agent_context_includes_project_context_when_inject_on ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test workspace_workflow_smoke_passes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+
+running 3 tests
+test telemetry_guide_action_prints_guide ... ok
+test telemetry_guide_via_rust_dispatch ... ok
+test telemetry_tool_yaml_exists_in_repo ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 2 tests
+test skill_used_in_pipelines_is_populated ... ok
+test workflow_catalog_includes_pipelines_and_skills ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 5 tests
+test open_project_or_bootstrap_registers_new_directory ... ok
+test bootstrap_workspace_at_creates_popsicle_layout ... ok
+test workspace_needs_bootstrap_detects_missing_popsicle ... ok
+test open_with_lazy_bootstraps_cwd_when_no_workspace ... ok
+test open_with_lazy_bootstraps_explicit_project_path ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 7 tests
+test product_for_spec_maps_slice_to_cli_ux ... ok
+test backfill_issue_products_normalizes_legacy_product_id ... ok
+test read_intent_acceptance_has_blocks ... ok
+test read_task_t_cu_0002_has_body ... ok
+test guidance_for_issue_recommends_tasks ... ok
+test scan_cli_ux_tasks_non_empty ... ok
+test task_graph_mermaid_contains_edges ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 7 tests
+test golden_006_pipeline_session_stage_advance ... ok
+test golden_005_canonical_state_machine ... ok
+test golden_003_load_slice_delivery_pipeline ... ok
+test golden_001_load_project_init_skill ... ok
+test golden_002_load_migration_bootstrap_pipeline ... ok
+test golden_003b_load_migration_preserve_pipeline ... ok
+test golden_004_skill_registry_count ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+
+running 8 tests
+test memories_layer_assembles_into_prompt ... ok
+test skill_load_result_four_fields_unchanged ... ok
+test upstream_checker_and_guard_integration ... ok
+test load_skill_yaml_produces_adr002_result ... ok
+test recover_blocked_pipeline_session ... ok
+test load_pipeline_yaml_and_run_session_happy_path ... ok
+test session_span_sink_emits_on_start_and_complete ... ok
+test registry_loads_fixture_dirs ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+
+running 14 tests
+test advance_requires_in_progress ... ok
+test approved_before_completed_holds_after_any_advance ... ok
+test approved_required_stage_completes_and_preserves_invariant ... ok
+test backward_compatible_upgrade_changes_pkg_not_schema ... ok
+test non_required_stage_completes_without_approval ... ok
+test pipeline_bootstraps_to_first_pause ... ok
+test skill_load_result_has_exactly_four_fields ... ok
+test recovered_pipeline_can_advance ... ok
+test bootstrap_requires_pending_run_and_blocked_stage ... ok
+test completed_and_blocked_are_terminal ... ok
+test recover_requires_blocked_run_and_errored_stage ... ok
+test state_machine_allows_only_canonical_forward_transitions ... ok
+test unapproved_required_stage_cannot_complete ... ok
+test upgrade_does_not_affect_completed_runs ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test every_declared_template_exists ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 2 tests
+test document_row_round_trips_body ... ok
+test memory_store_insert_get ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 11 tests
+test otlp::tests::trace_id_from_uuid_like_run ... ok
+test integration::unknown_spans_and_placeholder_models_are_rejected ... ok
+test report::tests::health_summary_empty_runs ... ok
+test config::tests::default_config_is_fail_open ... ok
+test integration::record_and_flush_fail_open_without_endpoint ... ok
+test otlp::tests::wal_line_maps_to_span_data ... ok
+test report::tests::missing_wal_is_degraded_fail_open ... ok
+test wal::tests::duration_ms_on_second_append ... ok
+test wal::tests::token_counts_are_not_redacted ... ok
+test report::tests::report_aggregates_stage_and_doc_check ... ok
+test report::tests::report_lists_agent_gaps_per_passed_doc ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling cli-ux v0.7.2 (/data/workspace/popsicle/crates/cli-ux)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.10s
+   Compiling cli-ux v0.7.2 (/data/workspace/popsicle/crates/cli-ux)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.53s
+     Running unittests src/lib.rs (target/debug/deps/artifact_system-e6692dc5e40ee90d)
+     Running tests/golden.rs (target/debug/deps/golden-dd88ac5bce549e61)
+     Running tests/intent_properties.rs (target/debug/deps/intent_properties-490610cdc0af340d)
+     Running unittests src/lib.rs (target/debug/deps/cli_ux-1c4a55be7b107a41)
+     Running unittests src/main.rs (target/debug/deps/popsicle-f3567420dcd8f063)
+     Running tests/global_config.rs (target/debug/deps/global_config-2b3a4fb88c6abb87)
+     Running tests/golden.rs (target/debug/deps/golden-11350ed24908f3ab)
+     Running tests/intent_coder_install.rs (target/debug/deps/intent_coder_install-9f8cbd587db26dbc)
+     Running tests/intent_coder_resolve.rs (target/debug/deps/intent_coder_resolve-f13165b1c729215c)
+     Running tests/intent_properties.rs (target/debug/deps/intent_properties-4fff29be6cb42cb1)
+     Running tests/local_workspace.rs (target/debug/deps/local_workspace-de14a1729e90d821)
+     Running tests/mermaid_diagram_tool.rs (target/debug/deps/mermaid_diagram_tool-0752bcfb2a78d191)
+     Running tests/product_health.rs (target/debug/deps/product_health-4c6a295a27c433e6)
+     Running tests/project_config.rs (target/debug/deps/project_config-d0e54dc00533ebee)
+     Running tests/project_context.rs (target/debug/deps/project_context-54ca06c91bb06a10)
+     Running tests/smoke_workflow.rs (target/debug/deps/smoke_workflow-32865fda85946ef1)
+     Running tests/telemetry_tool.rs (target/debug/deps/telemetry_tool-eaa9ff1b39ad1684)
+     Running tests/workflow_catalog.rs (target/debug/deps/workflow_catalog-a729512087bec989)
+     Running tests/workspace_bootstrap.rs (target/debug/deps/workspace_bootstrap-257c2d795371f3ec)
+     Running tests/workspace_readers.rs (target/debug/deps/workspace_readers-bda2cb995a515478)
+     Running unittests src/lib.rs (target/debug/deps/skill_runtime-8478a14d93e1ba84)
+     Running tests/golden.rs (target/debug/deps/golden-49c2357035657838)
+     Running tests/integration.rs (target/debug/deps/integration-c5b285f63dace8bd)
+     Running tests/intent_properties.rs (target/debug/deps/intent_properties-8b35f9565ef6a30d)
+     Running tests/skill_templates.rs (target/debug/deps/skill_templates-7a5fbca820418773)
+     Running unittests src/lib.rs (target/debug/deps/storage-0881ca5b7caebf91)
+     Running tests/document_row.rs (target/debug/deps/document_row-4af3edab9d810910)
+     Running unittests src/lib.rs (target/debug/deps/telemetry-bd1e15b08494fb9c)

@@ -70,7 +70,6 @@ fn needs_workspace(command: &Command) -> bool {
             | Command::PipelineNext { .. }
             | Command::StageComplete { .. }
             | Command::ToolRun { .. }
-            | Command::Daemon(_)
             | Command::Admin(_)
             | Command::ProjectCurrent
     )
@@ -87,10 +86,11 @@ fn main() {
         return;
     }
 
+    let raw_format = cli_ux::parse_format_flag(&raw_args);
     let parsed = match parse_cli(raw_args) {
         Ok(p) => p,
         Err(err) => {
-            print_error(&err, OutputFormat::default());
+            print_error(&err, raw_format);
             std::process::exit(2);
         }
     };

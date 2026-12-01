@@ -138,18 +138,17 @@
 
 ---
 
-## Product Scope Boundaries [CADR-001]
+## Product Scope Boundaries [CADR-002]
 
-`agent-runtime`（`products/agent-runtime/`）仅用于 **IDD 专用远程派活**：将 popsicle Issue / Pipeline Run 派发到本机 Runtime，由 Daemon subprocess 调用 workspace `popsicle` 与 Agent CLI adapter。
+popsicle **不做 Agent 宿主**：不运行 LLM、不内置 Chat、不调起或托管 Agent CLI、不管理远程机器或移动端。
 
-- agent-runtime **不是**通用工作流引擎、Kanban 看板或非 IDD 自动化平台。
-- 不得扩展为任意第三方 workflow 定义或与 popsicle Issue/Pipeline 无关的任务队列。
-- Server 仅协调 popsicle 语义下的 Task Queue、Run 镜像与 stage 审批；执行与 API Key 留在 Runtime 机器。
+- popsicle 的范围是 spec、流水线、门禁与协作状态：个人版在本机工作目录，团队版在团队服务端（私有仓库 `popsicle-team`）。
+- Agent 由用户自己的工具运行，通过 `popsicle` CLI 与 HTTP API 使用 popsicle。
 
-`Decision-Ref: CADR-001` · `PDR-001` · `ADR-001`
+`Decision-Ref: CADR-002` · `cli-ux/PDR-008` · `agent-runtime/PDR-003`
 
 ---
 
 ## Charter 自指
 
-本 charter 本身就是一份活文档。修改它需要一类特殊的决策：**CADR**（Charter Amendment Decision Record），位于 `docs/decisions/cadr/`（首份：`CADR-001-agent-runtime-idd-only-dispatch.md`）。CADR 与其它决策文件一样受四条铁律约束。
+本 charter 本身就是一份活文档。修改它需要一类特殊的决策：**CADR**（Charter Amendment Decision Record），位于 `docs/decisions/cadr/`（`CADR-001`（已被取代）、`CADR-002-no-agent-host.md`）。CADR 与其它决策文件一样受四条铁律约束。

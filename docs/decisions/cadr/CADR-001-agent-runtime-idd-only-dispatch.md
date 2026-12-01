@@ -1,6 +1,7 @@
 # CADR-001: agent-runtime 为 IDD 专用远程派活（非通用工作流平台）
 
-> **Status**: Accepted
+> **Status**: Superseded
+> **Superseded-By**: CADR-002
 > **Date**: 2026-07-06
 > **Decision Type**: Charter Amendment Decision Record (CADR)
 > **Target**: `docs/CHARTER.md` — L0 Product Scope Boundaries

@@ -1,0 +1,39 @@
+{
+  "run_id": "00000062-0000-4062-8006-62000000000062",
+  "base_sha": "5f4892bdb40ba034ddc64284d639bf8f46f2e8d2",
+  "checks": [
+    {
+      "stage": "implement",
+      "check": "unit",
+      "status": "passed",
+      "command": "make check",
+      "exit_code": 0,
+      "started_at": 1796134357,
+      "finished_at": 1796134367,
+      "commit": "482184471e443fc51d4ed2efbe1340ee2740d8fa",
+      "dirty": true,
+      "log": ".popsicle/artifacts/00000062-0000-4062-8006-62000000000062/evidence/implement/unit.log",
+      "detail": "exit 0"
+    },
+    {
+      "stage": "implement",
+      "check": "contract",
+      "status": "skipped",
+      "started_at": 1796134367,
+      "finished_at": 1796134367,
+      "commit": "482184471e443fc51d4ed2efbe1340ee2740d8fa",
+      "dirty": true,
+      "detail": "skipped by project config: 本仓库没有概念层"
+    },
+    {
+      "stage": "verify",
+      "check": "accept",
+      "status": "skipped",
+      "started_at": 1796134394,
+      "finished_at": 1796134394,
+      "commit": "482184471e443fc51d4ed2efbe1340ee2740d8fa",
+      "dirty": true,
+      "detail": "skipped by project config: 本仓库的需求还没有验收绑定"
+    }
+  ]
+}
