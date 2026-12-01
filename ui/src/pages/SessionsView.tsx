@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { call } from "../lib/api";
+import { formatTime } from "../lib/time";
 import { useRefresh } from "../hooks/useApi";
 import { useLocale } from "../i18n/LocaleContext";
 
@@ -55,7 +56,7 @@ function bump(counts: Counts, key: string | undefined) {
 function CountTable({ title, counts }: { title: string; counts: Counts }) {
   const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]);
   return (
-    <div className="rounded-[var(--radius-md)] border border-[var(--border)] p-3">
+    <div className="card p-3">
       <div className="mb-2 text-[12px] font-medium text-[var(--text-secondary)]">{title}</div>
       {rows.length === 0 ? (
         <div className="text-[12px] text-[var(--text-tertiary)]">—</div>
@@ -119,78 +120,81 @@ export function SessionsView() {
   }, [load]);
   useRefresh(load);
 
-  if (error) return <div className="p-6 text-[13px] text-[var(--danger)]">{error}</div>;
-  if (!data) return <div className="p-6 text-[13px] text-[var(--text-tertiary)]">…</div>;
+  if (error) return <div className="page text-[13px] text-[var(--accent-red)]">{error}</div>;
+  if (!data) return <div className="page text-[13px] text-[var(--text-muted)]">…</div>;
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="page space-y-6">
+      <header>
+        <h1 className="page-title">{s.title}</h1>
+        <p className="page-subtitle">{s.subtitle}</p>
+      </header>
       <section>
-        <h2 className="mb-3 text-[15px] font-semibold">{s.title}</h2>
+        <h2 className="section-title">{s.label}</h2>
         {data.sessions.length === 0 ? (
-          <div className="text-[13px] text-[var(--text-tertiary)]">{s.empty}</div>
+          <div className="card empty">{s.empty}</div>
         ) : (
-          <table className="w-full text-[13px]">
-            <thead className="text-left text-[12px] text-[var(--text-secondary)]">
-              <tr>
-                <th className="py-1 pr-3">{s.label}</th>
-                <th className="py-1 pr-3">{s.owner}</th>
-                <th className="py-1 pr-3">{s.lastSeen}</th>
-                <th className="py-1">{s.claims}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.sessions.map((x) => (
-                <tr key={x.id} className="border-t border-[var(--border)]">
-                  <td className="py-1.5 pr-3">
-                    <div>{x.label || "—"}</div>
-                    <div className="font-mono text-[11px] text-[var(--text-tertiary)]">{x.id}</div>
-                  </td>
-                  <td className="py-1.5 pr-3">
+          <div className="grid gap-3 lg:grid-cols-2">
+            {data.sessions.map((x) => (
+              <div key={x.id} className="card p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="truncate text-[14px] font-medium">{x.label || x.id}</div>
+                    <div className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">{x.id}</div>
+                  </div>
+                  <span className="pill">
                     {x.owner}@{x.host}
-                  </td>
-                  <td className="py-1.5 pr-3 tabular-nums">{x.last_seen_at}</td>
-                  <td className="py-1.5">
-                    {x.claims.length === 0
-                      ? "—"
-                      : x.claims.map((c) => (
-                          <div key={`${c.run_id}:${c.stage}`} className="font-mono text-[12px]">
-                            {c.stage} · {c.run_id.slice(-6)} · {s.until} {c.expires_at}
-                          </div>
-                        ))}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-      <section>
-        <h2 className="mb-3 text-[15px] font-semibold">{s.runs}</h2>
-        {data.active_runs.length === 0 ? (
-          <div className="text-[13px] text-[var(--text-tertiary)]">{s.noRuns}</div>
-        ) : (
-          <ul className="space-y-2 text-[13px]">
-            {data.active_runs.map((r) => (
-              <li key={r.run_id} className="rounded-[var(--radius-md)] border border-[var(--border)] p-3">
-                <div className="font-medium">
-                  {r.issue_key} {r.title}
+                  </span>
                 </div>
-                <div className="text-[12px] text-[var(--text-secondary)]">
-                  {r.pipeline} · {r.stage} ({r.stage_index + 1}/{r.total_stages})
-                  {r.claimed_by ? ` · ${s.claimedBy} ${r.claimed_by} ${s.until} ${r.lease_expires_at}` : ""}
+                <div className="mt-3 text-[12px] text-[var(--text-secondary)]">
+                  {s.lastSeen} <span className="tabular-nums text-[var(--text-primary)]">{formatTime(x.last_seen_at)}</span>
                 </div>
-                {r.worktree_path && (
-                  <div className="font-mono text-[11px] text-[var(--text-tertiary)]">{r.worktree_path}</div>
-                )}
-                {r.last_note && <div className="mt-1 text-[12px]">{r.last_note}</div>}
-              </li>
+                <div className="mt-3 space-y-1.5">
+                  {x.claims.length === 0 ? (
+                    <div className="text-[12px] text-[var(--text-muted)]">{s.noClaims}</div>
+                  ) : (
+                    x.claims.map((c) => (
+                      <div key={`${c.run_id}:${c.stage}`} className="note">
+                        <span className="font-medium text-[var(--text-primary)]">{c.stage}</span> · {c.run_id.slice(-8)} · {s.until} {formatTime(c.expires_at)}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
       </section>
       <section>
-        <h2 className="mb-3 text-[15px] font-semibold">{s.telemetry}</h2>
-        <div className="grid grid-cols-3 gap-3">
+        <h2 className="section-title">{s.runs}</h2>
+        {data.active_runs.length === 0 ? (
+          <div className="card empty">{s.noRuns}</div>
+        ) : (
+          <div className="card divide-y divide-[var(--border)]">
+            {data.active_runs.map((r) => (
+              <div key={r.run_id} className="px-4 py-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 truncate text-[13px]">
+                    <span className="font-mono text-[var(--accent)]">{r.issue_key}</span> <span className="font-medium">{r.title}</span>
+                  </div>
+                  <span className="pill">
+                    {r.stage} · {r.stage_index + 1}/{r.total_stages}
+                  </span>
+                </div>
+                <div className="mt-1 text-[12px] text-[var(--text-secondary)]">
+                  {r.pipeline}
+                  {r.claimed_by ? ` · ${s.claimedBy} ${r.claimed_by} ${s.until} ${formatTime(r.lease_expires_at)}` : ` · ${s.unclaimed}`}
+                </div>
+                {r.worktree_path && <div className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">{r.worktree_path}</div>}
+                {r.last_note && <div className="note mt-2">{r.last_note}</div>}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      <section>
+        <h2 className="section-title">{s.telemetry}</h2>
+        <div className="grid gap-3 md:grid-cols-3">
           <CountTable title={s.bySession} counts={bySession} />
           <CountTable title={s.byRun} counts={byRun} />
           <CountTable title={s.bySkill} counts={bySkill} />

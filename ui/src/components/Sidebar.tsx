@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardList, Layers, Package, Settings, Users } from "lucide-react";
+import { BookOpen, ClipboardList, LayoutDashboard, Layers, Package, Settings, Users } from "lucide-react";
 import type { Page } from "../App";
 import type { ProjectInfo } from "../hooks/useApi";
 import { useLocale } from "../i18n/LocaleContext";
@@ -27,6 +27,7 @@ export function Sidebar({
     label: string;
     icon: typeof ClipboardList;
   }[] = [
+    { kind: "overview", label: m.nav.overview, icon: LayoutDashboard },
     { kind: "issues", label: m.nav.issues, icon: ClipboardList },
     { kind: "products", label: m.nav.products, icon: Package },
     { kind: "workflows", label: m.nav.workflows, icon: BookOpen },
@@ -114,6 +115,8 @@ export function Sidebar({
                   setPage({ kind: "workflows", tab: "pipelines" });
                 } else if (item.kind === "sessions") {
                   setPage({ kind: "sessions" });
+                } else if (item.kind === "overview") {
+                  setPage({ kind: "overview" });
                 } else {
                   setPage({ kind: "issues" });
                 }

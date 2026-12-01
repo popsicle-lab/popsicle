@@ -1,4 +1,5 @@
 import { SessionsView } from "./pages/SessionsView";
+import { OverviewView } from "./pages/OverviewView";
 import { useCallback, useEffect, useState } from "react";
 import {
   getActiveProject,
@@ -29,6 +30,7 @@ import {
 import { getProjectConfig } from "./hooks/useApi";
 
 export type Page =
+  | { kind: "overview" }
   | { kind: "issues"; selectedKey?: string }
   | { kind: "issue"; issueKey: string }
   | { kind: "pipeline"; runId: string }
@@ -70,7 +72,7 @@ export default function App() {
     bootstrapPromptPath,
     finishBootstrapPrompt,
   } = useProjectSession();
-  const [page, setPage] = useState<Page>({ kind: "issues" });
+  const [page, setPage] = useState<Page>({ kind: "overview" });
   const [projectSwitchKey, setProjectSwitchKey] = useState(0);
   const [workspaceTick, setWorkspaceTick] = useState(0);
   const [bootstrapped, setBootstrapped] = useState(false);
@@ -273,6 +275,12 @@ export default function App() {
                 block={page.block}
                 returnTo={page.returnTo}
                 setPage={setPage}
+              />
+            )}
+            {page.kind === "overview" && (
+              <OverviewView
+                onOpenIssue={(issueKey) => setPage({ kind: "issue", issueKey })}
+                onOpenRun={(runId) => setPage({ kind: "pipeline", runId })}
               />
             )}
             {page.kind === "sessions" && <SessionsView />}

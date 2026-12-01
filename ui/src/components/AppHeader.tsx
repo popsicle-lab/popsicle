@@ -85,12 +85,9 @@ export function AppHeader({
       </nav>
 
       <div className="flex shrink-0 items-center gap-2">
-        {workspace && !workspace.binary_match && (
-          <span className="badge badge-warning">{m.header.binaryMismatch}</span>
-        )}
         {workspace && (
-          <span className="hidden max-w-[12rem] truncate text-[11px] text-[var(--text-muted)] md:inline">
-            {workspace.storage_backend}
+          <span className="pill hidden md:inline-flex" title={workspace.storage_backend}>
+            popsicle {workspace.cli_version}
           </span>
         )}
       </div>

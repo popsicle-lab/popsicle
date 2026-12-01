@@ -9,6 +9,7 @@ import {
 } from "@xyflow/react";
 import {
   getProductHealth,
+  getProjectConfig,
   listProductNames,
   scanIntentGraph,
   scanProductTaskGraph,
@@ -135,11 +136,12 @@ export function ProductExplorerView({
   const [health, setHealth] = useState<ProductHealthReport | null>(null);
 
   useEffect(() => {
-    listProductNames()
-      .then((names) => {
+    Promise.all([listProductNames(), getProjectConfig().catch(() => null)])
+      .then(([names, cfg]) => {
         setProducts(names);
         if (!product && names.length > 0) {
-          setProduct(initialProduct ?? names[0]);
+          const preferred = cfg?.default_product && names.includes(cfg.default_product) ? cfg.default_product : names[0];
+          setProduct(initialProduct ?? preferred);
         }
       })
       .catch((e) => setError(String(e)));

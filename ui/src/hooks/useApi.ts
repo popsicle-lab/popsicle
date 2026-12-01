@@ -7,6 +7,7 @@ export interface WorkspaceInfo {
   storage_backend: string;
   binary_match: boolean;
   executable_path: string;
+  cli_version: string;
 }
 
 export interface ProjectInfo {

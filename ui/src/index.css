@@ -2,30 +2,32 @@
 @plugin "@tailwindcss/typography";
 
 :root {
-  --bg-primary: #09090b;
-  --bg-secondary: #111113;
-  --bg-elevated: #18181b;
-  --bg-hover: #1f1f23;
-  --bg-tertiary: #1f1f23;
-  --text-primary: #fafafa;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
-  --accent: #3b82f6;
-  --accent-muted: rgba(59, 130, 246, 0.12);
-  --accent-green: #22c55e;
-  --accent-yellow: #eab308;
-  --accent-red: #ef4444;
-  --type-product: #3b82f6;
+  color-scheme: dark;
+  --bg-primary: #0b0c0f;
+  --bg-secondary: #111318;
+  --bg-elevated: #161921;
+  --bg-hover: #1c2029;
+  --bg-tertiary: #1c2029;
+  --text-primary: #eef0f4;
+  --text-secondary: #9aa3b2;
+  --text-muted: #6b7280;
+  --accent: #5b8cff;
+  --accent-muted: rgba(91, 140, 255, 0.14);
+  --accent-green: #34c38f;
+  --accent-yellow: #f2b544;
+  --accent-red: #f0616d;
+  --type-product: #5b8cff;
   --type-technical: #a78bfa;
-  --type-bug: #f87171;
-  --type-idea: #34d399;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.14);
+  --type-bug: #f0616d;
+  --type-idea: #34c38f;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.13);
   --radius-sm: 0.5rem;
-  --radius-md: 0.625rem;
-  --radius-lg: 0.75rem;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --focus-ring: 0 0 0 2px rgba(91, 140, 255, 0.55);
 }
 
 body {
@@ -1611,11 +1613,10 @@ body {
 }
 
 .issues-mosaic-grid {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  align-content: flex-start;
-  gap: 0.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  align-items: stretch;
+  gap: 0.625rem;
 }
 
 .issues-mosaic-grid-task {
@@ -1638,14 +1639,12 @@ body {
   flex-direction: column;
   align-items: stretch;
   gap: 0.3125rem;
-  flex: 0 1 12rem;
-  min-width: 11rem;
-  max-width: 100%;
-  padding: 0.5rem 0.625rem 0.5625rem 0.6875rem;
+  min-width: 0;
+  padding: 0.625rem 0.75rem 0.6875rem 0.8125rem;
   border: 1px solid var(--border);
   border-left: 3px solid var(--issue-accent);
-  border-radius: 0;
-  background: var(--bg-primary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
   text-align: left;
   cursor: pointer;
   overflow: visible;
@@ -2578,4 +2577,78 @@ body {
 
 .telemetry-compact {
   padding-top: 0.15rem;
+}
+
+
+/* ---- shared building blocks (PROJ-113 redesign) ---- */
+.page {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 1.75rem 2rem 3rem;
+}
+.page-title {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.page-subtitle {
+  margin-top: 0.25rem;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.section-title {
+  margin-bottom: 0.625rem;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+}
+.card-interactive {
+  transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
+}
+.card-interactive:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+.card-interactive:focus-visible,
+.row-interactive:focus-visible,
+button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.row-interactive {
+  transition: background 120ms ease;
+}
+.row-interactive:hover {
+  background: var(--bg-hover);
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 0.125rem 0.5rem;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.note {
+  border-left: 2px solid var(--accent);
+  padding: 0.25rem 0.625rem;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--accent-muted);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.empty {
+  padding: 1rem;
+  font-size: 13px;
+  color: var(--text-muted);
 }

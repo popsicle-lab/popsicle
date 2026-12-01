@@ -2,7 +2,7 @@ import type { IssueInfo } from "../hooks/useApi";
 import { getLinkedTaskIds } from "./issueListUtils";
 
 export interface IssueExportContext {
-  layoutMode: "product" | "task";
+  layoutMode: "status" | "product" | "task";
   typeFilter: string;
   statusFilter: string;
   searchQuery: string;
@@ -23,7 +23,7 @@ export function formatIssuesMarkdownBrief(
   lines.push("");
   lines.push(`> 导出时间: ${exportedAt}`);
   lines.push(
-    `> 视图: ${ctx.layoutMode === "product" ? "按产品" : "按 Task"}`
+    `> 视图: ${ctx.layoutMode === "status" ? "按状态" : ctx.layoutMode === "product" ? "按产品" : "按 Task"}`
   );
   const filters: string[] = [];
   if (ctx.typeFilter !== "all") filters.push(`类型=${ctx.typeFilter}`);

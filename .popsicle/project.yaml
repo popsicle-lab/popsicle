@@ -4,7 +4,7 @@ agent:
   language: zh-cn
 paths:
   products_dir: products
-  default_product: ''
+  default_product: cli-ux
 workflow:
   profile: daily-dev
   sync_agents_md: true

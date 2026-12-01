@@ -10,6 +10,7 @@ export function normalizeLocale(raw: string): Locale {
 
 export type Messages = {
   nav: {
+    overview: string;
     issues: string;
     products: string;
     workflows: string;
@@ -18,8 +19,25 @@ export type Messages = {
     tagline: string;
     footer: string;
   };
+  overview: {
+    title: string;
+    subtitle: string;
+    activeRuns: string;
+    sessions: string;
+    openItems: string;
+    recentlyClosed: string;
+    inProgress: string;
+    noActive: string;
+    stage: string;
+    noOpenItems: string;
+    acceptance: string;
+    noAcceptance: string;
+  };
   sessions: {
     title: string;
+    subtitle: string;
+    noClaims: string;
+    unclaimed: string;
     empty: string;
     label: string;
     owner: string;
@@ -182,6 +200,10 @@ export type Messages = {
     colTasks: string;
     colStatus: string;
     colPipeline: string;
+    viewByStatus: string;
+    groupInProgress: string;
+    groupOpen: string;
+    groupDone: string;
     viewByProduct: string;
     viewByTask: string;
     openFullPage: string;
@@ -226,6 +248,7 @@ export type Messages = {
 
 const zhCN: Messages = {
   nav: {
+    overview: "总览",
     issues: "Issues",
     products: "Products",
     workflows: "工作流帮助",
@@ -234,8 +257,25 @@ const zhCN: Messages = {
     tagline: "Spec 工作区",
     footer: "Spec-driven development",
   },
+  overview: {
+    title: "项目总览",
+    subtitle: "从状态库生成：进行中的 run、最近关闭的 issue、未关闭的遗留项与最近一次验收",
+    activeRuns: "进行中的 run",
+    sessions: "打开的会话",
+    openItems: "遗留项",
+    recentlyClosed: "最近关闭",
+    inProgress: "进行中",
+    noActive: "没有进行中的 run",
+    stage: "阶段",
+    noOpenItems: "没有遗留项",
+    acceptance: "最近一次验收",
+    noAcceptance: "还没有验收记录",
+  },
   sessions: {
     title: "活跃会话",
+    subtitle: "每个 agent 或终端一个会话；认领阶段后其他会话不能完成它，直到租约到期",
+    noClaims: "没有认领",
+    unclaimed: "未认领",
     empty: "没有打开的会话（popsicle session start）",
     label: "会话",
     owner: "用户@主机",
@@ -402,6 +442,10 @@ const zhCN: Messages = {
     colTasks: "Task",
     colStatus: "状态",
     colPipeline: "Pipeline",
+    viewByStatus: "按状态",
+    groupInProgress: "进行中",
+    groupOpen: "待开始",
+    groupDone: "已完成",
     viewByProduct: "按产品",
     viewByTask: "按 Task",
     openFullPage: "全屏打开",
@@ -450,6 +494,7 @@ const zhCN: Messages = {
 
 const en: Messages = {
   nav: {
+    overview: "Overview",
     issues: "Issues",
     products: "Products",
     workflows: "Workflow guide",
@@ -458,8 +503,25 @@ const en: Messages = {
     tagline: "Spec workspace",
     footer: "Spec-driven development",
   },
+  overview: {
+    title: "Overview",
+    subtitle: "Generated from the state db: runs in progress, recently closed issues, open items and the latest acceptance",
+    activeRuns: "Runs in progress",
+    sessions: "Open sessions",
+    openItems: "Open items",
+    recentlyClosed: "Recently closed",
+    inProgress: "In progress",
+    noActive: "No runs in progress",
+    stage: "Stage",
+    noOpenItems: "No open items",
+    acceptance: "Latest acceptance",
+    noAcceptance: "No acceptance record yet",
+  },
   sessions: {
     title: "Active sessions",
+    subtitle: "One session per agent or terminal; a claimed stage cannot be completed by another session until the lease expires",
+    noClaims: "No claims",
+    unclaimed: "unclaimed",
     empty: "No open sessions (popsicle session start)",
     label: "Session",
     owner: "user@host",
@@ -629,6 +691,10 @@ const en: Messages = {
     colTasks: "Tasks",
     colStatus: "Status",
     colPipeline: "Pipeline",
+    viewByStatus: "By status",
+    groupInProgress: "In progress",
+    groupOpen: "Not started",
+    groupDone: "Done",
     viewByProduct: "By product",
     viewByTask: "By task",
     openFullPage: "Open full page",

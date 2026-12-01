@@ -54,7 +54,7 @@
 - ADR-012：可用性闭环——`doc check` / `issue close` 落地、默认管线 bundled 化（D-101）+ 模板自愈、smoke 隔离与残留清理（O-102）。
 - ADR-013 / ADR-033 / ADR-034：SQLite 存储——状态库、阶段进度、门禁证据、阶段文档、模块缓存、观测数据都在工作目录 `$POPSICLE_HOME/workspaces/<workspace_id>/`（`workspace_id` 来自 `.popsicle/project.yaml`，同一仓库的所有检出与 worktree 共享）；WAL，每个命令一个事务，写操作 `BEGIN IMMEDIATE`；新 run 号为 ULID；`init --new-id`、`admin checkpoint`、`project remove --purge`；doctor 报告 `workspace_id`、`state_path`。PROJ-11 / PROJ-62 关闭。
 - ADR-014：DevOps 工具链迁移——Makefile（check/golden/intent）、install.sh（裁剪 UI/completions）、pre-commit hook、CI/Release workflows（纯 Rust 矩阵）；fmt/clippy 欠账清零。
-- ADR-038：网页 UI（`ui/` 构建产物内嵌于 CLI，由 `popsicle serve` 提供）——`popsicle ui` 复用或启动 daemon 并打开浏览器；页面经 HTTP API v1 与 `/v1/ws` 读写；活跃会话页（认领、心跳、worktree）与按会话/run/技能的观测统计；项目切换器 + MRU 桥接 `global.json`。Tauri 桌面端已删除（取代 ADR-015、ADR-016）。
+- ADR-038：网页 UI（`ui/` 构建产物内嵌于 CLI，由 `popsicle serve` 提供）——`popsicle ui` 复用或启动 daemon 并打开浏览器；页面经 HTTP API v1 与 `/v1/ws` 读写；总览首页（进度报告：进行中 run、最近关闭、遗留项、最近验收）、Issues 默认按状态分组；活跃会话页（认领、心跳、worktree）与按会话/run/技能的观测统计；项目切换器 + MRU 桥接 `global.json`。Tauri 桌面端已删除（取代 ADR-015、ADR-016）。
 - ADR-018：UI modern layout — collapsible sidebar、breadcrumb、Issues/Pipeline/Products master-detail split（≥1100px）；D-701 美学 divergence。
 - ADR-038 / ADR-040：`popsicle serve` 本地 HTTP API v1（只绑 127.0.0.1、令牌 + Host/Origin 校验、请求走 CLI 同一命令分发、`/v1/ws` 变更事件）、全局 `--server <url>` 客户端模式、`crates/api-spec`（OpenAPI + 可指向任意实现的一致性测试）。
 - ADR-017：intent-coder 编译期嵌入，`init` 解压到工作目录的 `cache/modules/intent-coder/`（DMG 无独立 module 目录）。

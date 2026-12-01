@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   X,
+  CircleDot,
 } from "lucide-react";
 import {
   createIssue,
@@ -41,7 +42,7 @@ interface Props {
   initialSelectedKey?: string;
 }
 
-type LayoutMode = "product" | "task";
+type LayoutMode = "status" | "product" | "task";
 
 const TYPE_FILTER_VALUES = [
   "all",
@@ -107,7 +108,7 @@ export function IssuesView({ setPage, initialSelectedKey }: Props) {
   const { m } = useLocale();
   const [allIssues, setAllIssues] = useState<IssueInfo[]>([]);
   const [modalKey, setModalKey] = useState<string | null>(initialSelectedKey ?? null);
-  const [layoutMode, setLayoutMode] = useState<LayoutMode>("product");
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>("status");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [sortKey, setSortKey] = useState<IssueSortKey>("key_desc");
@@ -186,6 +187,26 @@ export function IssuesView({ setPage, initialSelectedKey }: Props) {
   const stats = useMemo(() => computeIssueStats(issues), [issues]);
 
   const mosaicGroups = useMemo(() => {
+    if (layoutMode === "status") {
+      const order: [string, string][] = [
+        ["in_progress", m.issues.groupInProgress],
+        ["open", m.issues.groupOpen],
+        ["done", m.issues.groupDone],
+      ];
+      return order
+        .map(([key, label]) => {
+          const list = issues.filter((i) =>
+            key === "open" ? i.status !== "in_progress" && i.status !== "done" : i.status === key
+          );
+          return {
+            key,
+            label,
+            issues: list,
+            doneCount: list.filter((i) => i.status === "done").length,
+          } as IssueGroup;
+        })
+        .filter((g) => g.issues.length > 0);
+    }
     const base =
       layoutMode === "product"
         ? groupIssues(issues, "product", taskMeta, groupLabels)
@@ -194,7 +215,7 @@ export function IssuesView({ setPage, initialSelectedKey }: Props) {
             taskMeta
           );
     return sortMosaicGroups(base, layoutMode);
-  }, [issues, layoutMode, taskMeta, groupLabels]);
+  }, [issues, layoutMode, taskMeta, groupLabels, m]);
 
   const mosaicGroupKeys = useMemo(
     () => mosaicGroups.map((g) => g.key),
@@ -202,7 +223,7 @@ export function IssuesView({ setPage, initialSelectedKey }: Props) {
   );
 
   useEffect(() => {
-    setCollapsedGroups(new Set());
+    setCollapsedGroups(new Set(layoutMode === "status" ? ["done"] : []));
   }, [layoutMode]);
 
   const toggleGroup = useCallback((key: string) => {
@@ -302,6 +323,16 @@ export function IssuesView({ setPage, initialSelectedKey }: Props) {
     <div className="issues-mosaic-toolbar shrink-0">
       <div className="issues-mosaic-toolbar-row">
         <div className="issues-layout-switch" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={layoutMode === "status"}
+            className={`issues-layout-tab ${layoutMode === "status" ? "issues-layout-tab-active" : ""}`}
+            onClick={() => setLayoutMode("status")}
+          >
+            <CircleDot size={15} />
+            {m.issues.viewByStatus}
+          </button>
           <button
             type="button"
             role="tab"
@@ -479,9 +510,11 @@ export function IssuesView({ setPage, initialSelectedKey }: Props) {
       <div className="issues-mosaic-scroll">
         {issues.length === 0 ? (
           <p className="empty-state">{m.issues.emptyFiltered}</p>
-        ) : layoutMode === "product" ? (
+        ) : layoutMode !== "task" ? (
           <div className="issues-mosaic-product-stack">
-            {mosaicGroups.map((group) => renderMosaicGroup(group, {}))}
+            {mosaicGroups.map((group) =>
+              renderMosaicGroup(group, { showProduct: layoutMode === "status" })
+            )}
           </div>
         ) : (
           <div className="issues-mosaic-task-grid">
