@@ -26,7 +26,7 @@ State lives outside the repository in `$POPSICLE_HOME/workspaces/<workspace_id>/
 - `popsicle help` — top-level commands + full usage lines
 - `popsicle ui [--project <path>]` — open the web UI: reuses or starts the local daemon (`popsicle serve`) and opens the browser with the token (ADR-038)
 
-### Project（全局多项目，macOS DMG / `~/.local/bin` 安装）
+### Project（全局多项目）
 
 - `popsicle project list` — 已注册项目 + 默认项
 - `popsicle project add <path> [--name <n>]` — 注册已有 `.popsicle/` 工作区

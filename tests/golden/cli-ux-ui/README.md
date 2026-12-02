@@ -1,6 +1,6 @@
 # cli-ux UI golden baseline (PROJ-27 / ADR-015)
 
-Validates the optional Tauri UI slice without pulling it into the default
+Validates the web UI slice without pulling it into the default
 `make check` path.
 
 | Script | Checks |

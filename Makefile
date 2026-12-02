@@ -1,7 +1,7 @@
 # DevOps entry points (migrated from legacy/popsicle Makefile, ADR-014).
 # golden / intent targets run the IDD verification chain; build-ui embeds the web UI.
 
-.PHONY: check fmt fmt-fix clippy test build build-ui ui-dev build-dmg install-intent golden intent install install-hooks
+.PHONY: check fmt fmt-fix clippy test build build-ui ui-dev install-intent golden intent install install-hooks
 
 check: fmt clippy test
 
@@ -29,12 +29,9 @@ ui-dev:
 	@echo "run \`popsicle serve --port 4100\` in another terminal"
 	cd ui && POPSICLE_API_URL=http://127.0.0.1:4100 npm run dev
 
-build-dmg:
-	bash packaging/macos/build-dmg.sh
-
-# Install pinned intent-lang to ~/.local/bin/intent (macOS; see packaging/intent-lang-pin.toml).
+# Install the intent-lang release pinned in packaging/intent-lang-pin.toml to ~/.local/bin.
 install-intent:
-	bash packaging/macos/install-intent.sh
+	bash scripts/install.sh --intent-only
 
 # Full golden-baseline chain (self-host regression; ADR-031).
 golden:
@@ -46,7 +43,7 @@ intent:
 	./target/debug/popsicle tool run intent-validate path=products
 
 install:
-	scripts/install.sh
+	scripts/install.sh --from-source
 
 install-hooks:
 	@mkdir -p .git/hooks

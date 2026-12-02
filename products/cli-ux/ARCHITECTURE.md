@@ -78,7 +78,7 @@ cli-ux (bin: popsicle)
 - Storage-backed SQLite workspace → **PROJ-11**（Phase 2）；TSV Phase 1 done（ADR-010）。
 - 协作与多会话（RFC-0001 / ADR-033–039，PROJ-97 spec）：存储行级事务、状态外移工作目录、
   会话/认领/worktree、写入范围与晋升顺序、`popsicle context`、HTTP API v1 + 本地 daemon +
-  Web UI（Tauri 删除，Supersedes ADR-015）、团队服务端（`popsicle-team`）。交付 issue 见设计文档 §10。
+  Web UI（Supersedes ADR-015）、团队服务端（`popsicle-team`）。交付 issue 见设计文档 §10。
 
 ---
 

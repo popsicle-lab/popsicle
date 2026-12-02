@@ -12,11 +12,11 @@ goldens:
   - id: G-001
     description: "help advertises ui command and usage line"
     script: "golden-001-help-ui.sh"
-    legacy: "legacy/popsicle/crates/popsicle-cli (14-page Tauri app, no self-host ui subcommand)"
+    legacy: "legacy/popsicle/crates/popsicle-cli (14-page desktop app, no self-host ui subcommand)"
     new: "crates/cli-ux/src/lib.rs::TOP_LEVEL_COMMANDS + COMMAND_USAGE"
     compares: "semantic"
     status: pass
-    diff_summary: "new adds popsicle ui; legacy used popsicle tauri binary directly"
+    diff_summary: "new adds popsicle ui; legacy launched the desktop binary directly"
     traces_to:
       - "products/cli-ux/intents/acceptance.intent#RenderTopLevelHelp"
   - id: G-002

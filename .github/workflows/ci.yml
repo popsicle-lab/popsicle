@@ -39,17 +39,9 @@ jobs:
         run: cargo clippy --all-targets -- -Dwarnings
 
       - name: Install intent-lang (requirement checks are delegated to it)
-        # The prebuilt release binary (Z3 bundled; needs glibc 2.39, hence ubuntu-24.04);
-        # building from source needs a C++/Z3 toolchain.
-        env:
-          INTENT_VERSION: v0.3.2
+        # The release binary pinned in packaging/intent-lang-pin.toml (needs glibc 2.39, hence ubuntu-24.04).
         run: |
-          base="https://github.com/popsicle-lab/intent-lang/releases/download/${INTENT_VERSION}"
-          mkdir -p "$HOME/.local/bin"
-          curl -fsSL -o /tmp/intent-linux-x86_64 "$base/intent-linux-x86_64"
-          curl -fsSL -o /tmp/intent-linux-x86_64.sha256 "$base/intent-linux-x86_64.sha256"
-          (cd /tmp && sha256sum -c <(awk '{print $1"  intent-linux-x86_64"}' intent-linux-x86_64.sha256))
-          install -m 0755 /tmp/intent-linux-x86_64 "$HOME/.local/bin/intent"
+          bash scripts/install.sh --intent-only --prefix "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/intent" --version
 

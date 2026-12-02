@@ -7,7 +7,7 @@ audience: ["end-user", "maintainer"]
 task_type: 操作指南
 decision_ref: PDR-011
 last_updated: 2026-12-02
-last_verified: ~
+last_verified: 2026-12-02
 intent_kind: configure
 involved_features: ["scripts/install.sh", "release archives", "intent-lang pin", "PATH"]
 prerequisites:

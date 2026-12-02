@@ -28,7 +28,7 @@ fact_cite:
 
 ## 本 task 可解答
 
-- "DMG 装完 popsicle，新项目还要单独 clone intent-coder 吗？"
+- "装完 popsicle，新项目还要单独 clone intent-coder 吗？"
 - "`popsicle init` 会把 skill 装到哪？"
 - "`popsicle module add` 不能用，怎么更新模块？"
 

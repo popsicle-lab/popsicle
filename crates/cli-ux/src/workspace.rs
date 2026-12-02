@@ -220,7 +220,7 @@ pub fn artifacts_rel(run_id: &str) -> String {
 pub enum IntentCoderSource {
     /// Live `intent-coder/` at workspace root (dogfood / dev checkout).
     WorkspaceRoot,
-    /// Compile-time bundle inside the `popsicle` binary (DMG / `cargo install`).
+    /// Compile-time bundle inside the `popsicle` binary (release archive / `cargo install`).
     Embedded,
 }
 
@@ -274,7 +274,7 @@ fn copy_dir_recursive(src: &Path, dest: &Path) -> Result<(), WorkspaceError> {
 /// Install intent-coder into `.popsicle/modules/intent-coder/`.
 ///
 /// Prefers workspace-root `intent-coder/` when present; otherwise extracts the
-/// compile-time bundle (ADR-017) so DMG/`cargo install` projects still work.
+/// compile-time bundle (ADR-017) so release / `cargo install` projects still work.
 pub fn install_intent_coder_module(
     workspace: &Workspace,
     force: bool,
@@ -2482,7 +2482,7 @@ fn issue_row_to_domain(row: &IssueRow) -> Issue {
     }
 }
 
-/// Load a pipeline definition (used by CLI and Tauri UI).
+/// Load a pipeline definition (used by CLI and the web UI).
 /// Check names some pipeline gate references that the project neither binds
 /// nor skips — every stage gated on one of them will fail.
 pub fn unbound_checks(workspace: &Workspace) -> Vec<String> {

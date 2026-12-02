@@ -15,7 +15,7 @@ make install-hooks               # pre-commit: fmt / clippy / test
 ```
 
 `intent` (intent-lang) must be on `PATH` for requirement checks: install the release binary pinned in
-[`packaging/intent-lang-pin.toml`](packaging/intent-lang-pin.toml) or `make install-intent` (macOS).
+[`packaging/intent-lang-pin.toml`](packaging/intent-lang-pin.toml) with `make install-intent` (`scripts/install.sh --intent-only`).
 
 ## 2. Make a change
 

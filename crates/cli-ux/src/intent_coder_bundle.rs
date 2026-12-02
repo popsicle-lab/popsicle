@@ -1,7 +1,7 @@
 //! intent-coder module embedded at compile time (ADR-017).
 //!
 //! Workspace-root `intent-coder/` overrides the bundle when present (dogfood).
-//! Release/DMG installs extract this tree into `.popsicle/modules/intent-coder/`.
+//! `popsicle init` extracts this tree into the state directory's `cache/modules/intent-coder/`.
 
 use std::path::Path;
 

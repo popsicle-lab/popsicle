@@ -21,7 +21,7 @@ graph LR
 | `intent-cli` | `intent-core` | （无 —— 栈顶）|
 | `intent-core` | `intent-syntax`、`z3`（外部）| `intent-cli`、`intent-ui` |
 | `intent-syntax` | （无）| `intent-core` |
-| `intent-ui` | `intent-core`、`tauri`（外部）| （无 —— 栈顶）|
+| `intent-server` | `intent-core`、`axum`（外部）| （无 —— 栈顶）|
 
 > 为什么两种格式：图给人粗读用；表是机器可读的事实来源。
 
@@ -51,7 +51,7 @@ graph LR
 | 依赖 | 当前 | 最新 | Pin 原因 |
 |---|---|---|---|
 | `clap` | `4.5.0` | `4.5.27` | （无 —— 可升级）|
-| `tauri` | `=2.0.0` | `2.1.x` | Pinned：2.1 已知回归（issue #X）|
+| `axum` | `=0.7.9` | `0.8.x` | Pinned：0.8 API 变动大，升级需单独评估 |
 
 ---
 

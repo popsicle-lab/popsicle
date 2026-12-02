@@ -50,7 +50,7 @@ goldens:
     traces_to:
       - "PROJ-37"
   - id: G-005
-    description: "Tauri Settings page builds"
+    description: "web Settings page builds"
     script: "golden-005-settings-ui.sh"
     legacy: "no per-project settings UI"
     new: "SettingsView + get/save_project_config IPC"

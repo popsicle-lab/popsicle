@@ -1,7 +1,7 @@
 # cli-ux project config golden baseline (PROJ-37)
 
 Per-workspace `.popsicle/project.yaml`, `AGENTS.md` sync, doctor fields,
-`issue start` agent context injection, and Tauri Settings page.
+`issue start` agent context injection, and the web Settings page.
 
 ```bash
 ./run-all.sh

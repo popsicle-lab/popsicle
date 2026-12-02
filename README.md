@@ -21,16 +21,17 @@ Popsicle 是 [intent-coder](intent-coder/README.md) 技能包的运行时。一�
 
 ## 安装
 
-**macOS（DMG）**：从 [Releases](https://github.com/popsicle-lab/popsicle/releases) 下载 `Popsicle_<version>_<arch>.dmg`，挂载后双击 **Install CLI.command**，`popsicle` 与 `intent` 会装到 `~/.local/bin`。
-
-**从源码**：
+**macOS / Linux**：
 
 ```bash
-(cd ui && npm ci && npm run build)    # 可选：网页 UI，会内嵌进二进制
-cargo install --path crates/cli-ux     # 或 scripts/install.sh [--prefix <dir>]
+curl -fsSL https://raw.githubusercontent.com/popsicle-lab/popsicle/main/scripts/install.sh | bash
 ```
 
-需求校验依赖 `intent`（intent-lang）在 `PATH` 上：用 [`packaging/intent-lang-pin.toml`](packaging/intent-lang-pin.toml) 指定版本的 release 二进制，或 macOS 上 `make install-intent`。
+下载最新 Release 中本平台的 `popsicle`（网页 UI 与 intent-coder 都在二进制里）和固定版本的 `intent`，校验 sha256 后装到 `~/.local/bin`；`--version vX.Y.Z` 指定版本，`--prefix` 改目录。Windows 从 [Releases](https://github.com/popsicle-lab/popsicle/releases) 下载 zip。
+
+**从源码**：在仓库里 `scripts/install.sh --from-source`（需要 Rust；有 npm 时一并构建网页 UI）。
+
+需求校验依赖 `intent`（intent-lang）：安装脚本会装好 [`packaging/intent-lang-pin.toml`](packaging/intent-lang-pin.toml) 固定的版本；只装它用 `scripts/install.sh --intent-only`。
 
 ## 快速开始
 
@@ -123,7 +124,7 @@ make install-hooks               # pre-commit
 ```
 
 本仓库用 popsicle 开发自己：任何改动先开 issue、走 pipeline，见 [`CONTRIBUTING.md`](CONTRIBUTING.md) 与 [`AGENTS.md`](AGENTS.md)。
-发布：推 `v*` tag，[`release.yml`](.github/workflows/release.yml) 构建 4 个平台的二进制与 macOS DMG。
+发布：推 `v*` tag，[`release.yml`](.github/workflows/release.yml) 构建 4 个平台的二进制归档（各带 `.sha256`）。
 
 ## 相关项目
 

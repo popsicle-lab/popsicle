@@ -34,7 +34,7 @@
 | 1 | `{syntax}` | `{SY}` | IntentLang parser & AST | {1,200} | Bounded Contexts row 1 | scaffold-only |
 | 2 | `{verifier}` | `{VE}` | Z3-backed 语义验证 | {2,400} | Bounded Contexts row 2 | **slice（首切片）** |
 | 3 | `{cli}` | `{CL}` | `intent` 命令行入口 | {600} | Bounded Contexts row 3 | scaffold-only |
-| 4 | `{ui}` | `{UI}` | Tauri 桌面可视化 | {1,800} | Bounded Contexts row 4 | scaffold-only |
+| 4 | `{api}` | `{API}` | HTTP API 服务端 | {1,800} | Bounded Contexts row 4 | scaffold-only |
 
 **对照硬规则的校验**：
 - [ ] 每个名字客户能识别（不是 `core` / `utils` / `common`）

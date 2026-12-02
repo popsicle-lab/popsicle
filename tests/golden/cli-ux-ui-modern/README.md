@@ -1,7 +1,7 @@
 # cli-ux UI modern layout (PROJ-36)
 
 > **Slice**: `slice-4-ui` · **Issue**: PROJ-36
-> **Scope**: Layout + interaction refresh in `ui/` (no new Tauri IPC)
+> **Scope**: Layout + interaction refresh in `ui/`
 
 ## Run
 

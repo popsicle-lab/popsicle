@@ -2,9 +2,9 @@
 
 > **Layer**: L2（用户可见行为）
 > **Audience**: PM、销售、客户成功、AI Copilot
-> **Status**: cutover-done + 多项目/UI/DMG + 工作流画像/健康仪表盘/Epic 关联 + **工作流帮助中心**（ADR-014–022、ADR-027 Accepted 2026-06-23）
-> **Last-Updated**: 2026-12-01
-> **Last-Decision-Ref**: PDR-008（PROJ-97 协作与多会话 P0）
+> **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
+> **Last-Updated**: 2026-12-13
+> **Last-Decision-Ref**: PDR-011（PROJ-121 去 DMG，Release 归档安装）
 
 ## 一行用途
 
@@ -30,7 +30,7 @@
 
 > 5 个旅程阶段的入口（v0.2 任务图）。具体 task 文件由 prd-writer 写到 `tasks/<stage>/` 下。
 
-- [Onboarding](tasks/onboarding/) — 初始化、DMG 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（7 task）
+- [Onboarding](tasks/onboarding/) — 初始化、从 Release 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（7 task）
 - [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**（9 task）
 - [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（1 task）
 - [Admin](tasks/admin/) — 低频维护命令（1 task）
@@ -55,14 +55,14 @@
 - ADR-012：可用性闭环——`doc check` / `issue close` 落地、默认管线 bundled 化（D-101）+ 模板自愈、smoke 隔离与残留清理（O-102）。
 - ADR-013 / ADR-033 / ADR-034：SQLite 存储——状态库、阶段进度、门禁证据、阶段文档、模块缓存、观测数据都在工作目录 `$POPSICLE_HOME/workspaces/<workspace_id>/`（`workspace_id` 来自 `.popsicle/project.yaml`，同一仓库的所有检出与 worktree 共享）；WAL，每个命令一个事务，写操作 `BEGIN IMMEDIATE`；新 run 号为 ULID；`init --new-id`、`admin checkpoint`、`project remove --purge`；doctor 报告 `workspace_id`、`state_path`。PROJ-11 / PROJ-62 关闭。
 - ADR-014：DevOps 工具链迁移——Makefile（check/golden/intent）、install.sh（裁剪 UI/completions）、pre-commit hook、CI/Release workflows（纯 Rust 矩阵）；fmt/clippy 欠账清零。
-- ADR-038：网页 UI（`ui/` 构建产物内嵌于 CLI，由 `popsicle serve` 提供）——`popsicle ui` 复用或启动 daemon 并打开浏览器；页面经 HTTP API v1 与 `/v1/ws` 读写；总览首页（进度报告：进行中 run、最近关闭、遗留项、最近验收）、Issues 默认按状态分组；活跃会话页（认领、心跳、worktree）与按会话/run/技能的观测统计；项目切换器 + MRU 桥接 `global.json`。Tauri 桌面端已删除（取代 ADR-015、ADR-016）。
+- ADR-038：网页 UI（`ui/` 构建产物内嵌于 CLI，由 `popsicle serve` 提供）——`popsicle ui` 复用或启动 daemon 并打开浏览器；页面经 HTTP API v1 与 `/v1/ws` 读写；总览首页（进度报告：进行中 run、最近关闭、遗留项、最近验收）、Issues 默认按状态分组；活跃会话页（认领、心跳、worktree）与按会话/run/技能的观测统计；项目切换器 + MRU 桥接 `global.json`。（supersedes ADR-015、ADR-016）
 - ADR-018：UI modern layout — collapsible sidebar、breadcrumb、Issues/Pipeline/Products master-detail split（≥1100px）；D-701 美学 divergence。
 - ADR-038 / ADR-040：`popsicle serve` 本地 HTTP API v1（只绑 127.0.0.1、令牌 + Host/Origin 校验、请求走 CLI 同一命令分发、`/v1/ws` 变更事件）、全局 `--server <url>` 客户端模式、`crates/api-spec`（OpenAPI + 可指向任意实现的一致性测试）。
-- ADR-017：intent-coder 编译期嵌入，`init` 解压到工作目录的 `cache/modules/intent-coder/`（DMG 无独立 module 目录）。
-- PDR-003：多项目注册表、UI shell、嵌入模块、DMG 安装路径的 retro task/intent（PROJ-35，pipeline closed）。
+- ADR-017：intent-coder 编译期嵌入，`init` 解压到工作目录的 `cache/modules/intent-coder/`。
+- PDR-003：多项目注册表、UI shell、嵌入模块的 retro task/intent（PROJ-35）；安装改为 Release 归档 + `scripts/install.sh`（PDR-011）。
 - ADR-020：`workflow.approval_mode`、默认产品、`agent.language` 驱动 UI/CLI i18n（PROJ-39）。
 - ADR-021：Issue `product_id` 用户面字段，`--product` CLI/UI（PROJ-38）。
-- PDR-008：协作与多会话——个人版开源（MIT）/ 团队版商业（`popsicle-team` 私有仓库）；双仓库、一套 API 两种实现；状态外移到 `~/.popsicle/workspaces/<workspace_id>/`；会话/阶段认领/worktree；`popsicle context` 生成项目进度；删除 Tauri 改 Web UI；个人版单机、不做向前兼容（PROJ-97，ADR-033–039）。
+- PDR-008：协作与多会话——个人版开源（MIT）/ 团队版商业（`popsicle-team` 私有仓库）；双仓库、一套 API 两种实现；状态外移到 `~/.popsicle/workspaces/<workspace_id>/`；会话/阶段认领/worktree；`popsicle context` 生成项目进度；网页 UI（`ui/` 经 `popsicle serve` 提供）；个人版单机、不做向前兼容（PROJ-97，ADR-033–039）。
 
 ## Open Questions
 - `sync` 不进 IDD 主路径；是否 hibernate 或独立 product 另开 PDR。
