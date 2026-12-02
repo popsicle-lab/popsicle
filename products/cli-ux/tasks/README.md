@@ -28,7 +28,7 @@
 | T-CU-0009 | daily-ops | 在多个已注册项目之间切换 | ProjectRegistryOverridesWorkspace |
 | T-CU-0010 | onboarding | 网页里切到本机任一 workspace，不用输入路径 | WorkspaceSwitcherListsLocalWorkspaces / UiProjectOpenPersistsRecents |
 | T-CU-0011 | onboarding | 全新目录 init 后获得 intent-coder 模块 | InitInstallsEmbeddedIntentCoder |
-| T-CU-0012 | onboarding | macOS DMG 安装 CLI 并加入 PATH | MacosDmgInstallExposesCli |
+| T-CU-0012 | onboarding | 从 GitHub Release 安装 popsicle 与 intent | ReleaseInstallExposesCli |
 | T-CU-0013 | onboarding | 配置本项目 Agent 偏好 | ADR-019 / project.yaml |
 | T-CU-0015 | daily-ops | 维护 Issue 与 Task 关联（issue link） | IssueTaskLinksMutable |
 | T-CU-0016 | daily-ops | 工程画像（PROJECT_CONTEXT）与 weekly 健康巡检 | WeeklyHealthCheckPipeline / AgentContextIncludesProjectContext |

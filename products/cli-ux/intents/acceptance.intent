@@ -73,8 +73,9 @@ type IntentCoderInitResult {
   doctorReportsModuleVersion: Bool
 }
 
-type MacosDmgInstallResult {
+type ReleaseInstallResult {
   cliOnPath: Bool
+  intentOnPath: Bool
   doctorOk: Bool
   initWorksInFreshDir: Bool
 }
@@ -215,18 +216,19 @@ intent InitInstallsEmbeddedIntentCoder(r: IntentCoderInitResult) {
 
 // ---- Block 12 ----
 // task:          T-CU-0012
-// pdr:           PDR-003
+// pdr:           PDR-011
 // journey_stage: onboarding
-// source:        PDR-003 § Intent Impact row 4
+// source:        PDR-011 § Intent Mapping row 1
 // query_anchors:
-//   - "Popsicle DMG 里有什么？"
-//   - "Install CLI.command 做了什么？"
+//   - "怎么安装 popsicle？"
+//   - "intent 要单独装吗？"
 //   - "装完后终端找不到 popsicle 怎么办？"
-@source("PDR-003", section: "Intent Impact row 4")
+@source("PDR-011", section: "Intent Mapping row 1")
 @tobe
-intent MacosDmgInstallExposesCli(r: MacosDmgInstallResult) {
+intent ReleaseInstallExposesCli(r: ReleaseInstallResult) {
   require true
-  ensure r.cliOnPath' == true
+  ensure r.cliOnPath' == true            // scripts/install.sh 装好的 popsicle 在 PATH 上
+  ensure r.intentOnPath' == true         // 同时装好固定版本的 intent
   ensure r.doctorOk' == true
   ensure r.initWorksInFreshDir' == true
 }
@@ -474,9 +476,9 @@ example InitInstallsEmbeddedIntentCoder "InitInstallsEmbeddedIntentCoder 验收�
   expect: { r.moduleDirExists': true, r.skillsTreePresent': true, r.intentValidateToolPresent': true, r.doctorReportsModuleVersion': true }
 }
 
-example MacosDmgInstallExposesCli "MacosDmgInstallExposesCli 验收路径" {
-  given:  { r.cliOnPath: false, r.doctorOk: false, r.initWorksInFreshDir: false }
-  expect: { r.cliOnPath': true, r.doctorOk': true, r.initWorksInFreshDir': true }
+example ReleaseInstallExposesCli "ReleaseInstallExposesCli 验收路径" {
+  given:  { r.cliOnPath: false, r.intentOnPath: false, r.doctorOk: false, r.initWorksInFreshDir: false }
+  expect: { r.cliOnPath': true, r.intentOnPath': true, r.doctorOk': true, r.initWorksInFreshDir': true }
 }
 
 example IssueTaskLinksMutable "IssueTaskLinksMutable 验收路径" {
