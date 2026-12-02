@@ -201,7 +201,7 @@ intent UiProjectOpenPersistsRecents(r: UiProjectOpenResult) {
 // journey_stage: onboarding
 // source:        PDR-003 § Intent Impact row 3
 // query_anchors:
-//   - "DMG 装完 popsicle，新项目还要单独 clone intent-coder 吗？"
+//   - "装完 popsicle，新项目还要单独 clone intent-coder 吗？"
 //   - "popsicle init 会把 skill 装到哪？"
 //   - "module add 不能用，怎么更新模块？"
 @source("PDR-003", section: "Intent Impact row 3")
