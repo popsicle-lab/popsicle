@@ -4,7 +4,7 @@
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
 > **Last-Updated**: 2026-12-13
-> **Last-Decision-Ref**: PDR-011（PROJ-121 去 DMG，Release 归档安装）
+> **Last-Decision-Ref**: PDR-011（PROJ-121 Release 归档安装）
 
 ## 一行用途
 
