@@ -158,8 +158,13 @@ pub fn pull(ws: &Workspace, remote: &RemoteStore) -> Result<(), WorkspaceError> 
     for meta in remote.list_files(st.cursor)? {
         st.cursor = st.cursor.max(meta.seq);
         let abs = ws.state.join(&meta.path);
-        let local = fs::read(&abs).ok().map(|b| sha256_hex(&b));
         let base = st.files.get(&meta.path).map(|b| b.sha256.clone());
+        if base.as_deref() == Some(meta.sha256.as_str()) {
+            // The host still has our base (often our own upload): nothing new
+            // there; local edits, if any, go out on the next push.
+            continue;
+        }
+        let local = fs::read(&abs).ok().map(|b| sha256_hex(&b));
         if local.as_deref() == Some(meta.sha256.as_str()) {
             st.files
                 .insert(meta.path.clone(), base_of(&abs, meta.sha256.clone()));

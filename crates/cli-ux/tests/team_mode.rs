@@ -224,6 +224,62 @@ fn two_machines_share_numbers_runs_and_documents() {
     assert_eq!(s(&a.ok(&["team", "status"]), "reachable"), "true");
 }
 
+/// Regression (PROJ-126): editing a file this machine just uploaded is not a
+/// conflict; the edit reaches the other machine.
+#[test]
+fn editing_own_upload_is_not_a_conflict() {
+    let host = TestHost::start(TOKEN);
+    let (a, b) = two_machines(&host);
+    let key = s(
+        &a.ok(&[
+            "issue",
+            "create",
+            "--type",
+            "technical",
+            "--title",
+            "own",
+            "--product",
+            "demo",
+            "--pipeline",
+            "team-flow",
+        ]),
+        "key",
+    );
+    let run = s(&a.ok(&["issue", "start", &key]), "run_id");
+    // Edit right after `doc create` uploaded the template, with no command
+    // in between (that one would pull and move the cursor past the upload).
+    let id = s(
+        &a.ok(&[
+            "doc",
+            "create",
+            "arch-debate",
+            "--title",
+            "mine",
+            "--run",
+            &run,
+        ]),
+        "id",
+    );
+    let a_doc = a
+        .state_dir()
+        .join("artifacts")
+        .join(&run)
+        .join(format!("{id}.arch-debate.md"));
+    assert!(a_doc.is_file(), "{}", a_doc.display());
+    let edited = format!(
+        "{}\nedited on A\n",
+        std::fs::read_to_string(&a_doc).unwrap()
+    );
+    std::fs::write(&a_doc, &edited).unwrap();
+    a.ok(&["issue", "list"]);
+    a.ok(&["issue", "list"]);
+    let b_doc = b
+        .state_dir()
+        .join(a_doc.strip_prefix(a.state_dir()).unwrap());
+    b.ok(&["issue", "list"]);
+    assert_eq!(std::fs::read_to_string(&b_doc).unwrap(), edited);
+}
+
 #[test]
 fn unreachable_host_fails_closed() {
     let host = TestHost::start(TOKEN);
