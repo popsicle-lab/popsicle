@@ -75,10 +75,42 @@ fn load_sync(ws: &Workspace) -> SyncState {
         .unwrap_or_default()
 }
 
+/// A temp path next to `path`, unique per process and call.
+fn tmp_path(path: &Path) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    PathBuf::from(format!(
+        "{}.{}-{}.tmp",
+        path.display(),
+        std::process::id(),
+        N.fetch_add(1, Ordering::SeqCst)
+    ))
+}
+
+/// Serialize sync of one state directory across threads and processes
+/// (`sync.json` is read-modify-write; parallel UI requests and agents
+/// would otherwise lose each other's bases).
+fn with_sync_lock<T>(
+    ws: &Workspace,
+    f: impl FnOnce() -> Result<T, WorkspaceError>,
+) -> Result<T, WorkspaceError> {
+    fs::create_dir_all(&ws.state).map_err(io_err)?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(ws.state.join("sync.lock"))
+        .map_err(io_err)?;
+    lock.lock().map_err(io_err)?;
+    let out = f();
+    let _ = lock.unlock();
+    out
+}
+
 fn save_sync(ws: &Workspace, st: &SyncState) -> Result<(), WorkspaceError> {
     let json = serde_json::to_string(st).map_err(io_err)?;
     let path = ws.state.join(SYNC_FILE);
-    let tmp = path.with_extension("json.tmp");
+    let tmp = tmp_path(&path);
     fs::write(&tmp, json).map_err(io_err)?;
     fs::rename(&tmp, &path).map_err(io_err)
 }
@@ -105,7 +137,7 @@ fn base_of(path: &Path, sha256: String) -> Base {
 
 fn write_file(path: &Path, bytes: &[u8]) -> Result<(), WorkspaceError> {
     fs::create_dir_all(path.parent().expect("state file has a parent")).map_err(io_err)?;
-    let tmp = PathBuf::from(format!("{}.sync.tmp", path.display()));
+    let tmp = tmp_path(path);
     fs::write(&tmp, bytes).map_err(io_err)?;
     fs::rename(&tmp, path).map_err(io_err)
 }
@@ -154,6 +186,10 @@ fn conflict_error(conflicts: &BTreeSet<String>) -> WorkspaceError {
 
 /// Bring host changes into the local state directory.
 pub fn pull(ws: &Workspace, remote: &RemoteStore) -> Result<(), WorkspaceError> {
+    with_sync_lock(ws, || pull_locked(ws, remote))
+}
+
+fn pull_locked(ws: &Workspace, remote: &RemoteStore) -> Result<(), WorkspaceError> {
     let mut st = load_sync(ws);
     for meta in remote.list_files(st.cursor)? {
         st.cursor = st.cursor.max(meta.seq);
@@ -190,6 +226,10 @@ pub fn pull(ws: &Workspace, remote: &RemoteStore) -> Result<(), WorkspaceError> 
 
 /// Upload local changes since their base (a stale base is a conflict).
 pub fn push(ws: &Workspace, remote: &RemoteStore) -> Result<(), WorkspaceError> {
+    with_sync_lock(ws, || push_locked(ws, remote))
+}
+
+fn push_locked(ws: &Workspace, remote: &RemoteStore) -> Result<(), WorkspaceError> {
     let mut st = load_sync(ws);
     let mut result = Ok(());
     for (rel, abs) in local_files(ws) {
@@ -235,6 +275,15 @@ pub fn push(ws: &Workspace, remote: &RemoteStore) -> Result<(), WorkspaceError> 
 }
 
 fn resolve(
+    ws: &Workspace,
+    remote: &RemoteStore,
+    path: &str,
+    keep_mine: bool,
+) -> Result<String, WorkspaceError> {
+    with_sync_lock(ws, || resolve_locked(ws, remote, path, keep_mine))
+}
+
+fn resolve_locked(
     ws: &Workspace,
     remote: &RemoteStore,
     path: &str,

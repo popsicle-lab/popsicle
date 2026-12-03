@@ -280,6 +280,52 @@ fn editing_own_upload_is_not_a_conflict() {
     assert_eq!(std::fs::read_to_string(&b_doc).unwrap(), edited);
 }
 
+/// Regression (PROJ-127): commands running at once on one machine (the web
+/// UI's parallel requests, several agents) all sync without I/O errors.
+#[test]
+fn parallel_commands_sync_without_errors() {
+    let host = TestHost::start(TOKEN);
+    let (a, _b) = two_machines(&host);
+    let key = s(
+        &a.ok(&[
+            "issue",
+            "create",
+            "--type",
+            "technical",
+            "--title",
+            "par",
+            "--product",
+            "demo",
+            "--pipeline",
+            "team-flow",
+        ]),
+        "key",
+    );
+    let run = s(&a.ok(&["issue", "start", &key]), "run_id");
+    a.ok(&[
+        "doc",
+        "create",
+        "arch-debate",
+        "--title",
+        "x",
+        "--run",
+        &run,
+    ]);
+    let codes: Vec<(i32, String)> = std::thread::scope(|sc| {
+        let hs: Vec<_> = (0..12)
+            .map(|_| {
+                sc.spawn(|| {
+                    let (v, code) = a.run(&["issue", "list"]);
+                    (code, v.to_string())
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let failed: Vec<_> = codes.iter().filter(|(c, _)| *c != 0).collect();
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 #[test]
 fn unreachable_host_fails_closed() {
     let host = TestHost::start(TOKEN);
