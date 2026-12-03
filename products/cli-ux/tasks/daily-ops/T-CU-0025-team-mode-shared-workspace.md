@@ -7,7 +7,7 @@ audience: ["maintainer", "ai-coding-agent"]
 task_type: 操作指南
 decision_ref: PDR-013
 last_updated: 2026-12-03
-last_verified: ~
+last_verified: 2026-12-03
 intent_kind: produce
 involved_features: ["team", "remote-store", "sync"]
 prerequisites:

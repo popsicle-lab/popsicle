@@ -5,7 +5,7 @@ use artifact_system::document::Document;
 /// A document row suitable for index / file-backed storage (ADR-004).
 ///
 /// The `documents` table row (`file_path` is relative to the state directory).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DocumentRow {
     pub id: String,
     pub doc_type: String,

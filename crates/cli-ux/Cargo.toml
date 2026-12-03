@@ -34,6 +34,6 @@ open = "5.3.5"
 
 
 [dev-dependencies]
-api-spec = { path = "../api-spec" }
+api-spec = { path = "../api-spec", features = ["test-host"] }
 tungstenite = { version = "0.24.0", default-features = false, features = ["handshake"] }
 

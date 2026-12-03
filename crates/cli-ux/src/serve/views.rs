@@ -151,7 +151,7 @@ pub fn workspace(domain: &WorkspaceDomain) -> Result<Value, CliError> {
         "project_name": name,
         "workspace_id": store.workspace.workspace_id(),
         "state_path": store.workspace.state.display().to_string(),
-        "storage_backend": store.backend().describe(&store.workspace),
+        "storage_backend": store.backend_description(),
         "binary_match": prov.current_workspace_binary_match,
         "executable_path": prov.executable_path,
         "cli_version": env!("CARGO_PKG_VERSION"),

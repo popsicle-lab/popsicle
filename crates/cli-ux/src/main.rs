@@ -146,6 +146,22 @@ fn main() {
         return;
     }
 
+    if let Command::Team(action) = &command {
+        match cli_ux::team::execute(action, cli_project.as_deref()) {
+            Ok(response) => {
+                let failed = response.status == "failed";
+                print_response(response, format);
+                if failed {
+                    std::process::exit(1);
+                }
+            }
+            Err(err) => {
+                print_error(&err, format);
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     if !needs_workspace(&command) {
         return dispatch_stateless(command, format);
     }

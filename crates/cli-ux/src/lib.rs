@@ -14,6 +14,7 @@ pub mod progress;
 pub mod project_config;
 pub mod project_context;
 pub mod serve;
+pub mod team;
 mod telemetry_bridge;
 #[doc(hidden)]
 pub mod test_support;
@@ -38,7 +39,7 @@ use storage::{DocumentRow, MemoryDocumentStore};
 /// PDR-001). Help must only advertise commands that `parse_args` accepts.
 pub const TOP_LEVEL_COMMANDS: &[&str] = &[
     "init", "doctor", "issue", "pipeline", "doc", "run", "session", "product", "context", "tool",
-    "admin", "project", "ui", "serve", "guide",
+    "admin", "project", "ui", "serve", "guide", "team",
 ];
 
 /// Legacy commands PDR-001 marked "preserve" but that are not part of the
@@ -106,6 +107,8 @@ pub enum Command {
     SessionStart {
         label: String,
     },
+    /// `team connect|status|sync|resolve|disconnect` (ADR-042).
+    Team(crate::team::TeamAction),
     SessionList,
     SessionEnd {
         session: Option<String>,
@@ -339,6 +342,11 @@ impl std::error::Error for CliError {}
 pub trait CliDomain {
     fn workspace_root(&self) -> Result<&std::path::Path, CliError> {
         Err(not_workspace("workspace"))
+    }
+
+    /// Runs after every command (team mode pushes state files).
+    fn after_command(&mut self) -> Result<(), CliError> {
+        Ok(())
     }
     fn init_workspace(&mut self, new_id: bool) -> Result<InitResult, CliError>;
     /// Record an issue's write scope (`issue create --scope`).
@@ -665,6 +673,7 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                     .then(|| flag_value_or(args, "--path", "")),
             })
         }
+        "team" => parse_team(args),
         "session" if args.get(1).map(String::as_str) == Some("start") => {
             Ok(Command::SessionStart {
                 label: flag_value_or(args, "--label", ""),
@@ -922,10 +931,27 @@ pub fn run_command<D: CliDomain>(
     domain: &mut D,
     command: Command,
 ) -> Result<CommandResponse, CliError> {
+    let result = run_command_inner(domain, command);
+    // Team mode: upload the state files the command wrote, even when it
+    // failed (a failed gate still records evidence).
+    let synced = domain.after_command();
+    let response = result?;
+    synced?;
+    Ok(response)
+}
+
+fn run_command_inner<D: CliDomain>(
+    domain: &mut D,
+    command: Command,
+) -> Result<CommandResponse, CliError> {
     match command {
         Command::Help => Ok(help_response()),
         Command::Version => Ok(version_response()),
         Command::Guide { topic } => crate::guide::guide_response(&topic, None),
+        Command::Team(action) => {
+            let root = domain.workspace_root()?.display().to_string();
+            crate::team::execute(&action, Some(&root))
+        }
         Command::Doctor { format } => domain.doctor(format),
         Command::Init { new_id } => {
             let result = domain.init_workspace(new_id)?;
@@ -1382,6 +1408,46 @@ fn optional_flag_value(args: &[String], flag: &str) -> Option<String> {
     flag_value(args, flag).ok()
 }
 
+/// `team connect <url> [--token <t>] | status | sync | resolve <path> --keep mine|theirs | disconnect`.
+fn parse_team(args: &[String]) -> Result<Command, CliError> {
+    use crate::team::TeamAction;
+    let usage = "popsicle team connect <url> [--token <t>] | status | sync | resolve <path> --keep mine|theirs | disconnect";
+    let positional = |i: usize| args.get(i).filter(|a| !a.starts_with("--")).cloned();
+    let action = match args.get(1).map(String::as_str) {
+        Some("connect") => TeamAction::Connect {
+            url: positional(2).ok_or_else(|| missing("url", "team connect"))?,
+            token: optional_flag_value(args, "--token"),
+        },
+        Some("status") => TeamAction::Status,
+        Some("sync") => TeamAction::Sync,
+        Some("disconnect") => TeamAction::Disconnect,
+        Some("resolve") => TeamAction::Resolve {
+            path: positional(2).ok_or_else(|| missing("path", "team resolve"))?,
+            keep_mine: match flag_value(args, "--keep")?.as_str() {
+                "mine" => true,
+                "theirs" => false,
+                other => {
+                    return Err(CliError::actionable(
+                        "invalid-args",
+                        "--keep",
+                        usage,
+                        format!("--keep must be mine or theirs, not `{other}`"),
+                    ))
+                }
+            },
+        },
+        _ => {
+            return Err(CliError::actionable(
+                "invalid-args",
+                "team",
+                usage,
+                "unknown team subcommand",
+            ))
+        }
+    };
+    Ok(Command::Team(action))
+}
+
 fn collect_flag_values(args: &[String], flag: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut idx = 0;
@@ -1504,6 +1570,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "product pin <product> [--sha <commit>]",
     "context [--product <p>] [--format md|json]",
     "serve [--port <p>] [--open]",
+    "team connect <url> [--token <t>] | status | sync | resolve <path> --keep mine|theirs | disconnect",
     "run note --run <run_id> <text>",
     "pipeline release --run <run_id> --stage <stage>",
     "project list",

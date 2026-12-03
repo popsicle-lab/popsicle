@@ -20,6 +20,7 @@ pub fn needs_workspace(command: &Command) -> bool {
             | Command::Ui { .. }
             | Command::Serve { .. }
             | Command::Guide { .. }
+            | Command::Team(_)
     )
 }
 
@@ -37,6 +38,9 @@ pub fn execute(command: Command, project: Option<&str>) -> Result<CommandRespons
             .ok()
             .map(|d| d.workspace_root().to_path_buf());
         return crate::guide::guide_response(topic, root.as_deref());
+    }
+    if let Command::Team(action) = &command {
+        return crate::team::execute(action, project);
     }
     if !needs_workspace(&command) {
         return run_command_stateless(command);

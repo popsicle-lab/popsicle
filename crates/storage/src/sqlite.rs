@@ -20,7 +20,7 @@ use crate::{
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
 
-const SCHEMA: &str = "
+pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value INTEGER NOT NULL
@@ -139,7 +139,7 @@ CREATE TABLE IF NOT EXISTS issue_tasks (
 ";
 
 /// Counters handed out by [`WriteTx::next_counter`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Counter {
     Issue,
     Doc,
@@ -208,23 +208,37 @@ impl SqliteStateDb {
 /// A write transaction holding the db write lock.
 pub struct WriteTx<'a>(Transaction<'a>);
 
+impl SqliteStateDb {
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.conn
+    }
+}
+
 impl WriteTx<'_> {
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.0
+    }
+}
+
+/// Row-level SQL shared by the local backends and the remote host
+/// ([`crate::ops`] generates the traits and the op dispatch over these).
+pub(crate) mod sql {
+    use super::*;
     /// Allocate the next number of `counter` (starting at 1).
-    pub fn next_counter(&self, counter: Counter) -> Result<u32, WorkspaceError> {
-        self.0
-            .query_row(
-                "INSERT INTO meta (key, value) VALUES (?1, 2)
+    pub(crate) fn next_counter(db: &Connection, counter: Counter) -> Result<u32, WorkspaceError> {
+        db.query_row(
+            "INSERT INTO meta (key, value) VALUES (?1, 2)
                  ON CONFLICT(key) DO UPDATE SET value = value + 1
                  RETURNING value - 1",
-                [counter.key()],
-                |row| row.get(0),
-            )
-            .map_err(db_err)
+            [counter.key()],
+            |row| row.get(0),
+        )
+        .map_err(db_err)
     }
 
     /// Insert or replace an issue row.
-    pub fn put_issue(&self, issue: &IssueRow) -> Result<(), WorkspaceError> {
-        self.0
+    pub(crate) fn put_issue(db: &Connection, issue: &IssueRow) -> Result<(), WorkspaceError> {
+        db
             .execute(
                 "INSERT OR REPLACE INTO issues (key, issue_type, priority, status, title, product_id, spec_id, pipeline, description, scope)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -245,8 +259,11 @@ impl WriteTx<'_> {
             .map_err(db_err)
     }
 
-    pub fn insert_issue_task(&self, link: &IssueTaskLink) -> Result<(), WorkspaceError> {
-        self.0
+    pub(crate) fn insert_issue_task(
+        db: &Connection,
+        link: &IssueTaskLink,
+    ) -> Result<(), WorkspaceError> {
+        db
             .execute(
                 "INSERT INTO issue_tasks (issue_key, sort_order, role, task_id, proposed_title, journey_stage, source)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -265,19 +282,26 @@ impl WriteTx<'_> {
     }
 
     /// Delete the task links of `issue_key` that have `role`.
-    pub fn delete_issue_tasks(&self, issue_key: &str, role: &str) -> Result<(), WorkspaceError> {
-        self.0
-            .execute(
-                "DELETE FROM issue_tasks WHERE issue_key = ?1 AND role = ?2",
-                params![issue_key, role],
-            )
-            .map(|_| ())
-            .map_err(db_err)
+    pub(crate) fn delete_issue_tasks(
+        db: &Connection,
+        issue_key: &str,
+        role: &str,
+    ) -> Result<(), WorkspaceError> {
+        db.execute(
+            "DELETE FROM issue_tasks WHERE issue_key = ?1 AND role = ?2",
+            params![issue_key, role],
+        )
+        .map(|_| ())
+        .map_err(db_err)
     }
 
     /// Insert a new run with its initial pipeline state.
-    pub fn insert_run(&self, run: &RunRow, state: &RunStateRow) -> Result<(), WorkspaceError> {
-        self.0
+    pub(crate) fn insert_run(
+        db: &Connection,
+        run: &RunRow,
+        state: &RunStateRow,
+    ) -> Result<(), WorkspaceError> {
+        db
             .execute(
                 "INSERT INTO runs (run_id, issue_key, pipeline_name, spec_id, spec_locked, base_sha, branch, worktree_path, created_at, run_status, current_stage_index, total_stages, head_sha)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, '', 0, 0, '')",
@@ -294,13 +318,16 @@ impl WriteTx<'_> {
                 ],
             )
             .map_err(db_err)?;
-        self.put_run_state(&run.run_id, state)
+        put_run_state(db, &run.run_id, state)
     }
 
     /// Replace the pipeline state of an existing run.
-    pub fn put_run_state(&self, run_id: &str, state: &RunStateRow) -> Result<(), WorkspaceError> {
-        let updated = self
-            .0
+    pub(crate) fn put_run_state(
+        db: &Connection,
+        run_id: &str,
+        state: &RunStateRow,
+    ) -> Result<(), WorkspaceError> {
+        let updated = db
             .execute(
                 "UPDATE runs SET run_status = ?2, current_stage_index = ?3, total_stages = ?4, head_sha = ?5
                  WHERE run_id = ?1",
@@ -316,11 +343,10 @@ impl WriteTx<'_> {
         if updated == 0 {
             return Err(WorkspaceError::NotFound(format!("run {run_id}")));
         }
-        self.0
-            .execute("DELETE FROM stages WHERE run_id = ?1", [run_id])
+        db.execute("DELETE FROM stages WHERE run_id = ?1", [run_id])
             .map_err(db_err)?;
         for (idx, stage) in state.stages.iter().enumerate() {
-            self.0
+            db
                 .execute(
                     "INSERT INTO stages (run_id, idx, name, status, requires_approval, approved_at, completed_at, head_sha, doc_ids)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
@@ -341,26 +367,34 @@ impl WriteTx<'_> {
         Ok(())
     }
 
-    pub fn insert_session(&self, s: &SessionRow) -> Result<(), WorkspaceError> {
-        self.0
-            .execute(
-                "INSERT INTO sessions (id, label, owner, pid, host, started_at, last_seen_at, ended_at)
+    pub(crate) fn insert_session(db: &Connection, s: &SessionRow) -> Result<(), WorkspaceError> {
+        db.execute(
+            "INSERT INTO sessions (id, label, owner, pid, host, started_at, last_seen_at, ended_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![s.id, s.label, s.owner, s.pid, s.host, s.started_at, s.last_seen_at, s.ended_at],
-            )
-            .map(|_| ())
-            .map_err(db_err)
+            params![
+                s.id,
+                s.label,
+                s.owner,
+                s.pid,
+                s.host,
+                s.started_at,
+                s.last_seen_at,
+                s.ended_at
+            ],
+        )
+        .map(|_| ())
+        .map_err(db_err)
     }
 
     /// End a session and release the claims it holds.
-    pub fn end_session(&self, id: &str, now: &str) -> Result<(), WorkspaceError> {
-        self.0
+    pub(crate) fn end_session(db: &Connection, id: &str, now: &str) -> Result<(), WorkspaceError> {
+        db
             .execute(
                 "UPDATE sessions SET ended_at = ?2, last_seen_at = ?2 WHERE id = ?1 AND ended_at IS NULL",
                 params![id, now],
             )
             .map_err(db_err)?;
-        self.0
+        db
             .execute(
                 "UPDATE stage_claims SET released_at = ?2 WHERE session_id = ?1 AND released_at IS NULL",
                 params![id, now],
@@ -370,25 +404,28 @@ impl WriteTx<'_> {
     }
 
     /// Mark the session alive and extend its live claims to `lease_until`.
-    pub fn heartbeat(&self, id: &str, now: &str, lease_until: &str) -> Result<(), WorkspaceError> {
-        self.0
-            .execute(
-                "UPDATE sessions SET last_seen_at = ?2 WHERE id = ?1 AND ended_at IS NULL",
-                params![id, now],
-            )
-            .map_err(db_err)?;
-        self.0
-            .execute(
-                "UPDATE stage_claims SET expires_at = ?3
+    pub(crate) fn heartbeat(
+        db: &Connection,
+        id: &str,
+        now: &str,
+        lease_until: &str,
+    ) -> Result<(), WorkspaceError> {
+        db.execute(
+            "UPDATE sessions SET last_seen_at = ?2 WHERE id = ?1 AND ended_at IS NULL",
+            params![id, now],
+        )
+        .map_err(db_err)?;
+        db.execute(
+            "UPDATE stage_claims SET expires_at = ?3
                  WHERE session_id = ?1 AND released_at IS NULL AND expires_at > ?2",
-                params![id, now, lease_until],
-            )
-            .map(|_| ())
-            .map_err(db_err)
+            params![id, now, lease_until],
+        )
+        .map(|_| ())
+        .map_err(db_err)
     }
 
-    pub fn insert_claim(&self, c: &ClaimRow) -> Result<(), WorkspaceError> {
-        self.0
+    pub(crate) fn insert_claim(db: &Connection, c: &ClaimRow) -> Result<(), WorkspaceError> {
+        db
             .execute(
                 "INSERT INTO stage_claims (id, run_id, stage, session_id, claimed_at, expires_at, released_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -398,24 +435,27 @@ impl WriteTx<'_> {
             .map_err(db_err)
     }
 
-    pub fn set_claim_expiry(&self, claim_id: &str, expires_at: &str) -> Result<(), WorkspaceError> {
-        self.0
-            .execute(
-                "UPDATE stage_claims SET expires_at = ?2 WHERE id = ?1",
-                params![claim_id, expires_at],
-            )
-            .map(|_| ())
-            .map_err(db_err)
+    pub(crate) fn set_claim_expiry(
+        db: &Connection,
+        claim_id: &str,
+        expires_at: &str,
+    ) -> Result<(), WorkspaceError> {
+        db.execute(
+            "UPDATE stage_claims SET expires_at = ?2 WHERE id = ?1",
+            params![claim_id, expires_at],
+        )
+        .map(|_| ())
+        .map_err(db_err)
     }
 
     /// Release every unreleased claim on `(run_id, stage)`.
-    pub fn release_claims(
-        &self,
+    pub(crate) fn release_claims(
+        db: &Connection,
         run_id: &str,
         stage: &str,
         now: &str,
     ) -> Result<(), WorkspaceError> {
-        self.0
+        db
             .execute(
                 "UPDATE stage_claims SET released_at = ?3 WHERE run_id = ?1 AND stage = ?2 AND released_at IS NULL",
                 params![run_id, stage, now],
@@ -425,8 +465,8 @@ impl WriteTx<'_> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn record_activity(
-        &self,
+    pub(crate) fn record_activity(
+        db: &Connection,
         at: &str,
         actor: &str,
         issue_key: Option<&str>,
@@ -435,7 +475,7 @@ impl WriteTx<'_> {
         action: &str,
         payload: Option<&str>,
     ) -> Result<(), WorkspaceError> {
-        self.0
+        db
             .execute(
                 "INSERT INTO activity (at, actor, issue_key, run_id, stage, action, payload) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![at, actor, issue_key, run_id, stage, action, payload],
@@ -445,18 +485,21 @@ impl WriteTx<'_> {
     }
 
     /// Move a run's base commit (after a rebase was revalidated).
-    pub fn set_run_base_sha(&self, run_id: &str, sha: &str) -> Result<(), WorkspaceError> {
-        self.0
-            .execute(
-                "UPDATE runs SET base_sha = ?2 WHERE run_id = ?1",
-                params![run_id, sha],
-            )
-            .map(|_| ())
-            .map_err(db_err)
+    pub(crate) fn set_run_base_sha(
+        db: &Connection,
+        run_id: &str,
+        sha: &str,
+    ) -> Result<(), WorkspaceError> {
+        db.execute(
+            "UPDATE runs SET base_sha = ?2 WHERE run_id = ?1",
+            params![run_id, sha],
+        )
+        .map(|_| ())
+        .map_err(db_err)
     }
 
-    pub fn insert_run_note(&self, n: &RunNoteRow) -> Result<(), WorkspaceError> {
-        self.0
+    pub(crate) fn insert_run_note(db: &Connection, n: &RunNoteRow) -> Result<(), WorkspaceError> {
+        db
             .execute(
                 "INSERT INTO run_notes (at, run_id, stage, session_id, body) VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![n.at, n.run_id, n.stage, n.session_id, n.body],
@@ -465,8 +508,11 @@ impl WriteTx<'_> {
             .map_err(db_err)
     }
 
-    pub fn put_product_pin(&self, pin: &ProductPinRow) -> Result<(), WorkspaceError> {
-        self.0
+    pub(crate) fn put_product_pin(
+        db: &Connection,
+        pin: &ProductPinRow,
+    ) -> Result<(), WorkspaceError> {
+        db
             .execute(
                 "INSERT OR REPLACE INTO product_pins (product_id, pinned_sha, updated_at, updated_by_run) VALUES (?1, ?2, ?3, ?4)",
                 params![pin.product_id, pin.pinned_sha, pin.updated_at, pin.updated_by_run],
@@ -475,8 +521,11 @@ impl WriteTx<'_> {
             .map_err(db_err)
     }
 
-    pub fn insert_telemetry_event(&self, e: &TelemetryEventRow) -> Result<(), WorkspaceError> {
-        self.0
+    pub(crate) fn insert_telemetry_event(
+        db: &Connection,
+        e: &TelemetryEventRow,
+    ) -> Result<(), WorkspaceError> {
+        db
             .execute(
                 "INSERT INTO telemetry_events (at, session_id, run_id, span, payload) VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![e.at, e.session_id, e.run_id, e.span, e.payload],
@@ -486,8 +535,8 @@ impl WriteTx<'_> {
     }
 
     /// Set an integer in `meta` (free-form keys, e.g. export progress).
-    pub fn set_meta(&self, key: &str, value: i64) -> Result<(), WorkspaceError> {
-        self.0
+    pub(crate) fn set_meta(db: &Connection, key: &str, value: i64) -> Result<(), WorkspaceError> {
+        db
             .execute(
                 "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 params![key, value],
@@ -496,44 +545,45 @@ impl WriteTx<'_> {
             .map_err(db_err)
     }
 
-    pub fn insert_document(&self, doc: &DocumentRow) -> Result<(), WorkspaceError> {
-        self.0
-            .execute(
-                "INSERT INTO documents (id, doc_type, title, status, version, parent_id, file_path)
+    pub(crate) fn insert_document(
+        db: &Connection,
+        doc: &DocumentRow,
+    ) -> Result<(), WorkspaceError> {
+        db.execute(
+            "INSERT INTO documents (id, doc_type, title, status, version, parent_id, file_path)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![
-                    doc.id,
-                    doc.doc_type,
-                    doc.title,
-                    doc.status,
-                    doc.version,
-                    doc.parent_id,
-                    doc.file_path,
-                ],
-            )
-            .map(|_| ())
-            .map_err(db_err)
-    }
-}
-
-/// Row-level reads, available outside and inside a write transaction.
-pub trait StateRead {
-    #[doc(hidden)]
-    fn conn(&self) -> &Connection;
-
-    fn list_issues(&self) -> Result<Vec<IssueRow>, WorkspaceError> {
-        query_issues(self.conn(), "ORDER BY key", [])
+            params![
+                doc.id,
+                doc.doc_type,
+                doc.title,
+                doc.status,
+                doc.version,
+                doc.parent_id,
+                doc.file_path,
+            ],
+        )
+        .map(|_| ())
+        .map_err(db_err)
     }
 
-    fn get_issue(&self, key: &str) -> Result<Option<IssueRow>, WorkspaceError> {
-        Ok(query_issues(self.conn(), "WHERE key = ?1", [key])?
+    pub(crate) fn list_issues(db: &Connection) -> Result<Vec<IssueRow>, WorkspaceError> {
+        query_issues(db, "ORDER BY key", [])
+    }
+
+    pub(crate) fn get_issue(
+        db: &Connection,
+        key: &str,
+    ) -> Result<Option<IssueRow>, WorkspaceError> {
+        Ok(query_issues(db, "WHERE key = ?1", [key])?
             .into_iter()
             .next())
     }
 
-    fn list_issue_tasks(&self, issue_key: &str) -> Result<Vec<IssueTaskLink>, WorkspaceError> {
-        let mut stmt = self
-            .conn()
+    pub(crate) fn list_issue_tasks(
+        db: &Connection,
+        issue_key: &str,
+    ) -> Result<Vec<IssueTaskLink>, WorkspaceError> {
+        let mut stmt = db
             .prepare(
                 "SELECT issue_key, sort_order, role, task_id, proposed_title, journey_stage, source
                  FROM issue_tasks WHERE issue_key = ?1 ORDER BY sort_order",
@@ -555,27 +605,28 @@ pub trait StateRead {
         rows.collect::<Result<_, _>>().map_err(db_err)
     }
 
-    fn list_runs(&self) -> Result<Vec<RunRow>, WorkspaceError> {
-        query_runs(self.conn(), "ORDER BY run_id", [])
+    pub(crate) fn list_runs(db: &Connection) -> Result<Vec<RunRow>, WorkspaceError> {
+        query_runs(db, "ORDER BY run_id", [])
     }
 
-    fn runs_for_issue(&self, issue_key: &str) -> Result<Vec<RunRow>, WorkspaceError> {
-        query_runs(
-            self.conn(),
-            "WHERE issue_key = ?1 ORDER BY run_id",
-            [issue_key],
-        )
+    pub(crate) fn runs_for_issue(
+        db: &Connection,
+        issue_key: &str,
+    ) -> Result<Vec<RunRow>, WorkspaceError> {
+        query_runs(db, "WHERE issue_key = ?1 ORDER BY run_id", [issue_key])
     }
 
-    fn get_run(&self, run_id: &str) -> Result<Option<RunRow>, WorkspaceError> {
-        Ok(query_runs(self.conn(), "WHERE run_id = ?1", [run_id])?
+    pub(crate) fn get_run(db: &Connection, run_id: &str) -> Result<Option<RunRow>, WorkspaceError> {
+        Ok(query_runs(db, "WHERE run_id = ?1", [run_id])?
             .into_iter()
             .next())
     }
 
-    fn get_run_state(&self, run_id: &str) -> Result<Option<RunStateRow>, WorkspaceError> {
-        let head = self
-            .conn()
+    pub(crate) fn get_run_state(
+        db: &Connection,
+        run_id: &str,
+    ) -> Result<Option<RunStateRow>, WorkspaceError> {
+        let head = db
             .query_row(
                 "SELECT run_status, current_stage_index, total_stages, head_sha FROM runs WHERE run_id = ?1",
                 [run_id],
@@ -586,8 +637,7 @@ pub trait StateRead {
         let Some((run_status, current_stage_index, total_stages, head_sha)) = head else {
             return Ok(None);
         };
-        let mut stmt = self
-            .conn()
+        let mut stmt = db
             .prepare(
                 "SELECT name, status, requires_approval, approved_at, completed_at, head_sha, doc_ids
                  FROM stages WHERE run_id = ?1 ORDER BY idx",
@@ -623,39 +673,41 @@ pub trait StateRead {
     }
 
     /// Documents whose artifact path starts with `path_prefix` (all when empty).
-    fn list_documents(&self, path_prefix: &str) -> Result<Vec<DocumentRow>, WorkspaceError> {
+    pub(crate) fn list_documents(
+        db: &Connection,
+        path_prefix: &str,
+    ) -> Result<Vec<DocumentRow>, WorkspaceError> {
         query_documents(
-            self.conn(),
+            db,
             "WHERE substr(file_path, 1, length(?1)) = ?1 ORDER BY id",
             [path_prefix],
         )
     }
 
-    fn get_session(&self, id: &str) -> Result<Option<SessionRow>, WorkspaceError> {
-        Ok(query_sessions(self.conn(), "WHERE id = ?1", [id])?
+    pub(crate) fn get_session(
+        db: &Connection,
+        id: &str,
+    ) -> Result<Option<SessionRow>, WorkspaceError> {
+        Ok(query_sessions(db, "WHERE id = ?1", [id])?
             .into_iter()
             .next())
     }
 
     /// Sessions that have not ended, oldest first.
-    fn open_sessions(&self) -> Result<Vec<SessionRow>, WorkspaceError> {
-        query_sessions(
-            self.conn(),
-            "WHERE ended_at IS NULL ORDER BY started_at, id",
-            [],
-        )
+    pub(crate) fn open_sessions(db: &Connection) -> Result<Vec<SessionRow>, WorkspaceError> {
+        query_sessions(db, "WHERE ended_at IS NULL ORDER BY started_at, id", [])
     }
 
     /// The live claim on `(run_id, stage)` at `now`: unreleased and not expired
     /// (an expired claim counts as no claim, CollabI3).
-    fn live_claim(
-        &self,
+    pub(crate) fn live_claim(
+        db: &Connection,
         run_id: &str,
         stage: &str,
         now: &str,
     ) -> Result<Option<ClaimRow>, WorkspaceError> {
         Ok(query_claims(
-            self.conn(),
+            db,
             "WHERE run_id = ?1 AND stage = ?2 AND released_at IS NULL AND expires_at > ?3 ORDER BY claimed_at DESC",
             [run_id, stage, now],
         )?
@@ -664,14 +716,14 @@ pub trait StateRead {
     }
 
     /// The newest unreleased claim on a stage whose lease has run out.
-    fn expired_claim(
-        &self,
+    pub(crate) fn expired_claim(
+        db: &Connection,
         run_id: &str,
         stage: &str,
         now: &str,
     ) -> Result<Option<ClaimRow>, WorkspaceError> {
         Ok(query_claims(
-            self.conn(),
+            db,
             "WHERE run_id = ?1 AND stage = ?2 AND released_at IS NULL AND expires_at <= ?3 ORDER BY claimed_at DESC",
             [run_id, stage, now],
         )?
@@ -680,16 +732,19 @@ pub trait StateRead {
     }
 
     /// Live claims of every run, for the session overview.
-    fn live_claims(&self, now: &str) -> Result<Vec<ClaimRow>, WorkspaceError> {
+    pub(crate) fn live_claims(db: &Connection, now: &str) -> Result<Vec<ClaimRow>, WorkspaceError> {
         query_claims(
-            self.conn(),
+            db,
             "WHERE released_at IS NULL AND expires_at > ?1 ORDER BY claimed_at",
             [now],
         )
     }
 
-    fn get_product_pin(&self, product_id: &str) -> Result<Option<ProductPinRow>, WorkspaceError> {
-        self.conn()
+    pub(crate) fn get_product_pin(
+        db: &Connection,
+        product_id: &str,
+    ) -> Result<Option<ProductPinRow>, WorkspaceError> {
+        db
             .query_row(
                 "SELECT product_id, pinned_sha, updated_at, updated_by_run FROM product_pins WHERE product_id = ?1",
                 [product_id],
@@ -706,9 +761,11 @@ pub trait StateRead {
             .map_err(db_err)
     }
 
-    fn telemetry_events(&self, run_id: &str) -> Result<Vec<TelemetryEventRow>, WorkspaceError> {
-        let mut stmt = self
-            .conn()
+    pub(crate) fn telemetry_events(
+        db: &Connection,
+        run_id: &str,
+    ) -> Result<Vec<TelemetryEventRow>, WorkspaceError> {
+        let mut stmt = db
             .prepare(
                 "SELECT id, at, session_id, run_id, span, payload FROM telemetry_events WHERE run_id = ?1 ORDER BY id",
             )
@@ -729,9 +786,11 @@ pub trait StateRead {
     }
 
     /// Runs with telemetry, most recent activity first.
-    fn telemetry_run_ids(&self, limit: usize) -> Result<Vec<String>, WorkspaceError> {
-        let mut stmt = self
-            .conn()
+    pub(crate) fn telemetry_run_ids(
+        db: &Connection,
+        limit: usize,
+    ) -> Result<Vec<String>, WorkspaceError> {
+        let mut stmt = db
             .prepare(
                 "SELECT run_id FROM telemetry_events GROUP BY run_id ORDER BY MAX(id) DESC LIMIT ?1",
             )
@@ -743,14 +802,13 @@ pub trait StateRead {
     }
 
     /// The latest `limit` notes of a run (of one stage when given), newest last.
-    fn run_notes(
-        &self,
+    pub(crate) fn run_notes(
+        db: &Connection,
         run_id: &str,
         stage: Option<&str>,
         limit: usize,
     ) -> Result<Vec<RunNoteRow>, WorkspaceError> {
-        let mut stmt = self
-            .conn()
+        let mut stmt = db
             .prepare(
                 "SELECT id, at, run_id, stage, session_id, body FROM run_notes
                  WHERE run_id = ?1 AND (?2 IS NULL OR stage = ?2) ORDER BY id DESC LIMIT ?3",
@@ -775,14 +833,13 @@ pub trait StateRead {
     }
 
     /// Activity entries, newest first, optionally of one run or issue.
-    fn activity(
-        &self,
+    pub(crate) fn activity(
+        db: &Connection,
         run_id: Option<&str>,
         issue_key: Option<&str>,
         limit: usize,
     ) -> Result<Vec<ActivityRow>, WorkspaceError> {
-        let mut stmt = self
-            .conn()
+        let mut stmt = db
             .prepare(
                 "SELECT id, at, actor, issue_key, run_id, stage, action, payload FROM activity
                  WHERE (?1 IS NULL OR run_id = ?1) AND (?2 IS NULL OR issue_key = ?2)
@@ -806,31 +863,37 @@ pub trait StateRead {
         rows.collect::<Result<_, _>>().map_err(db_err)
     }
 
-    fn get_meta(&self, key: &str) -> Result<Option<i64>, WorkspaceError> {
-        self.conn()
-            .query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
-                row.get(0)
-            })
-            .optional()
-            .map_err(db_err)
+    pub(crate) fn get_meta(db: &Connection, key: &str) -> Result<Option<i64>, WorkspaceError> {
+        db.query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
+            row.get(0)
+        })
+        .optional()
+        .map_err(db_err)
     }
 
-    fn get_document(&self, id: &str) -> Result<Option<DocumentRow>, WorkspaceError> {
-        Ok(query_documents(self.conn(), "WHERE id = ?1", [id])?
+    /// Every run with its state and every document row, in one read (lets a
+    /// remote client answer run/document lookups without a round trip each).
+    pub(crate) fn run_snapshot(db: &Connection) -> Result<crate::ops::RunSnapshot, WorkspaceError> {
+        let runs = list_runs(db)?;
+        let mut states = Vec::with_capacity(runs.len());
+        for r in &runs {
+            if let Some(st) = get_run_state(db, &r.run_id)? {
+                states.push((r.run_id.clone(), st));
+            }
+        }
+        Ok(crate::ops::RunSnapshot {
+            runs,
+            states,
+            documents: list_documents(db, "")?,
+        })
+    }
+    pub(crate) fn get_document(
+        db: &Connection,
+        id: &str,
+    ) -> Result<Option<DocumentRow>, WorkspaceError> {
+        Ok(query_documents(db, "WHERE id = ?1", [id])?
             .into_iter()
             .next())
-    }
-}
-
-impl StateRead for SqliteStateDb {
-    fn conn(&self) -> &Connection {
-        &self.conn
-    }
-}
-
-impl StateRead for WriteTx<'_> {
-    fn conn(&self) -> &Connection {
-        &self.0
     }
 }
 
@@ -983,6 +1046,7 @@ fn db_err(e: rusqlite::Error) -> WorkspaceError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{StateRead, StateWrite};
 
     fn issue(key: &str) -> IssueRow {
         IssueRow {

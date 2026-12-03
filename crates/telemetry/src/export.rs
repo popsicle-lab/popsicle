@@ -4,7 +4,6 @@ use crate::config::load_config;
 use crate::otlp::{build_span_exporter, export_span_batch, wal_lines_to_span_data};
 use crate::wal::{read_wal_lines, state_db, NO_WORKSPACE_ID};
 use crate::{RecordOutcome, RecordResult};
-use storage::StateRead;
 
 fn exported_key(run_id: &str) -> String {
     format!("telemetry_exported:{run_id}")
@@ -17,9 +16,12 @@ pub fn status(workspace_root: &Path, run_id: Option<&str>) -> RecordResult {
     let Some(db) = state_db(workspace_root) else {
         return RecordResult::degraded(NO_WORKSPACE_ID);
     };
-    let total = db.telemetry_events(run_id).map(|e| e.len()).unwrap_or(0);
+    let total = db
+        .read(|r| r.telemetry_events(run_id))
+        .map(|e| e.len())
+        .unwrap_or(0);
     let exported = db
-        .get_meta(&exported_key(run_id))
+        .read(|r| r.get_meta(&exported_key(run_id)))
         .ok()
         .flatten()
         .unwrap_or(0);
@@ -68,9 +70,14 @@ pub fn flush_run_internal(workspace_root: &Path, run_id: &str, force: bool) -> R
         return RecordResult::degraded("no spans recorded for this run");
     }
     let key = exported_key(run_id);
-    let prev = db.get_meta(&key).ok().flatten().unwrap_or(0).max(0) as usize;
+    let prev = db
+        .read(|r| r.get_meta(&key))
+        .ok()
+        .flatten()
+        .unwrap_or(0)
+        .max(0) as usize;
     let total = lines.len();
-    let save = |db: &mut storage::SqliteStateDb, n: usize| {
+    let save = |db: &mut storage::remote::config::StateHandle, n: usize| {
         db.write(|tx| tx.set_meta(&key, n as i64)).is_ok()
     };
     if config.exporter.endpoint.trim().is_empty() {

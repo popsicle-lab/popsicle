@@ -5,9 +5,19 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "popsicle HTTP API v1: OpenAPI document and black-box conformance suite (ADR-040)."
+description = "popsicle HTTP API v1 and store API: OpenAPI documents and black-box conformance suites (ADR-040, ADR-042)."
 
 [dependencies]
+serde = { workspace = true }
 serde_json = "1"
 serde_yaml = "0.9"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json"] }
+storage = { workspace = true }
+axum = { version = "0.7.9", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "net"], optional = true }
+
+[features]
+test-host = ["dep:axum", "dep:tokio"]
+
+[dev-dependencies]
+api-spec = { path = ".", features = ["test-host"] }

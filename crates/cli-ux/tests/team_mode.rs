@@ -1,0 +1,366 @@
+//! Team mode through the real binary (ADR-042): two `POPSICLE_HOME`s play two
+//! machines sharing one workspace on a test host. CollabI14–I18.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use api_spec::test_host::TestHost;
+use serde_json::Value;
+
+const TOKEN: &str = "team-test-token";
+
+fn bin() -> &'static str {
+    env!("CARGO_BIN_EXE_popsicle")
+}
+
+fn temp_dir(tag: &str) -> PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("popsicle-team-{tag}-{nanos}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// One machine: a checkout and its own `POPSICLE_HOME`.
+struct Machine {
+    root: PathBuf,
+    home: PathBuf,
+}
+
+impl Machine {
+    fn run(&self, args: &[&str]) -> (Value, i32) {
+        let out = Command::new(bin())
+            .args(args)
+            .arg("--format")
+            .arg("json")
+            .current_dir(&self.root)
+            .env("POPSICLE_HOME", &self.home)
+            .env_remove("POPSICLE_PROJECT")
+            .env_remove("POPSICLE_SESSION")
+            .env_remove("POPSICLE_TEAM_TOKEN")
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let v = serde_json::from_str(text.trim()).unwrap_or(Value::String(text));
+        (v, out.status.code().unwrap_or(-1))
+    }
+
+    fn ok(&self, args: &[&str]) -> Value {
+        let (v, code) = self.run(args);
+        assert_eq!(code, 0, "{args:?}: {v}");
+        v
+    }
+
+    fn state_dir(&self) -> PathBuf {
+        let yaml = std::fs::read_to_string(self.root.join(".popsicle/project.yaml")).unwrap();
+        let id = yaml
+            .lines()
+            .find_map(|l| l.strip_prefix("workspace_id:"))
+            .unwrap()
+            .trim()
+            .trim_matches('"')
+            .to_string();
+        self.home.join("workspaces").join(id)
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let target = to.join(e.file_name());
+        if e.path().is_dir() {
+            copy_dir(&e.path(), &target);
+        } else {
+            std::fs::copy(e.path(), target).unwrap();
+        }
+    }
+}
+
+fn s(v: &Value, k: &str) -> String {
+    v[k].as_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| v[k].to_string())
+}
+
+fn two_machines(host: &TestHost) -> (Machine, Machine) {
+    let a = Machine {
+        root: temp_dir("a").join("repo"),
+        home: temp_dir("a-home"),
+    };
+    std::fs::create_dir_all(a.root.join("products/demo")).unwrap();
+    std::fs::create_dir_all(a.root.join(".popsicle/pipelines")).unwrap();
+    std::fs::write(
+        a.root.join(".popsicle/pipelines/team-flow.pipeline.yaml"),
+        "name: team-flow\ndescription: a documented stage then an open one\nstages:\n  - name: write\n    description: write a record\n    skill: arch-debate\n  - name: ship\n    description: second\n    depends_on: [write]\n",
+    )
+    .unwrap();
+    a.ok(&["init"]);
+    let cfg = a.root.join(".popsicle/project.yaml");
+    let yaml = std::fs::read_to_string(&cfg)
+        .unwrap()
+        .replace("  approval_mode: manual\n", "  approval_mode: auto\n");
+    std::fs::write(&cfg, yaml).unwrap();
+    // Machine B clones the same repository (same workspace_id).
+    let b = Machine {
+        root: temp_dir("b").join("repo"),
+        home: temp_dir("b-home"),
+    };
+    copy_dir(&a.root, &b.root);
+    b.ok(&["init"]);
+    for m in [&a, &b] {
+        let v = m.ok(&["team", "connect", &host.url, "--token", TOKEN]);
+        assert_eq!(s(&v, "mode"), "team", "{v}");
+    }
+    (a, b)
+}
+
+#[test]
+fn two_machines_share_numbers_runs_and_documents() {
+    let host = TestHost::start(TOKEN);
+    let (a, b) = two_machines(&host);
+    assert!(
+        !a.state_dir().join("state.db").exists(),
+        "local db left in use"
+    );
+
+    // CollabI15: both machines create issues at once; numbers never collide.
+    let create = |m: &Machine, i: usize| {
+        m.ok(&[
+            "issue",
+            "create",
+            "--type",
+            "technical",
+            "--title",
+            &format!("t{i}"),
+            "--product",
+            "demo",
+            "--pipeline",
+            "team-flow",
+        ])
+    };
+    let keys: Vec<String> = std::thread::scope(|sc| {
+        let ha = sc.spawn(|| (0..4).map(|i| s(&create(&a, i), "key")).collect::<Vec<_>>());
+        let hb = sc.spawn(|| (4..8).map(|i| s(&create(&b, i), "key")).collect::<Vec<_>>());
+        let mut k = ha.join().unwrap();
+        k.extend(hb.join().unwrap());
+        k
+    });
+    let distinct: std::collections::BTreeSet<_> = keys.iter().collect();
+    assert_eq!(distinct.len(), 8, "{keys:?}");
+    assert_eq!(s(&b.ok(&["issue", "list"]), "count"), "8");
+
+    // A starts a run and writes the stage document; B reads it.
+    let run = s(&a.ok(&["issue", "start", &keys[0]]), "run_id");
+    a.ok(&[
+        "doc",
+        "create",
+        "arch-debate",
+        "--title",
+        "shared record",
+        "--run",
+        &run,
+    ]);
+    let listed = b.ok(&["doc", "list", "--run", &run]);
+    let b_doc = PathBuf::from(s(&listed, "doc_0_file_path"));
+    assert!(b_doc.starts_with(b.state_dir()), "{}", b_doc.display());
+    let a_doc = a
+        .state_dir()
+        .join(b_doc.strip_prefix(b.state_dir()).unwrap());
+    assert_eq!(
+        std::fs::read_to_string(&a_doc).unwrap(),
+        std::fs::read_to_string(&b_doc).unwrap()
+    );
+
+    // CollabI18: both edit the document; the second machine to sync gets a
+    // conflict instead of losing either side.
+    let original = std::fs::read_to_string(&a_doc).unwrap();
+    std::fs::write(&b_doc, format!("{original}\nfrom B\n")).unwrap();
+    b.ok(&["issue", "list"]);
+    std::fs::write(&a_doc, format!("{original}\nfrom A\n")).unwrap();
+    let (v, code) = a.run(&["issue", "list"]);
+    assert_ne!(code, 0);
+    assert_eq!(s(&v, "category"), "sync-conflict", "{v}");
+    let theirs = PathBuf::from(format!("{}.theirs", a_doc.display()));
+    assert!(std::fs::read_to_string(&theirs).unwrap().contains("from B"));
+    assert!(std::fs::read_to_string(&a_doc).unwrap().contains("from A"));
+    let rel = a_doc
+        .strip_prefix(a.state_dir())
+        .unwrap()
+        .display()
+        .to_string();
+    a.ok(&["team", "resolve", &rel, "--keep", "mine"]);
+    assert!(!theirs.exists());
+    a.ok(&["issue", "list"]);
+    b.ok(&["issue", "list"]);
+    assert!(std::fs::read_to_string(&b_doc).unwrap().contains("from A"));
+
+    // B fills the document and completes the stage A started; A sees both.
+    let doc_id = s(&listed, "doc_0_id");
+    let current = std::fs::read_to_string(&b_doc).unwrap();
+    let front = &current[..current[3..].find("---").unwrap() + 6];
+    assert!(front.contains(&doc_id), "{front}");
+    let body = "\n# Record\n\n## Topic\n\nWhere state lives.\n\n## Participants\n\n- client\n- host\n\n## Phase 1\n\nProblem.\n\n## Phase 2\n\nOptions.\n\n## Phase 3\n\nTrade-offs.\n\n## Phase 4\n\nConverge.\n\n## Decision\n\nClient engine, host state.\n\n## Setup Checklist\n\n- [x] topic\n\n## Phase Coverage\n\n- [x] phases\n\n## Output Checklist\n\n- [x] decision\n";
+    std::fs::write(&b_doc, format!("{front}{body}")).unwrap();
+    b.ok(&[
+        "pipeline",
+        "stage",
+        "complete",
+        "write",
+        "--run",
+        &run,
+        "--confirm",
+    ]);
+    let status = a.ok(&["pipeline", "status", "--run", &run]);
+    assert_eq!(s(&status, "current_stage"), "ship", "{status}");
+    assert!(std::fs::read_to_string(&a_doc)
+        .unwrap()
+        .contains("Client engine, host state."));
+    assert_eq!(s(&a.ok(&["team", "status"]), "reachable"), "true");
+}
+
+#[test]
+fn unreachable_host_fails_closed() {
+    let host = TestHost::start(TOKEN);
+    let (a, _b) = two_machines(&host);
+    a.ok(&[
+        "issue",
+        "create",
+        "--type",
+        "technical",
+        "--title",
+        "x",
+        "--product",
+        "demo",
+    ]);
+    drop(host);
+    let (v, code) = a.run(&["issue", "list"]);
+    assert_ne!(code, 0);
+    assert_eq!(s(&v, "category"), "team-unreachable", "{v}");
+    assert!(s(&v, "next").contains("ssh -N -L"), "{v}");
+    let (v, _) = a.run(&[
+        "issue",
+        "create",
+        "--type",
+        "technical",
+        "--title",
+        "y",
+        "--product",
+        "demo",
+    ]);
+    assert_eq!(s(&v, "category"), "team-unreachable", "{v}");
+    assert!(!a.state_dir().join("state.db").exists(), "wrote a local db");
+    let (v, code) = a.run(&["team", "status"]);
+    assert_ne!(code, 0);
+    assert_eq!(s(&v, "reachable"), "false", "{v}");
+}
+
+#[test]
+fn connect_refuses_to_strand_local_state() {
+    let host = TestHost::start(TOKEN);
+    let m = Machine {
+        root: temp_dir("strand").join("repo"),
+        home: temp_dir("strand-home"),
+    };
+    std::fs::create_dir_all(m.root.join("products/demo")).unwrap();
+    m.ok(&["init"]);
+    m.ok(&[
+        "issue",
+        "create",
+        "--type",
+        "technical",
+        "--title",
+        "local",
+        "--product",
+        "demo",
+    ]);
+    let (v, code) = m.run(&["team", "connect", &host.url, "--token", TOKEN]);
+    assert_ne!(code, 0);
+    assert_eq!(s(&v, "category"), "team-import-required", "{v}");
+    assert!(m.state_dir().join("state.db").exists());
+    assert_eq!(s(&m.ok(&["team", "status"]), "mode"), "personal");
+}
+
+/// Round trips per command on a copy of a real workspace:
+/// `POPSICLE_TEAM_PROFILE=<state dir> cargo test -p cli-ux --test team_mode profile -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn profile_round_trips() {
+    let Some(src) = std::env::var_os("POPSICLE_TEAM_PROFILE") else {
+        return;
+    };
+    let src = PathBuf::from(src);
+    let host = TestHost::start(TOKEN);
+    let ws_id = src.file_name().unwrap().to_string_lossy().to_string();
+    let target = host.data_dir.join("workspaces").join(&ws_id);
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::copy(src.join("state.db"), target.join("state.db")).unwrap();
+    let repo = std::env::var("POPSICLE_TEAM_PROFILE_REPO").unwrap();
+    let m = Machine {
+        root: PathBuf::from(repo),
+        home: temp_dir("profile-home"),
+    };
+    m.ok(&["init"]);
+    m.ok(&["team", "connect", &host.url, "--token", TOKEN]);
+    let created = m.ok(&[
+        "issue",
+        "create",
+        "--type",
+        "technical",
+        "--title",
+        "profile",
+        "--product",
+        "cli-ux",
+        "--pipeline",
+        "feature-spec",
+    ]);
+    let key = s(&created, "key");
+    let run = s(&m.ok(&["issue", "start", &key]), "run_id");
+    for args in [
+        vec!["issue", "list"],
+        vec!["issue", "show", "PROJ-100"],
+        vec!["context"],
+        vec!["doctor"],
+        vec![
+            "issue",
+            "create",
+            "--type",
+            "technical",
+            "--title",
+            "p2",
+            "--product",
+            "cli-ux",
+        ],
+        vec!["pipeline", "next", "--run", &run],
+        vec!["doc", "create", "prd-writer", "--title", "x", "--run", &run],
+        vec!["doc", "check", "doc-1"],
+        vec!["pipeline", "status", "--run", &run],
+    ] {
+        let started = std::time::Instant::now();
+        let out = Command::new(bin())
+            .args(&args)
+            .arg("--format")
+            .arg("json")
+            .current_dir(&m.root)
+            .env("POPSICLE_HOME", &m.home)
+            .env("POPSICLE_TEAM_TRACE", "1")
+            .env_remove("POPSICLE_SESSION")
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        let line = err
+            .lines()
+            .find(|l| l.starts_with("popsicle team:"))
+            .unwrap_or("");
+        println!(
+            "{args:?}: {line} in {:?} (exit {:?})",
+            started.elapsed(),
+            out.status.code()
+        );
+    }
+}

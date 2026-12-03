@@ -16,7 +16,7 @@ use storage::Counter;
 use storage::{
     ClaimRow, DocCheckRow, DocCreateRow, DocumentRow, IssueRow, IssueTaskLink, PipelineStatusRow,
     ProductPinRow, RunNoteRow, RunRow, RunStartRow, RunStateRow, SessionRow, SqliteStateDb,
-    StageCompleteRow, StageRow, StateRead, WorkspaceError, WorkspaceStore, WriteTx,
+    StageCompleteRow, StageRow, StateRead, StateWrite, WorkspaceError, WorkspaceStore,
 };
 
 use crate::global_config::{
@@ -337,17 +337,11 @@ pub fn intent_coder_module_version(workspace: &Workspace) -> Option<String> {
     }
 }
 
-/// On-disk format backing indexed state (ADR-031: SQLite only).
+/// Where indexed state lives: the local SQLite db, or a team host (ADR-042).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StateBackend {
     Sqlite,
-}
-
-impl StateBackend {
-    pub fn describe(&self, workspace: &Workspace) -> String {
-        let _ = self;
-        format!("sqlite ({})", rel_display(workspace, &workspace.db_path()))
-    }
+    Team,
 }
 
 fn rel_display(workspace: &Workspace, path: &std::path::Path) -> String {
@@ -365,6 +359,8 @@ pub struct LocalWorkspace {
     backend: StateBackend,
     /// `None` until the workspace has a state db (opened lazily on first write).
     db: Option<SqliteStateDb>,
+    /// Team mode (ADR-042): every state op goes to this host instead of `db`.
+    remote: Option<storage::remote::RemoteStore>,
 }
 
 impl LocalWorkspace {
@@ -675,6 +671,18 @@ impl LocalWorkspace {
         if workspace.state.is_dir() {
             register_root(&workspace, checkout_root_entry(&workspace.root))?;
         }
+        if let Some(team) = crate::team::load_config(&workspace.state) {
+            let remote = crate::team::open_remote(&workspace, &team)?;
+            remote.ensure_schema()?;
+            crate::team::pull(&workspace, &remote)?;
+            return Ok(Self {
+                workspace,
+                workspace_source,
+                backend: StateBackend::Team,
+                db: None,
+                remote: Some(remote),
+            });
+        }
         let db = if workspace.db_path().is_file() {
             Some(SqliteStateDb::open(&workspace.db_path())?)
         } else {
@@ -685,35 +693,49 @@ impl LocalWorkspace {
             workspace_source,
             backend: StateBackend::Sqlite,
             db,
+            remote: None,
         })
     }
 
     /// Read from the state db; a workspace without one reads as empty.
     fn read<T: Default>(
         &self,
-        f: impl FnOnce(&SqliteStateDb) -> Result<T, WorkspaceError>,
+        f: impl FnOnce(&dyn StateRead) -> Result<T, WorkspaceError>,
     ) -> Result<T, WorkspaceError> {
-        self.db.as_ref().map_or_else(|| Ok(T::default()), f)
+        if let Some(remote) = &self.remote {
+            return f(&remote.reader());
+        }
+        match &self.db {
+            Some(db) => f(db),
+            None => Ok(T::default()),
+        }
     }
 
     /// Run `f` in one write transaction, creating the state db if needed.
     fn write<T>(
         &mut self,
-        f: impl FnOnce(&WriteTx<'_>) -> Result<T, WorkspaceError>,
+        f: impl FnOnce(&dyn StateWrite) -> Result<T, WorkspaceError>,
     ) -> Result<T, WorkspaceError> {
+        if let Some(remote) = &self.remote {
+            return remote.write(f);
+        }
         if self.db.is_none() {
             self.workspace.ensure_layout()?;
             register_root(&self.workspace, checkout_root_entry(&self.workspace.root))?;
             self.db = Some(SqliteStateDb::open(&self.workspace.db_path())?);
         }
-        self.db.as_mut().expect("state db opened above").write(f)
+        self.db
+            .as_mut()
+            .expect("state db opened above")
+            .write(|tx| f(tx))
     }
 
     fn session(&self, run_id: &str) -> Result<PipelineSession, WorkspaceError> {
-        match &self.db {
-            Some(db) => load_session(db, &self.workspace, run_id),
-            None => Err(WorkspaceError::NotFound(format!("run {run_id}"))),
+        if self.db.is_none() && self.remote.is_none() {
+            return Err(WorkspaceError::NotFound(format!("run {run_id}")));
         }
+        self.read(|db| load_session(db, &self.workspace, run_id).map(Some))?
+            .ok_or_else(|| WorkspaceError::NotFound(format!("run {run_id}")))
     }
 
     pub fn run_row(&self, run_id: &str) -> Result<Option<RunRow>, WorkspaceError> {
@@ -727,6 +749,30 @@ impl LocalWorkspace {
 
     pub fn backend(&self) -> StateBackend {
         self.backend
+    }
+
+    /// `storage_backend` in doctor / settings.
+    pub fn backend_description(&self) -> String {
+        match &self.remote {
+            Some(r) => format!("team ({} · workspace {})", r.base(), r.workspace_id()),
+            None => format!(
+                "sqlite ({})",
+                rel_display(&self.workspace, &self.workspace.db_path())
+            ),
+        }
+    }
+
+    /// The team host, when this workspace is in team mode.
+    pub fn remote(&self) -> Option<&storage::remote::RemoteStore> {
+        self.remote.as_ref()
+    }
+
+    /// Upload state files changed by the last command (team mode; ADR-042 D5).
+    pub fn team_push(&self) -> Result<(), WorkspaceError> {
+        match &self.remote {
+            Some(r) => crate::team::push(&self.workspace, r),
+            None => Ok(()),
+        }
     }
 
     pub fn workspace(&self) -> &Workspace {
@@ -748,10 +794,7 @@ impl LocalWorkspace {
     }
 
     pub fn active_run_id(&self, issue_key: &str) -> Result<Option<String>, WorkspaceError> {
-        match &self.db {
-            Some(db) => active_run(db, &self.workspace, issue_key),
-            None => Ok(None),
-        }
+        self.read(|db| active_run(db, &self.workspace, issue_key))
     }
 
     pub fn run_ids_for_issue(&self, issue_key: &str) -> Vec<String> {
@@ -765,7 +808,7 @@ impl LocalWorkspace {
 
 /// The run of `issue_key` that has not completed yet, if any.
 fn active_run(
-    db: &impl StateRead,
+    db: &dyn StateRead,
     workspace: &Workspace,
     issue_key: &str,
 ) -> Result<Option<String>, WorkspaceError> {
@@ -1739,7 +1782,7 @@ fn local_host() -> String {
 /// CollabI4: a stage can be completed only when nobody holds a live claim on
 /// it, or the caller's session does.
 fn ensure_may_complete(
-    db: &impl StateRead,
+    db: &dyn StateRead,
     run_id: &str,
     stage: &str,
     now: &str,
@@ -1825,7 +1868,7 @@ impl LocalWorkspace {
         let Some(id) = current_session_id() else {
             return Ok(());
         };
-        if self.db.is_none() {
+        if self.db.is_none() && self.remote.is_none() {
             return Ok(());
         }
         let now = storage::time::now_rfc3339();
@@ -1860,6 +1903,9 @@ impl LocalWorkspace {
 
     /// The state db's change counter (`/v1/ws`); `None` before the db exists.
     pub fn data_version(&self) -> Option<i64> {
+        if let Some(remote) = &self.remote {
+            return remote.info().ok().map(|i| i.data_version as i64);
+        }
         self.db.as_ref().and_then(|db| db.data_version().ok())
     }
 
@@ -2698,7 +2744,7 @@ struct StageCompletion {
 
 /// Persist `session`'s progress; `completed` marks the stage it just finished.
 fn save_session(
-    tx: &WriteTx<'_>,
+    tx: &dyn StateWrite,
     session: &PipelineSession,
     completed: Option<StageCompletion>,
 ) -> Result<(), WorkspaceError> {
@@ -2767,7 +2813,7 @@ fn initial_run_state(session: &PipelineSession) -> RunStateRow {
 }
 
 pub(crate) fn load_session(
-    db: &impl StateRead,
+    db: &dyn StateRead,
     workspace: &Workspace,
     run_id: &str,
 ) -> Result<PipelineSession, WorkspaceError> {
@@ -2836,8 +2882,68 @@ fn run_status_from_str(s: &str) -> PipelineRunStatus {
     }
 }
 
-fn ws_err(e: storage::WorkspaceError) -> crate::CliError {
+/// `<object>:<detail>` where `object` may be a URL (`http://host:port`).
+fn split_object(rest: &str) -> (&str, &str) {
+    let skip = ["https://", "http://"]
+        .iter()
+        .find(|p| rest.starts_with(*p))
+        .map(|p| p.len())
+        .unwrap_or(0);
+    let after = &rest[skip..];
+    // Inside a URL the authority may carry `:port`; the separator is the
+    // first `:` after it.
+    let authority_end = if skip > 0 {
+        after.find('/').unwrap_or(after.len()).min(
+            after
+                .find(':')
+                .map(|i| {
+                    let digits = after[i + 1..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_digit())
+                        .count();
+                    i + 1 + digits
+                })
+                .unwrap_or(after.len()),
+        )
+    } else {
+        0
+    };
+    match after[authority_end..].find(':') {
+        Some(i) => {
+            let at = skip + authority_end + i;
+            (&rest[..at], &rest[at + 1..])
+        }
+        None => (rest, ""),
+    }
+}
+
+pub(crate) fn ws_err(e: storage::WorkspaceError) -> crate::CliError {
     let msg = e.to_string();
+    // Team mode (ADR-042): `<kind>:<object>:<detail>`.
+    for kind in [
+        "team-unreachable",
+        "team-auth",
+        "team-schema",
+        "team-busy",
+        "team-import-required",
+        "team-off",
+        "sync-conflict",
+    ] {
+        if let Some(rest) = msg.strip_prefix(&format!("invalid state: {kind}:")) {
+            let (object, detail) = split_object(rest);
+            let next = match kind {
+                "team-unreachable" => crate::team::unreachable_next(object),
+                "team-busy" => "another machine is writing; rerun the command".to_string(),
+                _ => detail.to_string(),
+            };
+            let message = match kind {
+                "team-unreachable" => format!("team host {object} is unreachable: {detail}"),
+                "sync-conflict" => format!("state files conflict: {object}"),
+                _ => format!("{kind}: {object}"),
+            };
+            return crate::CliError::actionable(kind, object, next, message);
+        }
+    }
     if let Some(rest) = msg.strip_prefix("invalid state: lock:") {
         let mut parts = rest.splitn(3, ':');
         let stage = parts.next().unwrap_or("stage");
@@ -2996,6 +3102,10 @@ impl WorkspaceDomain {
 }
 
 impl crate::CliDomain for WorkspaceDomain {
+    fn after_command(&mut self) -> Result<(), crate::CliError> {
+        self.store.team_push().map_err(ws_err)
+    }
+
     fn workspace_root(&self) -> Result<&std::path::Path, crate::CliError> {
         Ok(WorkspaceDomain::workspace_root(self))
     }
@@ -3588,10 +3698,7 @@ impl crate::CliDomain for WorkspaceDomain {
                 prov.used_system_binary.to_string(),
             ),
             ("used_local_bin".into(), prov.used_local_bin.to_string()),
-            (
-                "storage_backend".into(),
-                self.store.backend().describe(&self.store.workspace),
-            ),
+            ("storage_backend".into(), self.store.backend_description()),
             (
                 "intent_cli".into(),
                 match crate::intent_cli::require_intent(&self.store.workspace.root) {

@@ -77,6 +77,22 @@ State lives outside the repository in `$POPSICLE_HOME/workspaces/<workspace_id>/
   `{"type":"changed"}` on every state change. Endpoints: `crates/api-spec/openapi.yaml`; conformance suite:
   `cargo test -p api-spec` with `POPSICLE_API_URL` / `POPSICLE_API_TOKEN` against any implementation.
 
+### Team mode（ADR-042）
+
+Share one workspace across machines: the engine (gates, guards, boundary checks) still runs here; the state db, stage
+documents and gate evidence live on a team host (`popsicle-team`), reached over an SSH tunnel.
+
+- `popsicle team connect <url> [--token <t>]` — switch this checkout's workspace to the host (token kept in
+  `$POPSICLE_HOME/team-tokens.json`, or `POPSICLE_TEAM_TOKEN`); a local db with issues must be imported on the host first
+- `popsicle team status` — host, latency, schema match, synced files, conflicts
+- `popsicle team sync` — pull and push state files now (every command already does both)
+- `popsicle team resolve <path> --keep mine|theirs` — settle a `sync-conflict` (the host copy waits in `<path>.theirs`)
+- `popsicle team disconnect` — back to a local db (the host keeps the shared state)
+
+Unreachable host, bad token or a different storage version fail the command (`team-unreachable`, `team-auth`,
+`team-schema`); nothing is queued offline. Store API: `crates/api-spec/store.yaml`; contract suite:
+`cargo test -p api-spec --test store` with `POPSICLE_STORE_URL` / `POPSICLE_STORE_TOKEN`.
+
 ### Session（ADR-035）
 
 - `popsicle session start [--label <name>]` — register this agent / terminal; then `export POPSICLE_SESSION=<id>`

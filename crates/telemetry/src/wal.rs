@@ -3,7 +3,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use storage::StateRead;
+use storage::remote::config::StateHandle;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WalLine {
@@ -18,13 +18,10 @@ pub(crate) const NO_WORKSPACE_ID: &str =
 
 /// The checkout's state db (ADR-034 Decision 6: telemetry lives in the
 /// `telemetry_events` table); `None` until the workspace has one.
-pub(crate) fn state_db(workspace_root: &Path) -> Option<storage::SqliteStateDb> {
-    let db = storage::workspace_dir::state_dir(workspace_root)
-        .ok()?
-        .join("state.db");
-    db.is_file()
-        .then(|| storage::SqliteStateDb::open(&db).ok())
-        .flatten()
+/// In team mode this is the team host (ADR-042); still fail-open.
+pub(crate) fn state_db(workspace_root: &Path) -> Option<StateHandle> {
+    let state = storage::workspace_dir::state_dir(workspace_root).ok()?;
+    StateHandle::open(&state).ok().flatten()
 }
 
 /// Record one span for `run_id`; returns where it was stored.
@@ -38,7 +35,7 @@ pub fn append_span(
     let now = SystemTime::now();
     let mut attrs = redact_attributes(attributes);
     let last = db
-        .telemetry_events(run_id)
+        .read(|r| r.telemetry_events(run_id))
         .map_err(|e| e.to_string())?
         .pop()
         .and_then(|e| parse_wal_ts(&e.at));
@@ -68,7 +65,7 @@ pub fn read_wal_lines(workspace_root: &Path, run_id: &str) -> Vec<WalLine> {
     let Some(db) = state_db(workspace_root) else {
         return vec![];
     };
-    db.telemetry_events(run_id)
+    db.read(|r| r.telemetry_events(run_id))
         .unwrap_or_default()
         .into_iter()
         .map(|e| {
@@ -89,7 +86,7 @@ pub fn read_wal_lines(workspace_root: &Path, run_id: &str) -> Vec<WalLine> {
 /// Runs with telemetry, most recently active first.
 pub fn recent_run_ids(workspace_root: &Path, limit: usize) -> Vec<String> {
     state_db(workspace_root)
-        .and_then(|db| db.telemetry_run_ids(limit).ok())
+        .and_then(|db| db.read(|r| r.telemetry_run_ids(limit)).ok())
         .unwrap_or_default()
 }
 

@@ -31,3 +31,9 @@ pub fn declared_routes() -> BTreeSet<(String, String)> {
 }
 
 pub mod conformance;
+pub mod store_contract;
+#[cfg(feature = "test-host")]
+pub mod test_host;
+
+/// The store API (team mode, ADR-042).
+pub const STORE_YAML: &str = include_str!("../store.yaml");

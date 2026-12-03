@@ -1,0 +1,53 @@
+openapi: 3.0.3
+info:
+  title: popsicle store API
+  version: "1"
+  description: |
+    Team mode (ADR-042): the popsicle engine runs on the client; a host keeps
+    each workspace's state db and state files. Every request carries
+    `Authorization: Bearer <token>`; clients also send `Popsicle-Host` and,
+    inside a session, `Popsicle-Session`. Errors are `ErrorBody` with the
+    status listed on each kind (not_found 404, bad_request 400, auth 401,
+    busy/conflict 409, invalid_state 422, io 500).
+paths:
+  /v1/store/{ws}:
+    post:
+      summary: Create the workspace (no-op when it exists)
+      responses: { "200": { description: Info } }
+  /v1/store/{ws}/info:
+    get:
+      summary: Host and schema version, change counter
+      responses: { "200": { description: Info }, "404": { description: unknown workspace } }
+  /v1/store/{ws}/read:
+    post:
+      summary: Run one read op outside a transaction (body is a StoreOp)
+      responses: { "200": { description: op result }, "400": { description: a write op } }
+  /v1/store/{ws}/tx:
+    post:
+      summary: Begin a write transaction (BEGIN IMMEDIATE; 30 s lease)
+      responses: { "200": { description: "{tx}" }, "409": { description: busy } }
+  /v1/store/{ws}/tx/{tx}:
+    post:
+      summary: Run one op inside the transaction (body is a StoreOp)
+      responses: { "200": { description: op result }, "404": { description: rolled back or expired } }
+  /v1/store/{ws}/tx/{tx}/commit:
+    post:
+      summary: Commit
+      responses: { "200": { description: "{}" } }
+  /v1/store/{ws}/tx/{tx}/rollback:
+    post:
+      summary: Roll back (idempotent)
+      responses: { "200": { description: "{}" } }
+  /v1/store/{ws}/files:
+    get:
+      summary: State files changed after `since` (FileMeta[], oldest first)
+      parameters:
+        - { name: since, in: query, schema: { type: integer } }
+      responses: { "200": { description: FileMeta list } }
+  /v1/store/{ws}/files/{path}:
+    get:
+      summary: File content
+      responses: { "200": { description: bytes }, "404": { description: no such file } }
+    put:
+      summary: Store content if `If-Match` (sha256 of the client's base, or `none`) is the host's current version
+      responses: { "200": { description: FileMeta }, "400": { description: not a synced path }, "409": { description: conflict } }

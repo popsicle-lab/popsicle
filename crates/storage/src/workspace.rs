@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use crate::DocumentRow;
 
 /// Errors from workspace-backed stores.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WorkspaceError {
     NotFound(String),
     InvalidState(String),
@@ -25,7 +25,7 @@ impl std::fmt::Display for WorkspaceError {
 impl std::error::Error for WorkspaceError {}
 
 /// Issue row persisted in workspace storage.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct IssueRow {
     pub key: String,
     pub issue_type: String,
@@ -43,7 +43,7 @@ pub struct IssueRow {
 }
 
 /// Many-to-many association between an issue and product tasks (PROJ-43).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct IssueTaskLink {
     pub issue_key: String,
     /// `linked` | `proposed` | `discovered`
@@ -56,7 +56,7 @@ pub struct IssueTaskLink {
 }
 
 /// Result of starting a pipeline run.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RunStartRow {
     pub run_id: String,
     pub spec_locked: bool,
@@ -65,7 +65,7 @@ pub struct RunStartRow {
 }
 
 /// Run index row persisted in workspace storage (issue ↔ pipeline run link).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RunRow {
     pub run_id: String,
     pub issue_key: String,
@@ -83,7 +83,7 @@ pub struct RunRow {
 }
 
 /// One entry of the activity feed (`GET /v1/activity`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ActivityRow {
     pub id: i64,
     pub at: String,
@@ -96,7 +96,7 @@ pub struct ActivityRow {
 }
 
 /// A progress note on a run (`popsicle run note`, ADR-037).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RunNoteRow {
     pub id: i64,
     pub at: String,
@@ -107,7 +107,7 @@ pub struct RunNoteRow {
 }
 
 /// The last promoted commit of a product (ADR-036).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ProductPinRow {
     pub product_id: String,
     pub pinned_sha: String,
@@ -116,7 +116,7 @@ pub struct ProductPinRow {
 }
 
 /// One telemetry span (ADR-034 Decision 6).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TelemetryEventRow {
     pub id: i64,
     pub at: String,
@@ -128,7 +128,7 @@ pub struct TelemetryEventRow {
 }
 
 /// An agent or terminal working on the workspace (ADR-035).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SessionRow {
     pub id: String,
     pub label: String,
@@ -142,7 +142,7 @@ pub struct SessionRow {
 }
 
 /// A lease on one stage of a run held by a session (ADR-035).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ClaimRow {
     pub id: String,
     pub run_id: String,
@@ -154,7 +154,7 @@ pub struct ClaimRow {
 }
 
 /// Pipeline progress of a run (ADR-034: stage state lives in the state db).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RunStateRow {
     /// `run_pending` | `run_in_progress` | `run_completed`
     pub run_status: String,
@@ -166,7 +166,7 @@ pub struct RunStateRow {
 }
 
 /// One stage of a run, in pipeline order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StageRow {
     pub name: String,
     pub status: String,
@@ -181,7 +181,7 @@ pub struct StageRow {
 }
 
 /// Snapshot returned by `pipeline_status`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PipelineStatusRow {
     pub run_id: String,
     pub pipeline_name: String,
@@ -193,14 +193,14 @@ pub struct PipelineStatusRow {
 }
 
 /// Result of completing a pipeline stage.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StageCompleteRow {
     pub current_stage: String,
     pub downstream_ready: bool,
 }
 
 /// Document create result.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DocCreateRow {
     pub doc_id: String,
     pub file_path: String,
@@ -213,7 +213,7 @@ pub struct DocCreateRow {
 }
 
 /// Result of `doc check` (PDR-001: the checklist replacement).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DocCheckRow {
     pub doc_id: String,
     pub file_path: String,

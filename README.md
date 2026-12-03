@@ -74,6 +74,22 @@ popsicle run note --run <run_id> "做到哪了"      # 租约过期后别的会�
 - **写入范围**：`issue create --scope 'crates/foo/**'`；`issue start` 发现与其他活跃 run 的范围或 task 重叠时告警（可配置为拒绝）。
 - **晋升顺序**：标了 `promotes: true` 的阶段完成时记下 product 的 pinned commit；落后的 worktree 到晋升阶段会收到 `rebase_required`，rebase 后引擎重跑 spec 检查再放行。
 
+### 多台机器（团队模式）
+
+同一个 workspace 要在两台机器上同时推进时（比如 Mac 和开发机），接入团队服务端
+[`popsicle-team`](https://github.com/popsicle-lab/popsicle-team)（私有）：
+
+```bash
+ssh -N -L 4200:127.0.0.1:4200 dev@<开发机>       # 服务端只监听 127.0.0.1
+popsicle team connect http://127.0.0.1:4200 --token <令牌>
+popsicle team status
+```
+
+- 引擎仍在本机跑：门禁、guard、边界检查都在你执行命令的 checkout 里执行，结果直接作为证据。
+- 状态库在服务端（远程事务，编号跨机器不撞）；阶段文档和证据每条命令前后自动同步，两边都改过的文件报
+  `sync-conflict`，用 `popsicle team resolve <path> --keep mine|theirs` 解决。
+- 服务端连不上就报错（`team-unreachable`），不离线排队。存储 API 见 `crates/api-spec/store.yaml`。
+
 ## 网页 UI 与 HTTP API
 
 ```bash

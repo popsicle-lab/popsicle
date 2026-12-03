@@ -6,6 +6,8 @@
 
 mod document_row;
 mod memory_store;
+pub mod ops;
+pub mod remote;
 mod sqlite;
 pub mod time;
 mod workspace;
@@ -13,7 +15,8 @@ pub mod workspace_dir;
 
 pub use document_row::DocumentRow;
 pub use memory_store::{MemoryDocumentStore, StoreError};
-pub use sqlite::{Counter, SqliteStateDb, StateRead, WriteTx};
+pub use ops::{schema_version, Remote, RunSnapshot, StateRead, StateWrite, StoreOp};
+pub use sqlite::{Counter, SqliteStateDb, WriteTx};
 pub use workspace::{
     ActivityRow, ClaimRow, DocCheckRow, DocCreateRow, IssueRow, IssueTaskLink, PipelineStatusRow,
     ProductPinRow, RunNoteRow, RunRow, RunStartRow, RunStateRow, SessionRow, StageCompleteRow,
