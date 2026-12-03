@@ -1,6 +1,7 @@
 # PDR-008: 协作与多会话（个人版开源 / 团队版商业）
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: PDR-013（Decision 4 中团队服务端的形态；本机门禁可信，CI 证据不做）
 > **Date**: 2026-12-01
 > **Target Product**: `cli-ux`
 > **Decision Type**: Product Decision Record (PDR)

@@ -1,6 +1,7 @@
 # ADR-040 · HTTP API v1 合约：一个分发入口、令牌与 Origin/Host、事件流、一致性测试
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: ADR-042（Decision 10「不提供团队端点」：团队模式改用存储 API）
 > **Date**: 2026-12-01
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-106（feature-arch-spec run 01M8S99T8HMGZW4GGXCGMKEGE9）

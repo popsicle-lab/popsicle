@@ -1,11 +1,10 @@
 // Product: cli-ux
 // Layer: L1/L2 collaboration invariants（协作与多会话）
-// Status: PDR-008 / ADR-033–040 Accepted；I1–I13
-// Last-Updated: 2026-12-01
+// Status: PDR-008 / ADR-033–040 Accepted；I1–I10、I12–I13；PDR-013 / ADR-042 团队模式 I14–I18
+// Last-Updated: 2026-12-03
 // Source: POPSICLE_COLLABORATION_MULTISESSION.md §8；seed: run 00000061 collaboration-seed.intent
 
 enum ClaimHolder { Nobody, Caller, Other }
-enum Edition { Personal, Team }
 
 type Issue {
   key: Int
@@ -59,10 +58,31 @@ type Pipeline {
   writesIntentFiles: Bool
 }
 
-type GateEvidence {
-  edition: Edition
-  ciSha: Int
-  accepted: Bool
+type RemoteTx {
+  failedMidway: Bool        // 事务中某一步出错、客户端断开或租约到期
+  committed: Bool
+  partialRowsVisible: Bool  // 其它客户端能看到这次事务的部分写入
+}
+
+type MachineBatch {
+  machines: Int             // 并发建号的机器数（同一服务端）
+  requested: Int
+  succeeded: Int
+  distinctNumbers: Bool
+}
+
+type TeamCommand {
+  serverReachable: Bool     // 服务端可达且令牌有效
+  schemaMatches: Bool       // 客户端与服务端状态库表结构版本相同
+  ran: Bool
+  wroteLocalState: Bool     // 绕过服务端写了本机状态库
+}
+
+type SyncedFile {
+  localEdited: Bool         // 本机自上次同步后改过
+  remoteChanged: Bool       // 服务端自上次同步后被别的机器改过
+  overwritten: Bool         // 某一方未同步的改动被另一方覆盖
+  conflictReported: Bool
 }
 
 // ---- goals ----
@@ -93,8 +113,21 @@ goal "晋升边界与 API 安全：落后/未核对/未授权一律拒绝" {
     CollabI6LocalApiRejectsBadAuth,
     CollabI12DaemonListensOnLoopbackOnly,
     CollabI13ApiMatchesCli,
-    CollabI7DeliveryKeepsIntents,
-    CollabI11CiEvidenceMatchesHeadSha
+    CollabI7DeliveryKeepsIntents
+  ]
+}
+
+@capability("团队模式")
+goal "两台机器共享一个 workspace：写入原子、号不撞、文件不丢、连不上就报错" {
+  rationale: "Mac 与开发机同时推进同一 workspace；引擎留在客户端，服务端只托管状态库与状态文件（PDR-013 / ADR-042）"
+  stakeholder: ["ai-coding-agent", "maintainer"]
+  measure: "两台机器并发建 issue 号互不相同；中途失败的远程事务不留部分写入；服务端不可达或表结构版本不一致时命令报错且不写本机状态；文档与证据跨机可读，双方都改过的文件报冲突而不覆盖"
+  realized_by: [
+    CollabI14RemoteWriteIsAtomic,
+    CollabI15CrossMachineNumbersDistinct,
+    CollabI16TeamUnreachableFailsClosed,
+    CollabI17SchemaVersionMustMatch,
+    CollabI18SyncNeverOverwritesUnsyncedEdits
   ]
 }
 
@@ -269,16 +302,73 @@ example CollabI10UnackedContextMarkBlocksPromotion "标记清零后晋升可完�
   expect: { s.completed': true }
 }
 
-// ---- I11：团队模式门禁证据的提交 SHA 等于 run 的 head_sha（ADR-039）----
-@source("ADR-039", section: "Decision 2")
+// ---- I14：远程事务要么整体提交，要么不留任何写入（ADR-042）----
+@source("ADR-042", section: "Decision 3")
 @tobe
-@doc("团队版服务端只接受 ci_sha == run.head_sha 的门禁证据")
-intent CollabI11CiEvidenceMatchesHeadSha(e: GateEvidence, r: Run) {
-  modifies e.accepted
-  require sha_match: e.edition == Personal || e.ciSha == r.headSha else reject
-  ensure accepted: e.accepted' == true
+@doc("服务端为一次远程事务持有 BEGIN IMMEDIATE；出错、断开或租约到期即回滚")
+intent CollabI14RemoteWriteIsAtomic(t: RemoteTx) {
+  modifies t.committed, t.partialRowsVisible
+  require failed: t.failedMidway else reject
+  ensure rolled_back: t.committed' == false && t.partialRowsVisible' == false
 }
-example CollabI11CiEvidenceMatchesHeadSha "CI 证据 SHA 匹配 head_sha" {
-  given:  { e.edition: Team, e.ciSha: 42, r.headSha: 42, e.accepted: false }
-  expect: { e.accepted': true }
+example CollabI14RemoteWriteIsAtomic "中途断开的事务被回滚" {
+  given:  { t.failedMidway: true, t.committed: false, t.partialRowsVisible: false }
+  expect: { t.committed': false, t.partialRowsVisible': false }
+}
+
+// ---- I15：多台机器经同一服务端并发建号，号互不相同且一条不丢（ADR-042）----
+@source("ADR-042", section: "Decision 2")
+@tobe
+@doc("编号计数器只在服务端状态库里自增，两台机器不会拿到同一个号")
+intent CollabI15CrossMachineNumbersDistinct(b: MachineBatch) {
+  modifies b.succeeded, b.distinctNumbers
+  require multi: b.machines > 1 && b.requested > 0 else reject
+  ensure all_succeeded: b.succeeded' == b.requested
+  ensure all_distinct:  b.distinctNumbers' == true
+}
+example CollabI15CrossMachineNumbersDistinct "两台机器各建 4 个 issue 得 8 个不同号" {
+  given:  { b.machines: 2, b.requested: 8, b.succeeded: 0, b.distinctNumbers: false }
+  expect: { b.succeeded': 8, b.distinctNumbers': true }
+}
+
+// ---- I16：团队模式下服务端不可达即报错，不写本机状态（ADR-042）----
+@source("ADR-042", section: "Decision 6")
+@tobe
+@doc("连不上服务端或令牌无效时命令失败并给出建立隧道的 next，不做离线排队")
+intent CollabI16TeamUnreachableFailsClosed(c: TeamCommand) {
+  modifies c.ran, c.wroteLocalState
+  require reachable: c.serverReachable else reject
+  ensure ran: c.ran' == true && c.wroteLocalState' == false
+}
+example CollabI16TeamUnreachableFailsClosed "服务端可达时命令照常执行且只写服务端" {
+  given:  { c.serverReachable: true, c.schemaMatches: true, c.ran: false, c.wroteLocalState: false }
+  expect: { c.ran': true, c.wroteLocalState': false }
+}
+
+// ---- I17：客户端与服务端表结构版本不同时拒绝（ADR-042）----
+@source("ADR-042", section: "Decision 4")
+@tobe
+@doc("不做兼容：表结构版本不一致时提示升级 popsicle 或 popsicle-team")
+intent CollabI17SchemaVersionMustMatch(c: TeamCommand) {
+  modifies c.ran
+  require same_schema: c.schemaMatches else reject
+  ensure ran: c.ran' == true
+}
+example CollabI17SchemaVersionMustMatch "版本一致时命令执行" {
+  given:  { c.serverReachable: true, c.schemaMatches: true, c.ran: false, c.wroteLocalState: false }
+  expect: { c.ran': true }
+}
+
+// ---- I18：状态文件同步从不覆盖未同步的改动（ADR-042）----
+@source("ADR-042", section: "Decision 5")
+@tobe
+@doc("本机与服务端都改过同一文件时报冲突，两份内容都保留")
+intent CollabI18SyncNeverOverwritesUnsyncedEdits(f: SyncedFile) {
+  modifies f.overwritten, f.conflictReported
+  require both_changed: f.localEdited && f.remoteChanged else reject
+  ensure kept: f.overwritten' == false && f.conflictReported' == true
+}
+example CollabI18SyncNeverOverwritesUnsyncedEdits "两边都改过的文档报冲突" {
+  given:  { f.localEdited: true, f.remoteChanged: true, f.overwritten: false, f.conflictReported: false }
+  expect: { f.overwritten': false, f.conflictReported': true }
 }

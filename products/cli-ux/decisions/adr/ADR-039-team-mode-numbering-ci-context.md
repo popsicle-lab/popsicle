@@ -1,6 +1,7 @@
 # ADR-039 · 团队模式：编号权威、CI 证据与上下文层
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: ADR-042（Decision 1、2、5–7：团队模式改为客户端引擎 + 远程状态库，本机门禁可信）
 > **Date**: 2026-12-01
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-97（feature-arch-spec run 00000061）
