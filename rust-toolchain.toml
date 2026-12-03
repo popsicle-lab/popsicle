@@ -1,0 +1,5 @@
+# CI、Release 与本机用同一个 Rust 版本：跟随 stable 时新版 clippy 规则会让 CI 突然变红（PROJ-128、PROJ-129）。
+# 升级 Rust 时改这里，再修新规则报出的问题。
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
