@@ -49,7 +49,7 @@ fact_cite:
 
 ## 完成路径
 
-1. 建立隧道（Mac 上）：`ssh -N -L 4200:127.0.0.1:4200 dev@<开发机>`。
+1. 建立隧道（Mac 上）：`ssh -C -N -L 4200:127.0.0.1:4200 dev@<开发机>`（`-C` 压缩，快照小约 10 倍）。
 2. 在 checkout 根目录执行 `popsicle team connect http://127.0.0.1:4200 --token <令牌>`。
 3. `popsicle team status` 确认：服务端版本、表结构版本一致、延迟、同步状态。
 4. 照常工作：`issue create`、`issue start`、`doc create`、`doc check`、`pipeline stage complete`。每条命令前后自动同步阶段文档与证据。

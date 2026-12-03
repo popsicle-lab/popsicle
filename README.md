@@ -80,7 +80,7 @@ popsicle run note --run <run_id> "做到哪了"      # 租约过期后别的会�
 [`popsicle-team`](https://github.com/popsicle-lab/popsicle-team)（私有）：
 
 ```bash
-ssh -N -L 4200:127.0.0.1:4200 dev@<开发机>       # 服务端只监听 127.0.0.1
+ssh -C -N -L 4200:127.0.0.1:4200 dev@<开发机>    # 服务端只监听 127.0.0.1；-C 压缩
 popsicle team connect http://127.0.0.1:4200 --token <令牌>
 popsicle team status
 ```
