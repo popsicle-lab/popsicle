@@ -57,3 +57,4 @@ Popsicle maintains this block (`popsicle init`, project settings); write your ow
   `tests/golden/`) · `make intent` (Z3 over `products/`) · `make build-ui` (web UI embedded into the binary).
 - Where things live and the rules for decision records: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - Talk to the user in Chinese; keep code, commit messages and identifiers in English.
+- CI uses the latest stable Rust; verify clippy with `cargo +stable clippy --all-targets -- -Dwarnings` (the local default toolchain may be older).
