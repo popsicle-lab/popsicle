@@ -135,8 +135,17 @@ checks:
   unit:     {run: "make test"}
   accept:   {run: "<acceptance command>", evidence: "{evidence_dir}/report.json",
              assert: {field: gate.verdict, op: "!=", value: fail}}
+  accept-red: {run: "<acceptance command with intent accept run --expect fail>",
+               evidence: "{evidence_dir}/red-report.json",
+               assert: {field: gate.verdict, op: "==", value: pass}}
   contract: {skip: "<reason this project has no concept layer yet>"}
 ```
+
+`accept-red` gates the last stage of the spec pipelines (`feature-spec`, `feature-arch-spec`,
+`product-greenfield-spec`, `migration-slice-spec`): the acceptance tests generated before the
+implementation must all fail now (`intent accept run --expect fail`, intent-lang 0.4 or later; a
+test that already passes checks nothing new). `migration-preserve`, `doc-retro-spec` and
+`migration-bootstrap` do not gate on it: there the behavior already exists.
 
 An unbound name fails the gate; `popsicle doctor` lists unbound names. Delivery pipelines may not
 change `products/**/*.intent`, spec pipelines may not change `*.intent.bind.toml` (checked against

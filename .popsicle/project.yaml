@@ -17,5 +17,7 @@ checks:
     run: make intent
   accept:
     skip: 本仓库的需求还没有验收绑定
+  accept-red:
+    skip: 本仓库的需求还没有验收绑定
   contract:
     skip: 本仓库没有概念层

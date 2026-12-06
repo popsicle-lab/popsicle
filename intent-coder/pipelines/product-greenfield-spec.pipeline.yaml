@@ -65,11 +65,14 @@ stages:
 
   - name: intent-check
     description: >-
-      纯门禁阶段：引擎执行 spec（intent check 整目录）与 contract（概念层与代码的映射检查），不产文档。
+      纯门禁阶段：引擎执行 spec（intent check 整目录）、contract（概念层与代码的映射检查）
+      与 accept-red（红灯一步：实现之前生成的验收测试此刻应全部失败，项目通常绑定
+      `intent accept run … --expect fail`），不产文档。
     depends_on: [intent-spec]
     gate:
       - check: spec
       - check: contract
+      - check: accept-red
 
   - name: living-docs
     promotes: true
