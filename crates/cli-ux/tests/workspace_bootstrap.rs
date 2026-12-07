@@ -3,7 +3,6 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use cli_ux::global_config::{open_project_or_bootstrap, workspace_needs_bootstrap};
 use cli_ux::{bootstrap_workspace_at, WorkspaceDomain};
@@ -15,11 +14,7 @@ fn env_lock() -> MutexGuard<'static, ()> {
 }
 
 fn temp_dir(name: &str) -> PathBuf {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!("popsicle-bootstrap-{name}-{nanos}"));
+    let dir = cli_ux::test_support::unique_temp_path(&format!("bootstrap-{name}"));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("mkdir");
     dir

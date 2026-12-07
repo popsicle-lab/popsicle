@@ -23,13 +23,7 @@ fn install_intent_coder_module_from_repo_root() {
 
 #[test]
 fn install_intent_coder_module_embedded_without_repo_root() {
-    let root = std::env::temp_dir().join(format!(
-        "popsicle-embedded-module-{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = cli_ux::test_support::unique_temp_path("embedded-module");
     fs::create_dir_all(&root).expect("temp root");
     cli_ux::test_support::ensure_checkout(&root);
     let ws = Workspace::at(root.clone()).unwrap();

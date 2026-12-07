@@ -4,13 +4,7 @@
 use cli_ux::{install_intent_coder_module, Workspace};
 
 fn temp_ws() -> Workspace {
-    let root = std::env::temp_dir().join(format!(
-        "popsicle-guide-it-{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = cli_ux::test_support::unique_temp_path("guide-it");
     std::fs::create_dir_all(root.join(".popsicle/pipelines")).unwrap();
     cli_ux::test_support::ensure_checkout(&root);
     let ws = Workspace::at(root).unwrap();

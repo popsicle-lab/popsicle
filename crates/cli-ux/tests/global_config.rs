@@ -19,13 +19,7 @@ use cli_ux::workspace::binary_provenance_for;
 use cli_ux::{parse_cli, run_command_stateless, WorkspaceDomain};
 
 fn isolated_home() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "popsicle-global-test-{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let dir = cli_ux::test_support::unique_temp_path("global-test");
     fs::create_dir_all(&dir).unwrap();
     dir
 }

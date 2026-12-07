@@ -14,11 +14,7 @@ fn bin() -> &'static str {
 }
 
 fn temp_dir(tag: &str) -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!("popsicle-concurrency-{tag}-{nanos}"));
+    let dir = cli_ux::test_support::unique_temp_path(&format!("concurrency-{tag}"));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }

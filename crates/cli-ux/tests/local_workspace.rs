@@ -4,20 +4,12 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use cli_ux::{LocalWorkspace, StateBackend, Workspace};
 use storage::WorkspaceStore;
 
 fn temp_workspace() -> PathBuf {
-    use std::sync::atomic::{AtomicU32, Ordering};
-    static SEQ: AtomicU32 = AtomicU32::new(0);
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
-    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    let root = std::env::temp_dir().join(format!("popsicle-local-test-{nanos}-{seq}"));
+    let root = cli_ux::test_support::unique_temp_path("local-test");
     cli_ux::test_support::new_checkout_at(&root);
     write_pipeline(
         &root,
@@ -618,11 +610,7 @@ stages:
 
 #[test]
 fn fresh_workspace_uses_bundled_pipelines_and_numbers_from_one() {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
-    let root = std::env::temp_dir().join(format!("popsicle-bootstrap-test-{nanos}"));
+    let root = cli_ux::test_support::unique_temp_path("bootstrap-test");
     fs::create_dir_all(root.join("products/demo-proj")).expect("create fresh dir");
     cli_ux::test_support::ensure_checkout(&root);
 

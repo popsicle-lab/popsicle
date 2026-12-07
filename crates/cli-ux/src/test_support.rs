@@ -34,6 +34,13 @@ pub fn new_checkout(label: &str) -> PathBuf {
     root
 }
 
+/// `<temp>/popsicle-<label>-<unique id>`, not created. The id includes a
+/// per-process sequence number: the system clock on macOS only has microsecond
+/// resolution, so a timestamp alone repeats across tests running in parallel.
+pub fn unique_temp_path(label: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("popsicle-{label}-{}", unique_id()))
+}
+
 fn unique_id() -> String {
     static SEQ: AtomicUsize = AtomicUsize::new(0);
     let nanos = std::time::SystemTime::now()

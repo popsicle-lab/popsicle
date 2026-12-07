@@ -16,11 +16,7 @@ struct Ws {
 
 impl Ws {
     fn new(tag: &str, extra_config: &str) -> Self {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let base = std::env::temp_dir().join(format!("popsicle-promotion-{tag}-{nanos}"));
+        let base = cli_ux::test_support::unique_temp_path(&format!("promotion-{tag}"));
         let root = base.join("repo");
         let home = base.join("home");
         std::fs::create_dir_all(root.join("products/demo")).unwrap();

@@ -4,13 +4,7 @@ use cli_ux::{install_intent_coder_module, Workspace};
 
 #[test]
 fn resolve_pipeline_prefers_live_intent_coder_in_dogfood_layout() {
-    let root = std::env::temp_dir().join(format!(
-        "popsicle-wf-live-pipe-{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = cli_ux::test_support::unique_temp_path("wf-live-pipe");
     std::fs::create_dir_all(root.join("intent-coder/pipelines")).unwrap();
     std::fs::create_dir_all(root.join(".popsicle/pipelines")).unwrap();
     std::fs::create_dir_all(root.join(".popsicle")).unwrap();

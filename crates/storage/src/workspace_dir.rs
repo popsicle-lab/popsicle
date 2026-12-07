@@ -69,14 +69,7 @@ mod tests {
     use super::*;
 
     fn checkout(yaml: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "storage-wsdir-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let dir = crate::test_dirs::unique_dir("wsdir");
         std::fs::create_dir_all(dir.join(".popsicle")).unwrap();
         std::fs::write(dir.join(PROJECT_CONFIG_REL), yaml).unwrap();
         dir

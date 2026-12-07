@@ -13,6 +13,9 @@ pub mod time;
 mod workspace;
 pub mod workspace_dir;
 
+#[cfg(test)]
+mod test_dirs;
+
 pub use document_row::DocumentRow;
 pub use memory_store::{MemoryDocumentStore, StoreError};
 pub use ops::{schema_version, Remote, RunSnapshot, StateRead, StateWrite, StoreOp};

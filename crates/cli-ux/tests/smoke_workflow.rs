@@ -12,21 +12,13 @@ fn bin() -> &'static str {
 }
 
 fn temp_workspace() -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let root = std::env::temp_dir().join(format!("popsicle-smoke-{nanos}"));
+    let root = cli_ux::test_support::unique_temp_path("smoke");
     std::fs::create_dir_all(root.join("products/smoke-spec")).expect("product dir");
     root
 }
 
 fn isolated_home() -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let home = std::env::temp_dir().join(format!("popsicle-smoke-home-{nanos}"));
+    let home = cli_ux::test_support::unique_temp_path("smoke-home");
     std::fs::create_dir_all(&home).expect("isolated POPSICLE_HOME");
     home
 }
