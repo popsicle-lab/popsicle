@@ -24,7 +24,8 @@ intent RenderTopLevelHelp(c: CommandSurface) {
   ensure c.exposesSync' == false
 }
 
+// 前状态也受 RemovedCommandsStayRemoved 约束：任何状态下都不暴露已删除的命令。
 example RenderTopLevelHelp "removed 命令不出现在顶层 help" {
-  given:  { c.exposesChecklist: true, c.exposesItem: true, c.exposesSync: true }
+  given:  { c.exposesChecklist: false, c.exposesItem: false, c.exposesSync: false }
   expect: { c.exposesChecklist': false, c.exposesItem': false, c.exposesSync': false }
 }

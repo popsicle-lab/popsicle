@@ -3,8 +3,8 @@
 > **Layer**: L2（用户可见行为）
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
-> **Last-Updated**: 2026-12-03
-> **Last-Decision-Ref**: PDR-013（PROJ-124 团队模式：远程状态库）
+> **Last-Updated**: 2026-12-08
+> **Last-Decision-Ref**: PDR-014（PROJ-4 阶段完成只认引擎能检查的判据）
 
 ## 一行用途
 
@@ -31,7 +31,7 @@
 > 5 个旅程阶段的入口（v0.2 任务图）。具体 task 文件由 prd-writer 写到 `tasks/<stage>/` 下。
 
 - [Onboarding](tasks/onboarding/) — 初始化、从 Release 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（7 task）
-- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**（12 task）
+- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**（13 task）
 - [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（1 task）
 - [Admin](tasks/admin/) — 低频维护命令（1 task）
 - [Lifecycle](tasks/lifecycle/) — 旧命令裁剪与迁出确认（1 task）
@@ -64,6 +64,7 @@
 - ADR-021：Issue `product_id` 用户面字段，`--product` CLI/UI（PROJ-38）。
 - PDR-008：协作与多会话——个人版开源（MIT）/ 团队版商业（`popsicle-team` 私有仓库）；双仓库、一套 API 两种实现；状态外移到 `~/.popsicle/workspaces/<workspace_id>/`；会话/阶段认领/worktree；`popsicle context` 生成项目进度；网页 UI（`ui/` 经 `popsicle serve` 提供）；个人版单机、不做向前兼容（PROJ-97，ADR-033–039）。
 - PDR-013 / ADR-042：团队模式——引擎留在客户端（门禁在本机 checkout 跑且可信），服务端（`popsicle-team`，SQLite，每 workspace 一库）托管状态库与阶段文档/证据；存储操作清单单一来源、远程事务（BEGIN IMMEDIATE + 30 秒租约）、表结构版本必须一致、状态文件按基线 sha 同步并报冲突；`popsicle team connect/status/resolve/disconnect`；不可达即报错（PROJ-124）。
+- PDR-014：阶段完成只认引擎能检查的判据——技能 `artifacts[].lands_at` 声明必须落进 `products/` 的产物（PDR、RFC、ADR），`stage complete` 核对有匹配路径且由本 run 改动的文件；删除引擎从不读取的 `hooks`、自评质量分与只能自勾的清单项；代拟的用户输入须标注；AGENTS.md 区块写明 delegate-dangerous 边界与遇阻处理（PROJ-4）。
 
 ## Open Questions
 - `sync` 不进 IDD 主路径；是否 hibernate 或独立 product 另开 PDR。

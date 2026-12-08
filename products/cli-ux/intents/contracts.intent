@@ -36,6 +36,7 @@ goal "CLI shell delegates domain behavior to domain crates" {
     WebApprovalGoesThroughStageComplete,
     GuideServesReferenceFromBinary,
     AgentsMdManagedRegionSynced,
+    StageCompleteRequiresLandedArtifacts,
     SelfHostSmokeUsesCurrentWorkspaceBinary
   ]
 }

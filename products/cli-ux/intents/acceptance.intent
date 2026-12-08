@@ -419,6 +419,31 @@ intent AgentsMdManagedRegionSynced(r: AgentsMdSyncResult) {
   ensure r.sameTemplateForRepoAndInit' == true
 }
 
+type StageLanding {
+  declared: Int    // 本阶段技能里带 lands_at 的产物数
+  landed: Int      // 其中有匹配路径、且由本 run 新增或改动的文件的产物数
+  completed: Bool
+}
+
+// ---- Block 24 ----
+// task:          T-CU-0026
+// pdr:           PDR-014
+// journey_stage: daily-ops
+// source:        PDR-014 § Intent Mapping row 1
+// query_anchors:
+//   - "stage complete 报 landing 是什么意思，要补什么？"
+//   - "阶段文档写完了，RFC / PDR / ADR 还要放到哪里？"
+//   - "怎么在开工前就知道这个阶段必须交哪些文件？"
+@source("PDR-014", section: "Intent Mapping row 1")
+@tobe
+@doc("技能声明了 lands_at 的产物没有全部由本 run 落到匹配路径时，stage complete 必须失败")
+intent StageCompleteRequiresLandedArtifacts(s: StageLanding) {
+  modifies s.completed
+  require counted: s.declared >= 0 && s.landed >= 0 && s.landed <= s.declared
+  require landed: s.landed == s.declared else reject
+  ensure done: s.completed' == true
+}
+
 // ---- Examples（strict S0002；Bool 结果类型取 false→true 验收路径）----
 
 example InitShowsNextStep "InitShowsNextStep 验收路径" {
@@ -519,4 +544,9 @@ example GuideServesReferenceFromBinary "GuideServesReferenceFromBinary 验收路
 example AgentsMdManagedRegionSynced "AgentsMdManagedRegionSynced 验收路径" {
   given:  { r.managedRegionReplaced: false, r.userContentKept: false, r.sameTemplateForRepoAndInit: false }
   expect: { r.managedRegionReplaced': true, r.userContentKept': true, r.sameTemplateForRepoAndInit': true }
+}
+
+example StageCompleteRequiresLandedArtifacts "PDR 与 task 都已由本 run 落盘，prd 阶段可完成" {
+  given:  { s.declared: 1, s.landed: 1, s.completed: false }
+  expect: { s.completed': true }
 }

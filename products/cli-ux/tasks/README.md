@@ -40,6 +40,7 @@
 | T-CU-0023 | daily-ops | 在网页首页处理需要我的事项（待办与审批） | InboxListsActionableItems / WebApprovalGoesThroughStageComplete |
 | T-CU-0024 | daily-ops | 用 popsicle guide 查命令、pipeline 与技能目录 | GuideServesReferenceFromBinary / AgentsMdManagedRegionSynced |
 | T-CU-0025 | daily-ops | 两台机器同时推进同一个 workspace（团队模式） | CollabI14–I18（collaboration.intent） |
+| T-CU-0026 | daily-ops | 完成 prd / rfc / adr 阶段时核对产物已落到 products/ | StageCompleteRequiresLandedArtifacts |
 
 ## 命名约定
 

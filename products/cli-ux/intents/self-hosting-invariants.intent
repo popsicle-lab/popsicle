@@ -21,7 +21,8 @@ intent SelfHostSmokeUsesCurrentWorkspaceBinary(u: WorkflowBinaryUse) {
   ensure u.usedSystemBinary' == false
 }
 
+// 前状态也受 WorkflowSmokeDoesNotDependOnParentBinary 约束：smoke 从不用父目录或系统里的二进制。
 example SelfHostSmokeUsesCurrentWorkspaceBinary "smoke 用当前工作区二进制" {
-  given:  { u.usedParentBinary: true, u.usedSystemBinary: true }
+  given:  { u.usedParentBinary: false, u.usedSystemBinary: false }
   expect: { u.usedParentBinary': false, u.usedSystemBinary': false }
 }
