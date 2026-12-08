@@ -12,4 +12,4 @@
 
 更新：在 intent-lang 发版后把三份 `SKILL.md` 复制过来，并改下面的版本行。
 
-intent-lang: 0.4.0 (44d5fab)
+intent-lang: 0.5.0 (c9d569a)
