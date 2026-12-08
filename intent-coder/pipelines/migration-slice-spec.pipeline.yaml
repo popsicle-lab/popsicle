@@ -36,7 +36,7 @@ stages:
     skill: prd-writer
     description: >-
       任务图五件套：PRD overview + N 份 task + tasks/README + <域>.intent
-      种子 + PDR 骨架。质量评分 ≥ 90 才放行。
+      种子 + PDR 骨架。PDR 写进 products/，阶段完成时引擎核对。
     depends_on: [debate]
     requires_approval: true
 

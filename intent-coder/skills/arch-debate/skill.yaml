@@ -40,7 +40,7 @@ artifacts:
   - type: rfc-draft
     template: templates/rfc-draft.md
     file_pattern: "{slug}.rfc-draft.md"
-    description: "辩论收敛产出的 RFC 草稿——尚未通过 rfc-writer 的质量评分，仅作下游输入。含 <域>.intent 候选 + ADR 候选清单。"
+    description: "辩论收敛产出的 RFC 草稿——尚未经 rfc-writer 自查成稿，仅作下游输入。含 <域>.intent 候选 + ADR 候选清单。"
 
   - type: tech-decision-matrix
     template: templates/tech-decision-matrix.md
@@ -117,11 +117,15 @@ prompts:
     - [ ] 事实基状态已记录（legacy→已读 api-contracts + risk 或已警告；greenfield→已读 PRD/Product Brief）
     - [ ] 技术角色阵容确定（4-6 人，含 ARCH + 约束代言 + 实现专家）
     - [ ] 用户置信度已设置
-    - [ ] **已展示 setup 摘要并取得 `start` 确认**
+    - [ ] 用户的 `start` 确认已原文记录；无人值守时代拟的确认已标 `【模拟输入】`
 
   debating: |
     辩论已启动。严格按 4 个 Phase 推进，**每个 Phase 结束强制暂停等用户回复**。
-    禁止一条消息跨多个 Phase、禁止替用户答「继续」、禁止跳过暂停点。
+    禁止一条消息跨多个 Phase、有用户在场时禁止替用户答「继续」、禁止跳过暂停点。
+
+    **无人值守**（delegate 模式，没有用户在场回复）时：可以代拟回复继续推进，但代拟的每一条都标
+    `【模拟输入】`，不得写成用户的原话或决定；debate-record 的 Setup 与各 Phase 小结写明哪些是模拟输入，
+    依赖模拟输入的结论在下游文档里同样标注，run 结束时汇总给用户复核。
 
     ## Phase 流程
 
@@ -190,17 +194,4 @@ prompts:
     - [ ] 每个数字/LoC/模块名引用可追溯到 fact-extraction-report / api-contracts（legacy）或 PRD/Product Brief（greenfield）
     - [ ] tech-decision-matrix 维度由角色提出且权重明示（如适用）
     - [ ] 三份 artifact 的 Topic 一致
-    - [ ] **已展示三份产出并取得 `approve` 确认**
-
-hooks:
-  post_complete:
-    - description: "建议下游 skill"
-      message: |
-        ✅ 架构辩论结束，三份 artifact 已产出。建议下一步：
-
-        1. 把 `{slug}.rfc-draft.md` 交给 **rfc-writer**，打磨成正式 RFC +
-           ARCHITECTURE.md 增量 + <域>.intent 种子 + ADR 骨架。
-        2. 若标了「需要 CADR」（触及 charter 铁律 / Layer Map），先走 charter 修订
-           流程（CADR），再继续 rfc-writer。
-        3. 收敛产出的 ADR 候选会在 rfc-writer 产出骨架、由 **adr-writer** 固化为
-           Accepted 后，才解锁 <域>.intent 种子的收紧。
+    - [ ] 用户的 `approve` 确认已原文记录；无人值守时代拟的确认已标 `【模拟输入】`

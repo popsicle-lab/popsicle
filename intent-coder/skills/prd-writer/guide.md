@@ -250,14 +250,17 @@ prd-writer 在 README 健康度统计表里只填表头和已知数据，未知�
 
 **fact-extraction-report 不存在**：
 - legacy 模式：task 中所有「数字 / 模块名 / 风险条目」改写为「[未经事实基验证]」标记，
-  质量评分扣 IDD 适配度的相应分数
-- greenfield 模式：不因缺 fact report 扣分；引用 Product Brief，超出 brief 的
+  在 self-check 里列为 IDD 适配度的未满足项
+- greenfield 模式：缺 fact report 不算未满足项；引用 Product Brief，超出 brief 的
   市场、成本、风险判断标 `[假设]` / `[待验证]`
 
-**PRD 评分一直 < 90**：
-- 第一次低分：列改进项退回 drafting
-- 第二次低分：进入 **task 级改进对话**（逐 task 问用户怎么改）
-- 第三次低分：建议用户接受 `Status: Draft (quality bypass)` 落地
+**self-check 反复有未满足项**：
+- 第一次：列改进项退回 drafting
+- 第二次：进入 **task 级改进对话**（逐 task 问用户怎么改；无人值守时把改法写进 PDR 的待确认项）
+
+**上游含 `【模拟输入】`**（无人值守时 debate 代拟的回复）：
+- 依赖它的结论照常写，但在 PDR 列为「待用户复核」，Status 保持 `Proposed`；
+- prd-overview 的 Risk 段写明哪些 task 建立在模拟输入上。
 
 **target_product 的 tasks/ 目录不存在**：
 - legacy 模式：这说明 project-init 还没用 v0.2 的 Scaffolding Manifest 跑过；警告用户
@@ -296,7 +299,7 @@ popsicle tool run mermaid-diagram action=validate path=products/<product>/tasks/
 
 - **`../../tools/mermaid-diagram/guide.md`** —— Mermaid tool 技能（`tool run mermaid-diagram action=guide`）
 - **`references/task-organization.md`** —— 5 个旅程阶段定义 + 命名双轨制 + 反模式
-- **`references/quality-rubric.md`** —— 5 维度评分细则（v0.2 加 AI 可消化度）
+- **`references/quality-rubric.md`** —— 5 维度自查细则（v0.2 加 AI 可消化度）
 - **`references/charter-compliance.md`** —— charter 四条铁律在 PRD 起草中的实操
 
 ### 上游 artifact
@@ -306,6 +309,19 @@ popsicle tool run mermaid-diagram action=validate path=products/<product>/tasks/
 - **`{slug}.fact-extraction-report.md`** —— legacy 模式的数字 / 模块名引用源
 - **`{slug}.project-init-plan.md`** —— legacy 模式的 target product 锁定
 - **Product Brief** —— greenfield 模式的目标用户、范围、硬约束依据
+
+### 阶段完成之后
+
+阶段完成时引擎只核对 PDR 已由本 run 写进 `products/<target_product>/decisions/pdr/`（`lands_at`）。其余落地步骤：
+
+1. **Task 文件**：N 份 task 文件放进 `products/<target_product>/tasks/<journey_stage>/`。
+2. **PRODUCT.md 顶层合并**：prd-overview 的 Problem Statement / Success Metrics / User Intents Catalog / Intents Catalog
+   合并到 `products/<target_product>/PRODUCT.md` 对应段落，引用 `PDR-{id}`（charter 第 3 条铁律）。
+3. **PDR 审批**：评审通过后把 Status 改为 `Accepted`——此后永不修改（charter 第 2 条铁律）。
+4. **Intent 种子**：交给 intent-spec 阶段收紧，合并到 `products/<target_product>/intents/<域>.intent`（block 名与 task_id 双射）。
+5. **有 <域>.intent 契约候选**：先走 arch-debate / rfc-writer 落 ADR，再回来补 PDR Intent Impact 表的 contracts 行。
+6. **跨 product 旅程**：检查 `docs/user-journeys/J-XXXX-*.md` 是否要把新 task 加进 Stages 表。
+7. **tasks/README.md 健康度**：由 living-doc-author 阶段刷新。
 
 ### 下游 hand-off
 

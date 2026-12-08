@@ -167,8 +167,3 @@ prompts:
     要求顶层 report 满足 `checklist_complete:Extraction Checklist`）。
 
     完整提示词：popsicle prompt fact-extractor --state drafting --run {run_id}
-
-hooks:
-  on_enter: null
-  on_artifact_created: null
-  on_complete: null

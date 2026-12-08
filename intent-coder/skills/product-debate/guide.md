@@ -10,7 +10,7 @@
 为一个 product slice 跑一场**有结构、有事实基或简报基、有审计轨迹**的多角色产品辩论，
 在 PRD 落地之前充分暴露盲点、探索方案空间。
 
-产出的 `prd-draft.md` 直接喂给 `prd-writer` skill 做质量评分和最终成稿；
+产出的 `prd-draft.md` 直接喂给 `prd-writer` skill 做自查和最终成稿；
 `debate-record.md` 永久存档作为「为什么这样决定」的证据。
 
 ## 核心理念：Simulate, don't orchestrate
@@ -121,6 +121,11 @@ agent 只能瞎猜。
 **实操**：每个 Phase 的最后一句话**一定是问句**，问句之后立即结束输出。下次用户
 说话之前你不要再生成任何内容。
 
+**无人值守时**（delegate 模式，没有用户在场回复）：可以代拟回复继续推进，但每一条代拟内容都标
+`【模拟输入】`，不得写成用户的原话或决定。debate-record 的 Setup 与各 Phase 小结写明哪些是模拟输入；
+prd-draft 里依赖模拟输入的结论同样标注，prd-writer 把它们列进 PDR 的待用户复核项；run 结束时把全部
+模拟输入汇总给用户。代批阶段完成不等于代替用户回答暂停点。
+
 ## 角色阵容与置信度联动
 
 | 置信度 | 角色数 | 角色对用户的态度 |
@@ -174,13 +179,16 @@ agent 只能瞎猜。
 |---|---|---|
 | 方案空间探索 | ✅ 主要工作 | ❌ |
 | 多角色冲突暴露 | ✅ 主要工作 | ❌ |
-| PRD 质量评分（90+）| ❌ | ✅ 主要工作 |
+| PRD 自查与成稿 | ❌ | ✅ 主要工作 |
 | 验收标准结构化 | 草稿级 | ✅ 主要工作 |
 | 提取 <域>.intent 种子 | 标注 intent 层 | ✅ 实际生成 |
 | 配套 PDR 骨架 | ❌ | ✅ 主要工作 |
 | Decision-Ref 链接 | 标注「需要 PDR」 | ✅ 实际分配 PDR ID |
 
 你**不需要**做 prd-writer 的事——把好的 prd-draft 交付出去，停在那里。
+
+辩论结束之后：debate-record 标了「需要 ADR」或「需要 CADR」时，先走 arch-debate / rfc-writer，再让 prd-writer 引用最终的
+ADR ID；用户在 Phase 4 推翻多数角色意见且没给充分理由时，建议冷静 24 小时后重读 debate-record 再进入 prd-writer。
 
 ## 辩论持久化（可选）
 

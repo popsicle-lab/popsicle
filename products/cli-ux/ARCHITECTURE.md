@@ -55,6 +55,8 @@ cli-ux (bin: popsicle)
 | `products/cli-ux/decisions/adr/ADR-028-intent-coder-unified-resolution.md` | 数据源统一 cutover | Accepted |
 | `crates/cli-ux/src/pipeline_taxonomy.rs` | Pipeline canonical 名 + alias 解析 | cutover-done（ADR-029）|
 | `crates/cli-ux/src/pipeline_gate.rs` | migration-slice-delivery / fix-regression 门禁 | cutover-done（ADR-029）|
+| `crates/cli-ux/src/workspace.rs` `require_landed_artifacts` · `crates/cli-ux/src/gate.rs` `any_file_matches` | `stage complete` 核对技能 `artifacts[].lands_at` 声明的落盘产物（本 run 写的匹配文件；无 git 基线时只核对存在）；`pipeline next` 列出 `lands_at` | implemented（PDR-014）|
+| `crates/skill-runtime/src/loader.rs` `SkillArtifact.lands_at` | 技能产物的落盘路径模式（`{product}`、`*`、`**`） | implemented（PDR-014）|
 | `intent-coder/pipelines/*.pipeline.yaml` | 域前缀 canonical pipeline 定义 | cutover-done（ADR-029）|
 | `products/cli-ux/decisions/adr/ADR-029-pipeline-naming-taxonomy.md` | Pipeline 命名 taxonomy cutover | Accepted |
 | `products/cli-ux/decisions/adr/ADR-030-pipeline-name-backfill.md` | backfill CLI + 活文档清理 | Accepted |

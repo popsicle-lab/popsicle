@@ -36,7 +36,7 @@ artifacts:
   - type: prd-draft
     template: templates/prd-draft.md
     file_pattern: "{slug}.prd-draft.md"
-    description: "辩论收敛产出的 PRD 草稿——尚未通过 prd-writer 的质量评分，仅作为下游 skill 的输入"
+    description: "辩论收敛产出的 PRD 草稿——尚未经 prd-writer 自查成稿，仅作为下游 skill 的输入"
 
   - type: decision-matrix
     template: templates/decision-matrix.md
@@ -134,7 +134,7 @@ prompts:
     - [ ] 事实基 / 简报基已记录（legacy → fact report 状态；greenfield → product brief）
     - [ ] 角色阵容确定（4-6 人，含 PM + 用户代言人 + 约束专家）
     - [ ] 用户置信度已设置（1-5）
-    - [ ] **已向用户展示完整 setup 摘要并取得 `start` 确认**
+    - [ ] 用户的 `start` 确认已原文记录；无人值守时代拟的确认已标 `【模拟输入】`
 
   debating: |
     辩论已启动。本状态下你严格按 4 个 Phase 推进，**每个 Phase 结束强制暂停**。
@@ -154,8 +154,12 @@ prompts:
 
     禁止：
     - ❌ 一条消息输出多个 Phase
-    - ❌ 自己替用户回答「继续」然后推进
+    - ❌ 有用户在场时自己替用户回答「继续」然后推进
     - ❌ 跳过暂停点
+
+    **无人值守**（delegate 模式，没有用户在场回复）时：可以代拟回复继续推进，但代拟的每一条都标
+    `【模拟输入】`，不得写成用户的原话或决定；debate-record 的 Setup 与各 Phase 小结写明哪些是模拟输入，
+    依赖模拟输入的结论在下游文档里同样标注，run 结束时汇总给用户复核。
 
     ## Phase 流程
 
@@ -253,20 +257,4 @@ prompts:
     - [ ] prd-draft 的每个数字 / LoC / 模块名引用都能追溯到 fact-extraction-report（legacy）或 Product Brief（greenfield）
     - [ ] decision-matrix 的维度由角色提出且权重明示（如适用）
     - [ ] 三份 artifact 的 `Topic` 字段一致
-    - [ ] **已向用户展示三份产出并取得 `approve` 确认**
-
-hooks:
-  post_complete:
-    - description: "建议下游 skill"
-      message: |
-        ✅ 辩论结束，三份 artifact 已产出。建议下一步：
-
-        1. 把 `{slug}.prd-draft.md` 交给 **prd-writer** skill，做质量评分迭代到
-           可发布水准，并产出配套的 域文件 `<域>.intent` 种子和 PDR 骨架。
-
-        2. 如果辩论涉及重大技术选型或架构变更（debate-record 中已标注「需要 ADR」
-           或「需要 CADR」），先跑你自带的 **arch-debate** / **rfc-writer**，
-           再回头让 prd-writer 引用最终的 ADR ID。
-
-        3. 如果用户在 Phase 4 推翻了多数角色意见且未给充分理由，建议在
-           **24 小时冷静期**后重读 debate-record 再决定是否进入 prd-writer。
+    - [ ] 用户的 `approve` 确认已原文记录；无人值守时代拟的确认已标 `【模拟输入】`

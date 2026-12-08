@@ -78,8 +78,3 @@ prompts:
     - **数字/状态一律读 baseline.yaml**，不臆造 pass。读不到写 `?` 并列进 Gaps。
     - 矩阵拟覆盖/更新 `migration/traceability.md`——写清哪些行新增/变更。
     - 缺口段 (`Gaps`) 是本 skill 的价值所在：把结构化缺口显式列出交人跟进，别掩盖。
-
-hooks:
-  on_enter: null
-  on_artifact_created: null
-  on_complete: null

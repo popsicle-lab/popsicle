@@ -21,7 +21,7 @@ query_anchors:
 
 # RFC: {title}
 
-> 正式技术设计文档。由 rfc-writer 从 arch-debate 的 rfc-draft 打磨而来，质量评分 ≥ 90。
+> 正式技术设计文档。由 rfc-writer 从 arch-debate 的 rfc-draft 打磨而来，逐项自查后成稿。
 > 现在时书写——本文 § File Manifest 列出的段落可直接合并进 ARCHITECTURE.md。
 >
 > **持久归宿（#15）**：本 RFC 交付后**必须**落到
@@ -140,7 +140,7 @@ sequenceDiagram
 
 ## Quality Checklist
 
-- [ ] 四维度已评分，总分 ≥ 90（或 bypass 理由已记录）
+- [ ] 四个维度逐项自查，未满足项已修完
 - [ ] `{slug}.<域>.intent` 能 `intent check`（goal 块合法、0 VC）
 - [ ] 无性能/时延误塞进 contracts（D2）
 - [ ] File Manifest 与 ADR Consequences 镜像一致

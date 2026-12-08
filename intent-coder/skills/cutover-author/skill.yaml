@@ -98,8 +98,3 @@ prompts:
     呈报切流 ADR + progress/traceability 变更。用户批准后：
     - ADR Status → Accepted
     - 本 skill completed
-
-hooks:
-  on_enter: null
-  on_artifact_created: null
-  on_complete: null

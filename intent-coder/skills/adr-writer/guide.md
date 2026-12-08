@@ -48,6 +48,10 @@ intent-spec-writer →（收紧进 acceptance/invariants）→ intent-check 门�
 - `{slug}.adr-finalization-report.md` — 固化检查 + 解锁动作 + 移交工单 + Intent Impact 核对
 - `{slug}.contracts-unlocked.intent` — 解锁后的 contracts 种子（能 `intent check`，0 VC），
   交 intent-spec-writer
+- 固化后的 ADR 本身写进 `products/<p>/decisions/adr/`（跨产品决策写 `docs/decisions/adr/`）；阶段完成时引擎核对本 run 写了它（`lands_at`）。
+
+阶段完成之后：intent-spec-writer 按解锁清单把契约逻辑收紧进 acceptance / invariants，`intent-check` 门禁过 Z3 闸，
+living-doc-author 刷新 ARCHITECTURE.md 现状与反向引用。
 
 ## RFC-inline-ADR 模式（S4 / #17：避免双文档自我复述）
 

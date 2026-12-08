@@ -77,6 +77,12 @@
   → 记录失败继续，事后重跑 sync；外部 writer 模块按其自身说明安装
 - **铺骨架到一半，用户对 product 清单不满** → **停**。回滚到 surveying 状态。**不要部分铺骨架。**
 
+## 完成之后
+
+1. 在 `legacy/<name>` 上跑 `fact-extractor` 产基线（输出到 `docs/baseline/<today>/`）。
+2. 基线完成后，首切片 product 用 PRD writer 填 `products/<slice>/PRODUCT.md`。
+3. 首切片走完 PRFC → PDR → PRODUCT.md 一个完整周期之前，不写其他 product 的内容：首切片是其余切片照抄的范本。
+
 ## 输出格式约定
 
 两个 artifact（`project-init-plan` 和 `doc-architecture-charter`）都以各自的 checklist 结尾。计划里的 checklist 是 workflow guard 在允许进入 scaffolding 之前会校验的那一份。

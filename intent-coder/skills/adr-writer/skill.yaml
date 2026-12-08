@@ -28,6 +28,12 @@ inputs:
     relevance: medium
 
 artifacts:
+  - type: adr
+    lands_at:
+      - "products/{product}/decisions/adr/ADR-*.md"
+      - "docs/decisions/adr/*.md"
+    description: "固化后的 ADR 本身（Status: Accepted）：写进 `products/{p}/decisions/adr/`（跨产品决策写 `docs/decisions/adr/`）；stage complete 核对本 run 写了这个文件。"
+
   - type: adr-finalization-report
     template: templates/adr-finalization-report.md
     file_pattern: "{slug}.adr-finalization-report.md"
@@ -110,7 +116,6 @@ prompts:
 
     ## 检查清单
     - [ ] ADR Status 已改 Accepted，审批信息已填
-    - [ ] ADR 已（建议）落盘到 decisions/adr/
     - [ ] contracts 种子的 [Awaiting] 已解锁为 [Accepted]
     - [ ] 已列出移交 intent-spec-writer 的逻辑保证收紧清单
     - [ ] 未自行收紧 contracts（保持职责单一）
@@ -120,13 +125,3 @@ prompts:
     把固化后的 ADR（Accepted）+ `{slug}.contracts-unlocked.intent` + 报告呈给用户。
     说明下一步：交 **intent-spec-writer** 按解锁清单把契约逻辑收紧进
     acceptance/invariants，再跑 **`intent-check` 门禁阶段**（引擎执行 `spec` 检查） 过 Z3 闸。
-
-hooks:
-  post_complete:
-    - description: "落盘指引"
-      message: |
-        ✅ ADR 已固化为 Accepted，contracts 种子已解锁。建议下一步：
-        1. 把 `{slug}.contracts-unlocked.intent` 的「可收紧逻辑保证」清单交给
-           **intent-spec-writer**，收紧进 products/{p}/intents/{acceptance,invariants}.intent。
-        2. 收紧合并后跑 **`intent-check` 门禁阶段**（引擎执行 `spec` 检查） 过 Z3 闸。
-        3. 跑 **living-doc-author --target all** 刷新 ARCHITECTURE.md 现状与反向引用。

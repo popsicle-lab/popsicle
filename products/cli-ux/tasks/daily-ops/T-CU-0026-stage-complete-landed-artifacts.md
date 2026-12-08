@@ -7,7 +7,7 @@ audience: ["ai-coding-agent", "maintainer"]
 task_type: 操作指南
 decision_ref: PDR-014
 last_updated: 2026-12-08
-last_verified: ~
+last_verified: 2026-12-08
 intent_kind: validate
 involved_features: ["pipeline", "stage", "skill.yaml", "intent-coder"]
 prerequisites:

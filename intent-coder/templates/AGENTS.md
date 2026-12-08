@@ -19,13 +19,19 @@ Popsicle maintains this block (`popsicle init`, project settings); write your ow
 - Never write code outside a run. Delivery pipelines must not edit `products/**/*.intent`; spec pipelines must not edit
   `*.intent.bind.toml`.
 - Stage gates (`gate:` checks such as the unit tests) run on every `stage complete`, in every approval mode; fix the cause.
-- Approval follows the project preference below (`manual` / `auto` / `delegate-dangerous`).
+- `stage complete` also checks landed artifacts: an artifact whose skill declares `lands_at` (listed by `pipeline next`)
+  must be written to a matching path in the repository by this run, not only to the stage document.
+- Approval follows the project preference below (`manual` / `auto` / `delegate-dangerous`). It covers completing stages
+  only, never answering for the user: an input, a pause-point reply or a confirmation the user did not give is written
+  as simulated input (`【模拟输入】`) and listed for the user when the run ends; a dangerous stage's `--confirm` is the
+  user's to add.
+- When blocked (a gate fails, a command refuses, a write conflicts), report the cause and the fix to the user. Do not
+  open another issue in its place, edit `.popsicle/project.yaml` to get past a check, or switch tools to get around it.
 - Documents need real content: placeholders fail `doc check`; never invent `[TBD]` facts.
 - Parallel work: `popsicle session start --label <name>`, `export POPSICLE_SESSION=<id>`, then
   `popsicle pipeline claim --run <id> --stage <stage>` before working; `popsicle run note --run <id> "…"` leaves progress
   for whoever continues; `popsicle pipeline release …` before asking a human to approve.
-- Telemetry (fail-open): at least one `gen_ai.chat` per stage and `popsicle.run.score` after `doc check` passes —
-  `popsicle tool run telemetry action=guide`.
+- Telemetry (fail-open): at least one `gen_ai.chat` per stage — `popsicle tool run telemetry action=guide`.
 
 ## Reference
 

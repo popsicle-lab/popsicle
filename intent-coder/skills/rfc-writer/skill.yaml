@@ -1,5 +1,5 @@
 name: rfc-writer
-description: 把 arch-debate 的 rfc-draft 打磨成可落地的技术设计三件套——正式 RFC（含 ARCHITECTURE.md 顶层增量清单）+ <域>.intent 种子（`[Awaiting ADR]` 状态）+ ADR 骨架（Status 为 Proposed）。支持 legacy-fact-baseline（fact-extractor/api-contracts）和 greenfield-architecture-brief（PRD/Product Brief + 待验证假设）。是产品侧 `prd-writer` 的技术侧对称体。质量评分 ≥ 90 才放行。
+description: 把 arch-debate 的 rfc-draft 打磨成可落地的技术设计三件套——正式 RFC（含 ARCHITECTURE.md 顶层增量清单）+ <域>.intent 种子（`[Awaiting ADR]` 状态）+ ADR 骨架（Status 为 Proposed）。支持 legacy-fact-baseline（fact-extractor/api-contracts）和 greenfield-architecture-brief（PRD/Product Brief + 待验证假设）。是产品侧 `prd-writer` 的技术侧对称体。RFC 直接写进 products/，阶段完成时由引擎核对。
 version: "0.1.0"
 
 # rfc-writer 是「技术契约位」的第二个 skill（Phase 3 内置）。在 arch-debate 把架构
@@ -31,7 +31,9 @@ artifacts:
   - type: rfc
     template: templates/rfc.md
     file_pattern: "{slug}.rfc.md"
-    description: "正式 RFC 技术设计文档 + ARCHITECTURE.md 顶层增量清单（File Manifest）。落地时按 Manifest 合并到 products/{p}/ARCHITECTURE.md。**交付后必须落成 products/{p}/proposals/<lifecycle>/RFC-NNNN-{slug}.md 持久归宿并与 ADR 双向回链（#15）**，不可只停在流水线临时 artifacts。"
+    lands_at:
+      - "products/{product}/proposals/*/RFC-*.md"
+    description: "正式 RFC 技术设计文档 + ARCHITECTURE.md 顶层增量清单（File Manifest）。写进 `products/{p}/proposals/<lifecycle>/RFC-NNNN-{slug}.md`（号 = proposals/ 现有最大 +1），与 ADR 双向回链（#15）；stage complete 核对本 run 写了这个文件。落地时按 Manifest 合并到 products/{p}/ARCHITECTURE.md。"
 
   - type: contracts-intent-seed
     template: templates/contracts-intent-seed.intent
@@ -56,11 +58,11 @@ workflow:
     drafting:
       description: "起草三件套（RFC + contracts 种子 + ADR 骨架）。它们同生共死，任何修改要同步。"
       transitions:
-        - to: scoring
-          action: ready-to-score
+        - to: self-check
+          action: ready-to-check
 
-    scoring:
-      description: "对 RFC 主稿做质量评分（4 维度共 100 分，目标 ≥ 90）。低于阈值退回 drafting。"
+    self-check:
+      description: "按四个维度逐项自查 RFC 主稿，列出未满足项与修法；不打分。有未满足项退回 drafting。"
       transitions:
         - to: drafting
           action: refine
@@ -140,22 +142,20 @@ prompts:
     - Consequences 精确到文件（ARCHITECTURE.md 段落 / <域>.intent block / 代码模块）。
     - Intent Impact 表声明本 ADR 影响哪些 contracts/invariants block。
 
-  scoring: |
-    给 RFC 主稿打质量分，目标 **≥ 90**。
+  self-check: |
+    按四个维度逐项自查 RFC 主稿。不打分、不设阈值：每一项要么满足，要么写明缺什么、怎么修。
 
-    | 维度 | 权重 | 看什么 |
-    |---|---|---|
-    | 完整性 | 25 | Context/Goals/Non-Goals/Design/Alternatives/Risks/Migration 齐全 |
-    | 清晰度 | 20 | 模块边界与数据流无歧义；无「适当/合理」类模糊词 |
-    | 可验证性 | 25 | 契约声明能落成 contracts goal 块；NFR 有可测目标；性能未误塞 intent |
-    | IDD 适配度 | 30 | Intent & Decision Mapping 完整、ADR-Ref 齐、charter 合规、File Manifest 与 ADR 镜像一致 |
+    | 维度 | 看什么 |
+    |---|---|
+    | 完整性 | Context/Goals/Non-Goals/Design/Alternatives/Risks/Migration 齐全 |
+    | 清晰度 | 模块边界与数据流无歧义；无「适当/合理」类模糊词 |
+    | 可验证性 | 契约声明能落成 contracts goal 块；NFR 有可测目标；性能未误塞 intent |
+    | IDD 适配度 | Intent & Decision Mapping 完整、ADR-Ref 齐、charter 合规、File Manifest 与 ADR 镜像一致 |
 
-    输出评分表 + 按 ROI 排序的改进建议 + 预期修订分。
-    - 总分 ≥ 90 → pass 进 review；< 90 → refine 退回 drafting。
-    - 用户可强制 pass，但 RFC 首部加水印 `Status: Draft (quality bypass: <reason>)`。
+    输出「维度 | 未满足项 | 修法」表。全部满足 → pass 进 review；有未满足项 → refine 退回 drafting。
 
     ## Quality Checklist
-    - [ ] 四维度已评分，总分已算
+    - [ ] 四个维度逐项自查，未满足项已修完
     - [ ] contracts 种子能 `intent check`（goal 块合法、0 VC）
     - [ ] 无性能/时延误塞进 contracts（D2）
     - [ ] File Manifest 与 ADR Consequences 镜像一致
@@ -170,27 +170,4 @@ prompts:
     - [ ] 每个 contracts goal 块对应 Intent & Decision Mapping 一行
     - [ ] ADR 骨架 Status: Proposed，ID 不与现有冲突
     - [ ] CADR 候选（如有）已标明需先走 charter 修订
-    - [ ] RFC 质量评分 ≥ 90（或 bypass 理由已记录）
     - [ ] RFC `rfc_id` 已分配（proposals/ 现有最大号 +1）、`source_artifact` / `legacy_pin` 已填（#15）
-    - [ ] **已向用户展示三件套完整产出**
-
-hooks:
-  post_complete:
-    - description: "落盘指引"
-      message: |
-        ✅ RFC 三件套已交付。建议下一步：
-        0. **RFC 持久归宿（#15，必做）**：把本 RFC 从 `doc create` 输出的 `file_path`（工作目录 `artifacts/<run>/doc-N.rfc.md`）
-           落成 `products/{p}/proposals/proposed/RFC-NNNN-{slug}.md`（号 = proposals/ 现有最大 +1），
-           frontmatter 填 `rfc_id` / `source_artifact` / `legacy_pin`。关联 ADR 固化后把该
-           RFC 移到 `proposals/accepted/` 原地保留，并与 ADR **双向相对路径回链**
-           （RFC.realized_by_adr ↔ ADR.related_rfc）。**不要**留在临时 artifacts 里当孤儿。
-        1. **ADR 固化**：把 `ADR-{id}-{slug}.md` 交给 **adr-writer**，审批后 Status
-           改 Accepted、移到 `products/{p}/decisions/adr/`——此后永不修改（charter 铁律）。
-           ADR 的 `Related RFC` 指向上一步的持久 `RFC-NNNN` 相对路径（非 doc-N）。
-        2. **解锁 contracts 种子**：ADR Accepted 后，adr-writer 把 `{slug}.<域>.intent`
-           的 `[Awaiting ADR-XXXX]` 解锁，交 **intent-spec-writer** 收紧成可验证 intent。
-        3. **ARCHITECTURE.md 合并**：按 RFC § File Manifest 把增量合并进
-           `products/{p}/ARCHITECTURE.md`，PR 必须 cite `ADR-{id}`。
-        4. **跨产品决策**：若本决策是仓库级（共享 crate 归属 / gRPC 契约约定 /
-           包结构沿用），落 `docs/decisions/{adr,pdr}/ADR-G-NNNN`（而非塞进某 product，#16）。
-        5. **跑 intent-check 门禁**：contracts 收紧合并后过 Z3 闸。

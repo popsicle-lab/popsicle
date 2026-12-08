@@ -69,8 +69,3 @@ prompts:
     - **按 fact_id + source 机械 diff**，不凭印象。
     - 新 pin 的抽取命令与原 fact-extractor 一致（可复现）。
     - 报告要能直接驱动一轮 `migration-preserve` / `feature-spec` 增量（把「更新/新增覆盖」变成 task）。
-
-hooks:
-  on_enter: null
-  on_artifact_created: null
-  on_complete: null

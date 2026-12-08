@@ -174,6 +174,36 @@ pub fn glob_match(pattern: &str, path: &str) -> bool {
     go(&p, &s)
 }
 
+/// Whether a file under `root` matches `pattern` (see [`glob_match`]).
+/// Only the directory named by the pattern's leading literal segments is
+/// walked; a missing or unreadable directory holds no match.
+pub fn any_file_matches(root: &Path, pattern: &str) -> bool {
+    fn walk(root: &Path, dir: &Path, pattern: &str) -> bool {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return false;
+        };
+        entries.flatten().any(|entry| {
+            let path = entry.path();
+            if path.is_dir() {
+                return walk(root, &path, pattern);
+            }
+            path.strip_prefix(root)
+                .ok()
+                .and_then(|rel| rel.to_str())
+                .is_some_and(|rel| glob_match(pattern, &rel.replace('\\', "/")))
+        })
+    }
+    let literal: Vec<&str> = pattern
+        .split('/')
+        .take_while(|segment| !segment.contains('*'))
+        .collect();
+    let start = root.join(literal.join("/"));
+    if start.is_file() {
+        return glob_match(pattern, &literal.join("/"));
+    }
+    walk(root, &start, pattern)
+}
+
 /// Files this run changed since `base`: uncommitted (staged, unstaged,
 /// untracked) plus commits since `base`, except commits that name another
 /// run (`run: <id>` in the message, the commit convention for pipeline

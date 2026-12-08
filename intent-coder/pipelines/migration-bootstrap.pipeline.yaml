@@ -49,8 +49,8 @@ stages:
     skill: prd-writer
     description: >-
       把辩论草稿打磨成任务图五件套：PRD overview + N 份 task（按 5 个旅程阶段归类）
-      + tasks/README + <域>.intent 种子 + PDR 骨架。质量评分（含 AI 可消化度）
-      ≥ 90 才放行。
+      + tasks/README + <域>.intent 种子 + PDR 骨架。PDR 写进 products/，
+      阶段完成时引擎核对。
     depends_on: [debate]
     requires_approval: true
 
@@ -67,7 +67,8 @@ stages:
     skill: rfc-writer
     description: >-
       把 RFC 草稿打磨成正式 RFC + ARCHITECTURE.md 增量 + <域>.intent 种子
-      （Awaiting ADR）+ ADR 骨架（Proposed）。质量评分 ≥ 90 才放行。
+      （Awaiting ADR）+ ADR 骨架（Proposed）。RFC 写进 products/<p>/proposals/，
+      阶段完成时引擎核对。
     depends_on: [arch-debate]
     requires_approval: true
 

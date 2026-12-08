@@ -483,6 +483,10 @@ impl LocalWorkspace {
             def.description.trim().to_string(),
         );
         let skills_dir = crate::intent_coder_resolve::intent_coder_skills_dir(root);
+        let product = match self.run_row(run_id)? {
+            Some(run) => self.get_issue(&run.issue_key)?.product_id,
+            None => String::new(),
+        };
         let mut skills = Vec::new();
         for skill in def.skill_names() {
             let dir = skills_dir.join(skill);
@@ -497,12 +501,14 @@ impl LocalWorkspace {
                 "name": skill,
                 "skill_yaml": rel(&dir.join("skill.yaml")),
                 "guide": guide.is_file().then(|| rel(&guide)),
-                "templates": loaded.as_ref().map(|l| l.artifacts.iter().filter_map(|a| {
-                    a.template.as_ref().map(|t| serde_json::json!({
+                "templates": loaded.as_ref().map(|l| l.artifacts.iter()
+                    .filter(|a| a.template.is_some() || !a.lands_at.is_empty())
+                    .map(|a| serde_json::json!({
                         "artifact": a.artifact_type,
-                        "path": rel(&dir.join(t)),
+                        "path": a.template.as_ref().map(|t| rel(&dir.join(t))),
+                        "lands_at": landing_patterns(&a.lands_at, &product),
                     }))
-                }).collect::<Vec<_>>()).unwrap_or_default(),
+                    .collect::<Vec<_>>()).unwrap_or_default(),
                 "guards": loaded.as_ref().map(|l| l.guards.clone()).unwrap_or_default(),
                 "method": loaded.as_ref().and_then(|l| l.method_upstream.clone()).map(|m| {
                     rel(&skills_dir.parent().unwrap_or(&skills_dir).join(m))
@@ -639,6 +645,73 @@ impl LocalWorkspace {
                     };
                     return Err(WorkspaceError::InvalidState(format!(
                         "doc-check:{stage}:{id}:`popsicle doc check {id}` fails ({why})"
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// PDR-014: every artifact a stage's skills declare `lands_at` for needs
+    /// a matching file in the repository written by this run (the same
+    /// notion of "written" as the boundary check). Without a git base there
+    /// is no telling who wrote a file, so a matching file is enough.
+    fn require_landed_artifacts(
+        &self,
+        session: &PipelineSession,
+        idx: usize,
+        run_id: &str,
+        stage: &str,
+        product: &str,
+    ) -> Result<(), WorkspaceError> {
+        let Some(def) = session.pipeline.stages.get(idx) else {
+            return Ok(());
+        };
+        let root = &self.workspace.root;
+        let skills_dir = crate::intent_coder_resolve::intent_coder_skills_dir(root);
+        let base = self
+            .run_row(run_id)?
+            .map(|r| r.base_sha)
+            .unwrap_or_default();
+        let written = if base.is_empty() {
+            None
+        } else {
+            crate::gate::changed_by_run(root, &base, run_id)
+        };
+        for skill in def.skill_names() {
+            let path = skills_dir.join(skill).join("skill.yaml");
+            // No definition declares nothing, as for guards and templates; a
+            // definition that does not parse must not pass for an empty one.
+            if !path.is_file() {
+                continue;
+            }
+            let loaded = skill_runtime::load_skill(&path).map_err(|e| {
+                WorkspaceError::InvalidState(format!(
+                    "landing:{stage}:{skill}:cannot read the skill's declared artifacts ({e})"
+                ))
+            })?;
+            for artifact in loaded.artifacts.iter().filter(|a| !a.lands_at.is_empty()) {
+                let patterns = landing_patterns(&artifact.lands_at, product);
+                let landed = match &written {
+                    Some(files) => files.iter().any(|f| {
+                        patterns.iter().any(|p| crate::gate::glob_match(p, f))
+                            && root.join(f).is_file()
+                    }),
+                    None => patterns
+                        .iter()
+                        .any(|p| crate::gate::any_file_matches(root, p)),
+                };
+                if !landed {
+                    let what = if written.is_some() {
+                        "no file matching it was added or changed by this run"
+                    } else {
+                        "no file matches it"
+                    };
+                    return Err(WorkspaceError::InvalidState(format!(
+                        "landing:{stage}:{skill}/{}:{}: {what}; write the {} there, then rerun `popsicle pipeline stage complete {stage} --run {run_id}`",
+                        artifact.artifact_type,
+                        patterns.join(" | "),
+                        artifact.artifact_type,
                     )));
                 }
             }
@@ -1285,6 +1358,7 @@ impl WorkspaceStore for LocalWorkspace {
             )
         })?;
         self.require_stage_documents(&session, idx, run_id, stage)?;
+        self.require_landed_artifacts(&session, idx, run_id, stage, &product)?;
         self.require_boundary(&session, run_id, stage)?;
         let promotion = self.promotion_state(&session, idx, run_id)?;
         if let Promotion::RebaseRequired { pinned } = &promotion {
@@ -2546,6 +2620,14 @@ pub fn unbound_checks(workspace: &Workspace) -> Vec<String> {
 
 /// `{slice-name}` → `[TBD: slice-name]`; `{{…}}` is left alone (it already
 /// counts as a placeholder).
+/// An artifact's `lands_at` patterns for `product`.
+fn landing_patterns(lands_at: &[String], product: &str) -> Vec<String> {
+    lands_at
+        .iter()
+        .map(|p| p.replace("{product}", product))
+        .collect()
+}
+
 fn mark_placeholders(line: &str) -> String {
     let mut out = String::new();
     let mut rest = line;

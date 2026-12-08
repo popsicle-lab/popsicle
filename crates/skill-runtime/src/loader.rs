@@ -62,6 +62,13 @@ pub struct SkillArtifact {
     pub template: Option<String>,
     #[serde(default)]
     pub description: String,
+    /// Where the artifact must be written in the repository, as glob
+    /// patterns relative to its root (`{product}` is the issue's product,
+    /// `*` stays within a directory, `**` spans directories). `stage
+    /// complete` requires a matching file written by the run. Empty for an
+    /// artifact that lives only in the stage document.
+    #[serde(default)]
+    pub lands_at: Vec<String>,
 }
 
 fn default_pkg_version() -> String {

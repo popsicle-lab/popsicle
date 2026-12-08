@@ -73,7 +73,7 @@ Multi-Paxos 跨 3 个区域，单分区主节点故障切换 < 30 秒。
 `Decision-Ref: PDR-0042`
 ```
 
-**检查方式**：评分维度 4「IDD 适配度」直接打分，无 Decision-Ref = 0 分。
+**检查方式**：self-check 的「IDD 适配度」维度逐个文件核对，缺 Decision-Ref 必须修。
 
 ---
 
@@ -134,10 +134,10 @@ Multi-Paxos 跨 3 个区域，单分区主节点故障切换 < 30 秒。
 
 ## charter 不强制的部分（但本 skill 仍然检查）
 
-以下是 charter 没硬性规定但本 skill 的质量评分会考虑的：
+以下是 charter 没硬性规定但本 skill 的 self-check 会核对的：
 
 - **Domain Glossary 一致性**：PRD 中术语来自 `docs/glossary.md` 或 fact-extraction-report
 - **事实基引用密度**：每处数字 / 模块名 / 风险条目都 cite fact-ext
 - **Intent 层归类的完整性**：Phase 4 的 Intent Mapping 表完整对应到种子文件
 
-这些不算 charter 违规，但少了会扣分；可以在用户 bypass 后保留水印放行。
+这些不算 charter 违规；缺了在 self-check 里列为未满足项并写明修法。

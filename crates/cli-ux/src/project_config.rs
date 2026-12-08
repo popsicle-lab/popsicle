@@ -513,11 +513,13 @@ pub fn approval_mode_guidance(mode: ApprovalMode, lang: AgentLanguage) -> &'stat
         }
         (ApprovalMode::Auto, AgentLanguage::En) => {
             "After `doc check` passes, you may run `pipeline stage complete` without waiting; \
-             `--confirm` is implied for `requires_approval` stages."
+             `--confirm` is implied for `requires_approval` stages. \
+             Completing a stage is all you approve: never answer a pause point or give a confirmation for the user."
         }
         (ApprovalMode::DelegateDangerous, AgentLanguage::En) => {
             "You may auto-complete non-dangerous `requires_approval` stages. \
-             Dangerous stages (`cutover`, `living-docs`) still need explicit human `--confirm`."
+             Dangerous stages (`cutover`, `living-docs`) still need explicit human `--confirm`. \
+             Completing a stage is all you approve: never answer a pause point or give a confirmation for the user."
         }
         (ApprovalMode::Manual, AgentLanguage::ZhCn) => {
             "每完成一个 stage 的文档后暂停，向用户汇报并等待确认后再执行 `pipeline stage complete`；\
@@ -525,11 +527,13 @@ pub fn approval_mode_guidance(mode: ApprovalMode, lang: AgentLanguage) -> &'stat
         }
         (ApprovalMode::Auto, AgentLanguage::ZhCn) => {
             "文档通过 `doc check` 后可直接 `pipeline stage complete`；\
-             `requires_approval` 阶段由系统自动代批（无需 `--confirm`）。"
+             `requires_approval` 阶段由系统自动代批（无需 `--confirm`）。\
+             代批只针对阶段完成，不代替用户回答暂停点或给出确认。"
         }
         (ApprovalMode::DelegateDangerous, AgentLanguage::ZhCn) => {
             "非危险 `requires_approval` 阶段可由 agent 代批完成；\
-             危险阶段（`cutover`、`living-docs`）仍需用户显式 `--confirm`。"
+             危险阶段（`cutover`、`living-docs`）仍需用户显式 `--confirm`。\
+             代批只针对阶段完成，不代替用户回答暂停点或给出确认。"
         }
     }
 }

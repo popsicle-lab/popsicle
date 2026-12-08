@@ -279,16 +279,3 @@ prompts:
 
 # project-init 不会自动跑，除非人类触发。它没有自动的上游触发器（它没有
 # required input）。
-hooks:
-  post_complete:
-    - description: "提醒人类接下来跑哪两个 skill"
-      message: |
-        ✅ 仓库骨架已铺好。建议的下一步：
-
-        1. 在 `legacy/<name>` 上跑 `fact-extractor` 产基线
-           （输出 → `docs/baseline/<today>/`）。
-        2. fact-extractor 完成后，选中的首切片 product 就可以用你自己的
-           PRD writer 去填 `products/<slice>/PRODUCT.md` 了。
-
-        在首切片完成完整的 PRFC → PDR → PRODUCT.md 周期之前，**不要**开始
-        写其它 product 的内容。首切片是你的 playbook；其它的照抄它。

@@ -171,8 +171,3 @@ prompts:
       验证失败需修 spec 的 task。每项指派跟进。
 
     纪律：每条 drift、每个数字都能追溯到 scanning 阶段的真实证据，不臆造。
-
-hooks:
-  on_enter: null
-  on_artifact_created: null
-  on_complete: null

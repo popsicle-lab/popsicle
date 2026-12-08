@@ -125,8 +125,3 @@ prompts:
 
   review: |
     呈报 equivalence-report。用户确认后 `approve` 完成。
-
-hooks:
-  on_enter: null
-  on_artifact_created: null
-  on_complete: null

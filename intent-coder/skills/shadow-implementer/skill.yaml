@@ -102,8 +102,3 @@ prompts:
 
   review: |
     把实现记录与代码改动呈给用户审阅；确认后 `approve`。
-
-hooks:
-  on_enter: null
-  on_artifact_created: null
-  on_complete: null

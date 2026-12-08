@@ -238,7 +238,7 @@ popsicle tool run mermaid-diagram action=scaffold type=flowchart title="本 Issu
 
 ## Agent 观测
 
-Issue / pipeline 工作中 Agent 应先 `popsicle tool run telemetry action=guide`，再按 guide 上报 `gen_ai.chat` 与可选 score；编排事件已自动 span，勿重复。
+Issue / pipeline 工作中 Agent 应先 `popsicle tool run telemetry action=guide`，再按 guide 上报 `gen_ai.chat`；编排事件已自动 span，勿重复。
 
 ## 下游检查
 

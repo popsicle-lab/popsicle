@@ -1156,3 +1156,155 @@ fn worktree_sharing_the_id_is_not_reported_as_a_copy() {
     let _ = fs::remove_dir_all(root);
     let _ = fs::remove_dir_all(wt);
 }
+
+/// A live intent-coder root holding one skill whose `pdr` artifact must land
+/// under `products/{product}/decisions/pdr/`, and a one-stage pipeline using it.
+fn write_landing_skill(root: &Path) {
+    let skill = root.join("intent-coder/skills/test-lander");
+    fs::create_dir_all(skill.join("templates")).unwrap();
+    fs::write(skill.join("templates/pdr.md"), "# PDR\n").unwrap();
+    fs::write(
+        root.join("intent-coder/module.yaml"),
+        "name: intent-coder\nversion: \"0.0.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        skill.join("skill.yaml"),
+        r#"name: test-lander
+artifacts:
+  - type: record
+  - type: pdr
+    template: templates/pdr.md
+    lands_at: ["products/{product}/decisions/pdr/PDR-*.md"]
+workflow:
+  initial: drafting
+  states:
+    drafting:
+      transitions: []
+"#,
+    )
+    .unwrap();
+    write_pipeline(
+        root,
+        "test-landing",
+        r#"name: test-landing
+description: a stage whose skill must land a PDR
+stages:
+  - name: prd
+    skill: test-lander
+    description: writes a PDR
+"#,
+    );
+}
+
+/// Starts a `test-landing` run with a filled stage document; returns the run id.
+fn start_landing_run(store: &mut LocalWorkspace, root: &Path) -> String {
+    let issue = store
+        .create_issue(
+            "technical",
+            "landing",
+            "cli-ux",
+            Some("test-landing"),
+            "medium",
+            "",
+            &[],
+            &[],
+        )
+        .expect("create issue");
+    let run = store
+        .start_issue(&issue.key, "", "test-landing")
+        .expect("start run");
+    let doc = store
+        .create_doc("test-lander", "pdr", &run.run_id)
+        .expect("create doc");
+    let path = root.join(&doc.file_path);
+    let content = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{content}\n写了 PDR。\n")).unwrap();
+    run.run_id
+}
+
+/// PDR-014: an artifact a skill declares `lands_at` for must be written to a
+/// matching path by this run; a matching file from before the run does not
+/// count.
+#[test]
+fn a_declared_artifact_must_be_landed_by_this_run() {
+    let root = temp_workspace();
+    write_approval_mode(&root, "auto");
+    write_landing_skill(&root);
+    let pdr = root.join("products/cli-ux/decisions/pdr");
+    fs::create_dir_all(&pdr).unwrap();
+    fs::write(pdr.join("PDR-001-old.md"), "# PDR-001\n").unwrap();
+    let git = |args: &[&str]| {
+        let ok = std::process::Command::new("git")
+            .args(["-c", "user.email=t@t", "-c", "user.name=t"])
+            .args(args)
+            .current_dir(&root)
+            .output()
+            .expect("git")
+            .status
+            .success();
+        assert!(ok, "git {args:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "base"]);
+
+    let mut store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
+    let run_id = start_landing_run(&mut store, &root);
+    let missing = format!(
+        "invalid state: landing:prd:test-lander/pdr:products/cli-ux/decisions/pdr/PDR-*.md: \
+         no file matching it was added or changed by this run; write the pdr there, then rerun \
+         `popsicle pipeline stage complete prd --run {run_id}`"
+    );
+
+    // PDR-001 predates the run, so it does not count as this run's PDR.
+    let err = store.complete_stage("prd", &run_id, false).unwrap_err();
+    assert_eq!(err.to_string(), missing);
+
+    fs::write(pdr.join("PDR-002-new.md"), "# PDR-002\n").unwrap();
+    store
+        .complete_stage("prd", &run_id, false)
+        .expect("a PDR written by this run lets the stage complete");
+    let _ = fs::remove_dir_all(root);
+}
+
+/// Without a git base the run's own writes cannot be told apart, so a
+/// matching file is enough.
+#[test]
+fn without_a_git_base_a_matching_file_is_enough() {
+    let root = temp_workspace();
+    write_approval_mode(&root, "auto");
+    write_landing_skill(&root);
+    let mut store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
+    let run_id = start_landing_run(&mut store, &root);
+
+    // `pipeline next` names the required landing before any work is done.
+    let package = store.stage_work_package(&run_id).expect("work package");
+    let skills: serde_json::Value = serde_json::from_str(&package["skills"]).unwrap();
+    assert_eq!(
+        skills[0]["templates"],
+        serde_json::json!([{
+            "artifact": "pdr",
+            "path": "intent-coder/skills/test-lander/templates/pdr.md",
+            "lands_at": ["products/cli-ux/decisions/pdr/PDR-*.md"],
+        }])
+    );
+
+    let err = store.complete_stage("prd", &run_id, false).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "invalid state: landing:prd:test-lander/pdr:products/cli-ux/decisions/pdr/PDR-*.md: \
+             no file matches it; write the pdr there, then rerun \
+             `popsicle pipeline stage complete prd --run {run_id}`"
+        )
+    );
+
+    let pdr = root.join("products/cli-ux/decisions/pdr");
+    fs::create_dir_all(&pdr).unwrap();
+    fs::write(pdr.join("PDR-001-first.md"), "# PDR-001\n").unwrap();
+    store
+        .complete_stage("prd", &run_id, false)
+        .expect("a matching PDR lets the stage complete");
+    let _ = fs::remove_dir_all(root);
+}

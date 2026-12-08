@@ -64,8 +64,3 @@ prompts:
 
     产出 `port-coverage.md`：平移覆盖表 + 每段等价理由 + `migration_mode: verbatim` 声明。
     下游 equivalence-baseline 据此建 characterization golden（不需 golden-capture 录 legacy）。
-
-hooks:
-  on_enter: null
-  on_artifact_created: null
-  on_complete: null

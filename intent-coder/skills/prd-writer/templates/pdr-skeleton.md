@@ -180,7 +180,6 @@
 - **Status**: Proposed → Accepted（审批后由用户改）
 - **Approved by**: {审批人}
 - **Approval date**: {YYYY-MM-DD}
-- **Quality bypass note**: ——（若 PRD 评分 < 90 且用户强制 pass，填理由）
 
 ---
 

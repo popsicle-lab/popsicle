@@ -167,7 +167,7 @@ PM 在 Phase 4 末尾产出的「核心声明 → intent 层」表：
 
 ## 下游 Skill 接驳建议
 
-- [ ] **必跑**: 把 `{slug}.prd-draft.md` 交给 `prd-writer` 做质量评分和最终成稿
+- [ ] **必跑**: 把 `{slug}.prd-draft.md` 交给 `prd-writer` 做自查和最终成稿
 - [ ] **条件跑**: 涉及架构选型 → 先跑 `arch-debate` / `rfc-writer`，然后回到
       prd-writer 引用最终 ADR ID
 - [ ] **条件跑**: 触及 charter → 先发起 CADR，本辩论 hold

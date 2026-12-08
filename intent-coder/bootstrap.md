@@ -42,7 +42,7 @@ IDD 适配旅程（intent-coder 负责实心方框、外部 writer 负责虚线�
 │  打任务图五件套   │     产出 PRD overview + N 份 task 文件
 │                  │     （按 5 个旅程阶段归类）+ tasks/README +
 │                  │     <域>.intent 种子 + PDR 骨架
-└────────┬─────────┘     质量评分 ≥ 90 才放行
+└────────┬─────────┘     PDR 写进 products/（引擎核对）
          │
          ▼
 ┌──────────────────┐
@@ -95,9 +95,9 @@ IDD 适配旅程（intent-coder 负责实心方框、外部 writer 负责虚线�
 | **project-init** | 在任何一次 IDD 迁移**最开头跑一次**。决定 product 命名、挑首个迁移切片、把 legacy pin 成 git submodule、铺出每个 product 的 4 件套目录、落地 doc-architecture charter。之后所有 skill 都写进这一步铺好的目录里。|
 | **fact-extractor** | 紧跟 project-init，跑在 pinned 的 legacy submodule 上。产出 dependency-graph、public-API contracts、unsafe/risk 清单、tech-debt 清单。**所有下游 writer 都消费它的输出。** |
 | **product-debate** | 对**每个**要走 IDD 流程的 product slice 跑一次（每个新功能 / 重要决策也跑一次）。迁移场景消费 fact-extraction-report；greenfield 场景消费 product brief + 显式 target_product。产出 PRD 草稿、辩论纪要、决策矩阵。|
-| **prd-writer** | 紧跟 product-debate。把辩论草稿打磨成可落地的 IDD **任务图五件套**（PRD overview + N 份 task 文件按 5 个旅程阶段归类 + tasks/README + <域>.intent 种子 + PDR 骨架）。质量评分（含 AI 可消化度维度）≥ 90 才放行。支持 legacy Product Inventory，也支持 greenfield target_product 声明并在 File Manifest 中创建 / 声明目录骨架。|
+| **prd-writer** | 紧跟 product-debate。把辩论草稿打磨成可落地的 IDD **任务图五件套**（PRD overview + N 份 task 文件按 5 个旅程阶段归类 + tasks/README + <域>.intent 种子 + PDR 骨架），按含 AI 可消化度的 5 个维度逐项自查；PDR 写进 products/，阶段完成时引擎核对。支持 legacy Product Inventory，也支持 greenfield target_product 声明并在 File Manifest 中创建 / 声明目录骨架。|
 | **arch-debate** | 当 PRD 的 Intent Mapping 标了 域文件 `<域>.intent` / [ADR 候选]、需要定跨模块契约或架构选型时跑。多角色技术辩论（ARCH/SEC/PERF/OPS/DATA/DEV），产 RFC 草稿 + 技术决策矩阵 + 辩论纪要。**无跨模块契约的 PRD 可整条跳过技术侧支线**。|
-| **rfc-writer** | 紧跟 arch-debate。把 RFC 草稿打磨成正式 RFC + ARCHITECTURE.md 增量 + <域>.intent 种子（Awaiting ADR）+ ADR 骨架（Proposed），质量评分 ≥ 90 才放行。|
+| **rfc-writer** | 紧跟 arch-debate。把 RFC 草稿打磨成正式 RFC + ARCHITECTURE.md 增量 + <域>.intent 种子（Awaiting ADR）+ ADR 骨架（Proposed），逐项自查；RFC 写进 products/，阶段完成时引擎核对。|
 | **adr-writer** | 紧跟 rfc-writer。把 ADR 骨架固化为 Accepted（此后不可变），解锁 contracts 种子的 Awaiting 状态、列出收紧工单交 intent-spec-writer。技术决策的审批闸。|
 | **intent-spec-writer** | 在 acceptance 种子（prd-writer）或 contracts 解锁（adr-writer）产出后跑。把种子收紧成合法 `.intent` 并合并到 `intents/*.intent`，自验 `intent check` 通过。|
 | **`intent-check` 门禁阶段**（引擎执行 `spec` 检查） | 任何一次 pipeline 阶段产生或修改了 `.intent` 文件之后。它是 Z3 闸——observe 出报告；CI 用 `intent-validate` tool 的非 0 退出码阻塞下游阶段。|
@@ -134,7 +134,7 @@ IDD 适配旅程（intent-coder 负责实心方框、外部 writer 负责虚线�
 - 后续 product：当 PM 想做实质性产品决策时跑（不是每个小调整都跑）
 - 跨 product 议题：通常拆成多场单 product 辩论；真要跨时显式标注
 
-迁移模式强烈要求 fact-extraction-report 可用（否则辩论会基于自然语言推断，质量评分扣分）。
+迁移模式强烈要求 fact-extraction-report 可用（否则辩论会基于自然语言推断，事实引用只能标 `[未经事实基验证]`）。
 greenfield 模式的前提是 product brief 足够明确，至少包含目标用户、范围、硬约束和成功信号。
 
 ## 何时跑 prd-writer

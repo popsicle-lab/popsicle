@@ -6,7 +6,7 @@
 > **Source Debate**: `{slug}.product-debate.md`
 > **Fact Basis**: `{slug}.fact-extraction-report.md` ✅ / `Product Brief` / `[未引用]`
 >
-> ⚠️ 本草稿尚未通过 `prd-writer` 的质量评分；草稿中的 task 是**候选**，task_id
+> ⚠️ 本草稿尚未经 `prd-writer` 自查成稿；草稿中的 task 是**候选**，task_id
 > 由 prd-writer 在分配阶段确定（看 product 内现有最大号 +1）。**不要**直接落地。
 
 ---
@@ -198,7 +198,7 @@ legacy 模式未引用条目用 `[未经事实基验证]` 标记；greenfield �
   - 替换 TBD-N 为正式 task_id（T-XXXX）
   - 按本草稿 §4 起草 N 份 task 文件（落到对应 journey_stage 目录）
   - 起草 prd-overview / PDR / <域>.intent 种子 / tasks/README.md
-  - 跑质量评分，迭代到 ≥ 90
+  - 逐项自查，修完未满足项
 - [ ] **若涉及架构**（Intent Mapping 中含 域文件 `<域>.intent` 行）：先跑
       `arch-debate` / `rfc-writer` 落地 ADR，再回 prd-writer 关联 ADR ID
 - [ ] **完成后**: 按 PDR Consequences 把 N 份 task 文件落到

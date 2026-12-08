@@ -12,7 +12,6 @@
 > **Input Mode**: `legacy-fact-baseline` / `greenfield-product-brief`
 > **Fact Basis**: `{slug}.fact-extraction-report.md` / `Product Brief`
 > **PDR**: `PDR-{id}-{slug}.md`
-> **Quality Score**: {N}/100（评分维度见 `references/quality-rubric.md`）
 > **Last-Updated**: {YYYY-MM-DD}
 
 ---
@@ -205,7 +204,7 @@ flowchart LR
 
 ## 11. Charter Compliance Self-Check
 
-> 起草完成后由本 skill 自动跑；prompts/scoring 评分会读取本段。
+> 起草完成后由本 skill 自动跑；prompts/self-check 自查会读取本段。
 
 - [ ] 文件清单（§4）与 PDR Consequences 完全一致
 - [ ] 每个新增 task 文件单独存在且符合 `templates/task.md` 结构
@@ -230,4 +229,4 @@ flowchart LR
 
 ---
 
-*PRD overview 由 prd-writer skill 通过质量评分迭代产出。落地前请确认 PDR 已 Accepted。*
+*PRD overview 由 prd-writer skill 起草并逐项自查。落地前请确认 PDR 已 Accepted。*

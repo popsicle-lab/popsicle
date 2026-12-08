@@ -78,8 +78,3 @@ prompts:
     - fixture 是**二进制/文本快照**，进 git（小）或 LFS（大），plan 里注明。
 
     每个 artifact 底部 Checklist 勾完再 submit。
-
-hooks:
-  on_enter: null
-  on_artifact_created: null
-  on_complete: null
