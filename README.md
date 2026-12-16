@@ -1,154 +1,172 @@
 # Popsicle
 
-> **Intent-Driven Development（IDD）** 的 spec-and-verify 运行时：把产品任务图、形式化 intent、
-> pipeline 阶段文档和代码绑在一起，让人和多个 AI agent 按同一套规则并行协作。
+**English** · [简体中文](README.zh-CN.md) | [Download](https://github.com/popsicle-lab/popsicle/releases/latest) · [MIT](LICENSE) · [![CI](https://github.com/popsicle-lab/popsicle/actions/workflows/ci.yml/badge.svg)](https://github.com/popsicle-lab/popsicle/actions/workflows/ci.yml)
 
-[![CI](https://github.com/popsicle-lab/popsicle/actions/workflows/ci.yml/badge.svg)](https://github.com/popsicle-lab/popsicle/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+**Your coding agent says "done." What actually passed?**
 
----
+Popsicle is a local CLI and web dashboard for spec-driven development with AI coding agents.
+It shows what each change requires, runs your project's checks before work can advance, and records
+the results for review. Use your own agent or work directly in the CLI. No model or cloud account required.
 
-## 这是什么
+[Quickstart](#quickstart) · [What gets checked](#what-gets-checked) · [Choose a workflow](#choose-a-workflow) · [CLI reference](intent-coder/guides/commands.md)
 
-Popsicle 是 [intent-coder](intent-coder/README.md) 技能包的运行时。一次改动的完整路径是：
+![Popsicle dashboard with a CSV requirement awaiting approval, a separate bug fix in progress, and two active sessions](docs/images/popsicle-dashboard.png)
 
-**Issue → Pipeline run → 每个阶段一份文档（`doc check` 校验）→ 机器门禁（测试、Z3 intent 校验）→ 晋升**
+**Should an empty CSV have a header?** A rewritten exporter exits successfully on a day with no orders,
+but writes zero bytes. The importer needs exactly one line: `order_id,total`.
 
-- `products/<product>/` 下维护活文档：任务图 `tasks/`、形式化契约 `intents/*.intent`（[intent-lang](https://github.com/popsicle-lab/intent-lang) + Z3）、`PRODUCT.md` / `ARCHITECTURE.md`、决策记录 `decisions/`。
-- 规约类 pipeline 改需求，交付类 pipeline 改代码，且交付 pipeline 不能改 `.intent`——需求和实现不会悄悄偏离。
-- 阶段门禁由引擎真正执行（`make check`、`intent check` 等），任何审批模式都不能跳过。
-- 多个 agent 可以同时工作：每个 agent 一个会话、每个 issue 一个 worktree，阶段先认领再完成。
+With Popsicle, you record that decision in Git, give the agent an example to test, and make the test
+a condition for finishing the change. The next person to touch the exporter can find both the rule
+and the reason for it without digging through a chat transcript.
 
-## 安装
+## Quickstart
 
-**macOS / Linux**：
+### Install
+
+On **macOS** (Apple Silicon or Intel) or **Linux x86-64**:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/popsicle-lab/popsicle/main/scripts/install.sh | bash
+export PATH="$HOME/.local/bin:$PATH"
+popsicle --version
 ```
 
-下载最新 Release 中本平台的 `popsicle`（网页 UI 与 intent-coder 都在二进制里）和固定版本的 `intent`，校验 sha256 后装到 `~/.local/bin`；`--version vX.Y.Z` 指定版本，`--prefix` 改目录。Windows 从 [Releases](https://github.com/popsicle-lab/popsicle/releases) 下载 zip。
+The [installer](scripts/install.sh) verifies SHA-256 checksums and installs `popsicle` and the
+[pinned `intent` CLI](packaging/intent-lang-pin.toml) in `~/.local/bin`. The web UI and workflow
+templates are built into the release binary.
 
-**从源码**：在仓库里 `scripts/install.sh --from-source`（需要 Rust；有 npm 时一并构建网页 UI）。
+- **Windows x64 or Linux ARM64:** Download the [Popsicle archive](https://github.com/popsicle-lab/popsicle/releases/latest)
+  and the matching [intent binary](https://github.com/popsicle-lab/intent-lang/releases). Put both on `PATH` as `popsicle` and `intent`.
+- **From source:** Run `scripts/install.sh --from-source` in this checkout with Rust installed. Install npm first to include the web UI.
 
-需求校验依赖 `intent`（intent-lang）：安装脚本会装好 [`packaging/intent-lang-pin.toml`](packaging/intent-lang-pin.toml) 固定的版本；只装它用 `scripts/install.sh --intent-only`。
+### Start your first change
 
-## 快速开始
+Try the CSV example in a new Git repository. An **issue** describes the change, a **pipeline** lists
+its stages, and `issue start` creates a **run** you can follow in the browser or terminal.
 
 ```bash
-cd my-repo
-popsicle init                                   # 写 .popsicle/project.yaml（含 workspace_id）
+git init -q popsicle-demo && cd popsicle-demo
+popsicle init
+mkdir -p products/reports
 popsicle doctor --format json
 
-popsicle issue create --type technical --title "加一个导出命令" --product cli-ux \
-  --pipeline feature-delivery --tasks T-CU-0014 --description "实现 T-CU-0014" --format json
-popsicle issue start PROJ-1 --format json       # 返回 run_id
-popsicle pipeline next --run <run_id>           # 当前阶段、技能、门禁、上下文
-
-popsicle doc create shadow-implementer --title "实施记录" --run <run_id>
-popsicle doc check <doc_id>
-popsicle pipeline stage complete implement --run <run_id>
-
-popsicle issue close PROJ-1
-popsicle context                                # 项目进度（进行中、最近关闭、遗留项）
+popsicle issue create --type technical --product reports \
+  --pipeline feature-spec --title "Keep column headers in empty CSV reports"
+popsicle issue start PROJ-1
+popsicle ui
 ```
 
-选 pipeline 先读 [`intent-coder/skills/issue-author/guide.md`](intent-coder/skills/issue-author/guide.md)；`popsicle guide pipelines` 列出全部模板与阶段，`popsicle guide commands` 是完整命令参考，`popsicle guide skills` 是技能目录。内置模板：
-`feature-spec` · `feature-arch-spec` · `feature-delivery` · `fix-regression` · `platform-refactor` · `arch-decision` ·
-`doc-retro-spec` · `doc-sync-weekly` · `product-greenfield-spec`，以及迁移 legacy 系统用的 `migration-bootstrap` ·
-`migration-slice-spec` · `migration-slice-delivery` · `migration-preserve`。agent 的工作流规则见 [`AGENTS.md`](AGENTS.md)。
+Open **Runs** in the browser. `PROJ-1` is at `prd` (product requirements), the first of three stages in
+[`feature-spec`](intent-coder/pipelines/feature-spec.pipeline.yaml). This is where you decide what
+the exporter should do, before anyone writes code. In an existing workspace, use the issue key
+returned by `issue create`.
 
-## 并行协作
+`init` creates `.popsicle/project.yaml` and updates the managed sections of `AGENTS.md`.
+The `reports` directory gives the example a product to work on. Seeing `checks_unbound` in
+`doctor` is normal: a fresh workspace doesn't know how to run your tests yet.
 
-状态不在仓库里：`.popsicle/` 只有 `project.yaml`，其余都在 `~/.popsicle/workspaces/<workspace_id>/`（SQLite WAL，
-每个命令一个事务）。同一个仓库的所有 checkout 和 worktree 共享这份状态。
+**Using a coding agent?** Open the demo repository in your editor and try this prompt:
+
+> Read AGENTS.md and continue PROJ-1. When there are no orders, the CSV must contain only the
+> header `order_id,total`. Use `popsicle pipeline next` to find the required files. Draft the
+> decision and an acceptance example, then stop for my review.
+
+<details>
+<summary>Try it without an agent: find out what blocks the first stage</summary>
+
+Instead of handing off to an agent, replace `RUN_ID` with the `run_id` printed by `issue start`:
 
 ```bash
-popsicle session start --label agent-a          # export POPSICLE_SESSION=<id>
-popsicle issue start PROJ-7 --worktree          # ../<repo>.wt/PROJ-7，分支 idd/PROJ-7
-popsicle pipeline claim --run <run_id> --stage implement
-popsicle run note --run <run_id> "做到哪了"      # 租约过期后别的会话能接手
+popsicle pipeline next --run RUN_ID --format json
+popsicle doc create prd-writer --title "Empty CSV reports" --run RUN_ID
+popsicle doc check doc-1 --format json
 ```
 
-- **认领**：别的会话持有未过期的认领时，`stage complete` 会被拒绝；租约默认 30 分钟，每个命令自动续期。
-- **写入范围**：`issue create --scope 'crates/foo/**'`；`issue start` 发现与其他活跃 run 的范围或 task 重叠时告警（可配置为拒绝）。
-- **晋升顺序**：标了 `promotes: true` 的阶段完成时记下 product 的 pinned commit；落后的 worktree 到晋升阶段会收到 `rebase_required`，rebase 后引擎重跑 spec 检查再放行。
+The last command **should fail** with `status: failed`. `doc-1` is the first document in this fresh workspace.
+Use `guard_failures` to identify required sections and checklists, replace the placeholders in the file
+at `file_path`, and run `doc check` again.
 
-### 多台机器（团队模式）
+Now look at `lands_at` in `pipeline next`. The stage also requires a product decision record in the
+repository, for example `products/reports/decisions/pdr/PDR-001-empty-report.md`. A passing stage
+document alone doesn't satisfy that requirement.
 
-同一个 workspace 要在两台机器上同时推进时（比如 Mac 和开发机），接入团队服务端
-[`popsicle-team`](https://github.com/popsicle-lab/popsicle-team)（私有）：
+</details>
 
-```bash
-ssh -C -N -L 4200:127.0.0.1:4200 dev@<开发机>    # 服务端只监听 127.0.0.1；-C 压缩
-popsicle team connect http://127.0.0.1:4200 --token <令牌>
-popsicle team status
-```
+## What gets checked
 
-- 引擎仍在本机跑：门禁、guard、边界检查都在你执行命令的 checkout 里执行，结果直接作为证据。
-- 状态库在服务端（远程事务，编号跨机器不撞）；阶段文档和证据每条命令前后自动同步，两边都改过的文件报
-  `sync-conflict`，用 `popsicle team resolve <path> --keep mine|theirs` 解决。
-- 服务端连不上就报错（`team-unreachable`），不离线排队。存储 API 见 `crates/api-spec/store.yaml`。
+The idea behind **Intent-Driven Development (IDD)** is that a requirement outlives the issue that
+introduced it. Keep the behavior, the decision behind it, and the way to test it close to the code.
 
-## 网页 UI 与 HTTP API
-
-```bash
-popsicle ui                                     # 复用或启动本地 daemon，并在浏览器打开
-popsicle serve [--port 4100]                    # 只启动 daemon
-popsicle --server http://127.0.0.1:4100 issue list   # 任意命令经 HTTP 执行
-```
-
-- 网页 UI：总览（进行中 run、最近关闭、遗留项、最近验收）、Issues、Pipeline 与阶段文档、Products（task / intent / 关系图）、工作流帮助、活跃会话与观测、设置；数据变化经 `/v1/ws` 实时刷新。
-- daemon 只监听 `127.0.0.1`，每次启动生成新令牌（`~/.popsicle/daemon.json`），请求必须带 `Authorization: Bearer` 且 `Host`/`Origin` 为本机。
-- 每个请求都转成 CLI 的同一条命令执行，响应就是 `--format json` 的输出，API 与 CLI 不会不一致。
-- 端点定义在 [`crates/api-spec/openapi.yaml`](crates/api-spec/openapi.yaml)；`cargo test -p api-spec` 的一致性测试可以指向任意实现（设置 `POPSICLE_API_URL` / `POPSICLE_API_TOKEN`）。
-- 远程服务器上运行时，用 `ssh -N -L 4100:127.0.0.1:4100 <host>` 转发（本地端口须与 daemon 端口一致）。
-
-## 架构
-
-```mermaid
-flowchart LR
-  CLI["cli-ux<br/>popsicle CLI · HTTP API · 网页 UI"] --> SR["skill-runtime<br/>pipeline 引擎"]
-  CLI --> ST["storage<br/>SQLite 状态库"]
-  CLI --> TE["telemetry<br/>Agent 观测"]
-  SR --> AS["artifact-system<br/>文档与 guard"]
-  AS --> ST
-  SPEC["api-spec<br/>OpenAPI + 一致性测试"] -.-> CLI
-```
-
-| Crate | 职责 |
+| Question | How Popsicle helps |
 |---|---|
-| [`cli-ux`](crates/cli-ux/) | `popsicle` 二进制：命令、门禁、会话与认领、worktree、`serve` / `--server`、内嵌网页 UI 与 intent-coder |
-| [`skill-runtime`](crates/skill-runtime/) | skill / pipeline 加载、阶段状态机、run 会话 |
-| [`artifact-system`](crates/artifact-system/) | 阶段文档的 frontmatter 往返与 guard（`doc check`） |
-| [`storage`](crates/storage/) | 状态库（行级事务、WAL）与工作目录解析 |
-| [`telemetry`](crates/telemetry/) | Agent 观测 span（存在状态库里）与 OTLP 导出 |
-| [`api-spec`](crates/api-spec/) | HTTP API v1 的 OpenAPI 与黑盒一致性测试 |
+| Do the requirements conflict? | The spec workflow turns a user task into a decision record and a checkable `.intent` rule. [intent-lang](https://github.com/popsicle-lab/intent-lang) uses Z3 to look for contradictions in the modeled rules. |
+| Would a test catch the bug? | For new behavior, bind `accept-red` to check that the new acceptance tests fail **before** implementation. A test that already passes deserves a second look. |
+| Does the implementation work? | The delivery workflow runs the project's `unit` and `accept` checks. For the CSV, test the actual header and the absence of data rows, not just the exit code. |
+| Can a reviewer verify the result? | `pipeline status` shows the recorded checks, commands, exit codes, and commits. Human approval is separate: even `auto` cannot turn a failed check into a pass. |
 
-每个 crate 在 [`products/`](products/) 下有对应的活文档（PRODUCT、ARCHITECTURE、tasks、intents、决策记录）。
+**A consistent spec doesn't prove the code works.** Tests exercise the implementation; people decide
+whether the requirements cover the right cases. With a Git baseline, Popsicle also checks the diff:
+delivery runs can't change `products/**/*.intent`, and spec runs can't change `*.intent.bind.toml`
+acceptance bindings.
 
-## 开发
+### A rule you can trace
 
-```bash
-cargo build -p cli-ux            # ./target/debug/popsicle
-make check                       # fmt + clippy + test（-Dwarnings，CI 相同）
-make golden                      # golden 基线脚本（tests/golden/）
-make intent                      # products/ 的 Z3 intent 校验
-make build-ui                    # 网页 UI 构建并内嵌
-make ui-dev                      # Vite 开发服务器（代理到 popsicle serve --port 4100）
-make install-hooks               # pre-commit
+This repository follows the same workflow. When a stage requires a file in the repository (`lands_at`),
+writing "decision recorded" in a progress note isn't enough. Here's the key line from our spec:
+
+```text
+require landed: s.landed == s.declared else reject
 ```
 
-本仓库用 popsicle 开发自己：任何改动先开 issue、走 pipeline，见 [`CONTRIBUTING.md`](CONTRIBUTING.md) 与 [`AGENTS.md`](AGENTS.md)。
-发布：推 `v*` tag，[`release.yml`](.github/workflows/release.yml) 构建 4 个平台的二进制归档（各带 `.sha256`）。
+Every required artifact must be present. With a Git baseline, a decision record left over from an
+earlier run doesn't count. Follow that behavior from request to regression test:
 
-## 相关项目
+[user task](products/cli-ux/tasks/daily-ops/T-CU-0026-stage-complete-landed-artifacts.md) →
+[decision](products/cli-ux/decisions/pdr/PDR-014-stage-completion-machine-checkable.md) →
+[formal rule](products/cli-ux/intents/acceptance.intent#L440-L445) →
+[test](crates/cli-ux/tests/local_workspace.rs#L1230-L1269)
 
-| 项目 | 关系 |
+## Choose a workflow
+
+Start small. A bug fix doesn't need the same stages as a new product.
+
+| Your goal | Pipeline |
 |---|---|
-| [intent-coder](intent-coder/README.md) | 内置技能包：PRD、辩论、RFC/ADR、intent、实施、验收、活文档 |
-| [intent-lang](https://github.com/popsicle-lab/intent-lang) | `.intent` DSL 与 Z3 校验 |
+| Restore known behavior | [`fix-regression`](intent-coder/pipelines/fix-regression.pipeline.yaml) to reproduce, fix, and verify |
+| Add a feature | [`feature-spec`](intent-coder/pipelines/feature-spec.pipeline.yaml) to agree on the behavior, then a separate [`feature-delivery`](intent-coder/pipelines/feature-delivery.pipeline.yaml) run to implement it |
+| Start a new product | [`product-greenfield-spec`](intent-coder/pipelines/product-greenfield-spec.pipeline.yaml) to turn a brief into tasks and rules |
+| Migrate a legacy system | [`migration-bootstrap`](intent-coder/pipelines/migration-bootstrap.pipeline.yaml) once, then [`migration-preserve`](intent-coder/pipelines/migration-preserve.pipeline.yaml) to compare old and new outputs one slice at a time |
 
-## 许可证
+### Connect your tests
 
-MIT，见 [`LICENSE`](LICENSE)。
+In a real project, map the checks your pipeline needs to commands in `.popsicle/project.yaml`.
+For example, a project with these two Make targets can run `fix-regression` with:
+
+```yaml
+checks:
+  unit: {run: "make test"}
+  accept: {run: "make acceptance"}
+```
+
+`pipeline next` lists the current stage's guides, templates, and checks. `pipeline stage complete`
+runs the checks and blocks the stage if a required check is unbound. See [named checks](intent-coder/guides/commands.md#named-checks-gates)
+for spec validation, acceptance reports, and explicit skips with reasons.
+
+Repeat for each stage. When `popsicle pipeline status --run <id>` reports `run_status: completed`,
+close the issue with `popsicle issue close <key>`.
+
+### Work across sessions
+
+- **Hand off work.** `popsicle run note` leaves the next session a note. `popsicle context` shows active work, recent conclusions, and open items.
+- **Run agents in parallel.** After committing `.popsicle/project.yaml`, use `popsicle issue start <key> --worktree` for each issue. Give each agent a [session](intent-coder/guides/commands.md#sessionadr-035) and claim a stage so another session can't complete it.
+- **Know where the data lives.** Product tasks, requirements, and decisions live in `products/`. Local checkouts with the same workspace ID share state and evidence under `~/.popsicle/workspaces/`. [Cross-machine sharing](intent-coder/guides/commands.md#team-modeadr-042) needs a separate team server.
+- **Integrate your tools.** Use `--format json` for scripts or `popsicle serve` for the [local HTTP API](crates/api-spec/openapi.yaml) used by the dashboard.
+
+## Explore and contribute
+
+Run `popsicle guide commands`, `popsicle guide pipelines`, or `popsicle guide skills` for the reference
+that ships with your version. The bundled [intent-coder](intent-coder/README.md) package contains the
+workflows, guides, and templates. Many of the detailed guides are in Chinese.
+
+Have a workflow that doesn't fit? [Open an issue](https://github.com/popsicle-lab/popsicle/issues/new)
+with a concrete example, or see [CONTRIBUTING.md](CONTRIBUTING.md) to build and test Popsicle locally.
