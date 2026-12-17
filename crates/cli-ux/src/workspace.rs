@@ -564,12 +564,17 @@ impl LocalWorkspace {
     /// Commits other runs promoted (product pins not set by `run_id`): they and
     /// their ancestors are not this run's changes.
     fn integrated_by_other_runs(&self, run_id: &str) -> Result<Vec<String>, WorkspaceError> {
-        Ok(self
-            .read(|db| db.list_product_pins())?
-            .into_iter()
-            .filter(|p| p.updated_by_run.as_deref() != Some(run_id))
-            .map(|p| p.pinned_sha)
-            .collect())
+        // Product by product with the existing read: a new store op would change the state-db
+        // contract (`storage::schema_version`) and cut off team servers of the same release line.
+        let mut pins = Vec::new();
+        for product in crate::workspace_readers::list_products(&self.workspace.root)? {
+            if let Some(p) = self.read(|db| db.get_product_pin(&product))? {
+                if p.updated_by_run.as_deref() != Some(run_id) {
+                    pins.push(p.pinned_sha);
+                }
+            }
+        }
+        Ok(pins)
     }
 
     /// Anti-collusion: a delivery run may not change requirements, a spec run
