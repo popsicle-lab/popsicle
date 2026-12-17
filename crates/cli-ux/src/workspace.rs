@@ -561,6 +561,17 @@ impl LocalWorkspace {
         Ok(out)
     }
 
+    /// Commits other runs promoted (product pins not set by `run_id`): they and
+    /// their ancestors are not this run's changes.
+    fn integrated_by_other_runs(&self, run_id: &str) -> Result<Vec<String>, WorkspaceError> {
+        Ok(self
+            .read(|db| db.list_product_pins())?
+            .into_iter()
+            .filter(|p| p.updated_by_run.as_deref() != Some(run_id))
+            .map(|p| p.pinned_sha)
+            .collect())
+    }
+
     /// Anti-collusion: a delivery run may not change requirements, a spec run
     /// may not change acceptance bindings (compared with the run's base commit).
     fn require_boundary(
@@ -597,7 +608,10 @@ impl LocalWorkspace {
             .map(|s| s.to_string())
             .chain(extra.iter().cloned())
             .collect();
-        let Some(changed) = crate::gate::changed_by_run(&self.workspace.root, &base, run_id) else {
+        let integrated = self.integrated_by_other_runs(run_id)?;
+        let Some(changed) =
+            crate::gate::changed_by_run(&self.workspace.root, &base, run_id, &integrated)
+        else {
             return Ok(());
         };
         let bad = crate::gate::boundary_violations(&changed, &forbid);
@@ -676,7 +690,8 @@ impl LocalWorkspace {
         let written = if base.is_empty() {
             None
         } else {
-            crate::gate::changed_by_run(root, &base, run_id)
+            let integrated = self.integrated_by_other_runs(run_id)?;
+            crate::gate::changed_by_run(root, &base, run_id, &integrated)
         };
         for skill in def.skill_names() {
             let path = skills_dir.join(skill).join("skill.yaml");

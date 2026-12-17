@@ -226,6 +226,7 @@ store_ops! {
         expired_claim(run_id: &str => String, stage: &str => String, now: &str => String) -> Option<ClaimRow>;
         live_claims(now: &str => String) -> Vec<ClaimRow>;
         get_product_pin(product_id: &str => String) -> Option<ProductPinRow>;
+        list_product_pins() -> Vec<ProductPinRow>;
         telemetry_events(run_id: &str => String) -> Vec<TelemetryEventRow>;
         telemetry_run_ids(limit: usize => usize) -> Vec<String>;
         run_notes(run_id: &str => String, stage: Option<&str> => Option<String>, limit: usize => usize) -> Vec<RunNoteRow>;

@@ -204,26 +204,80 @@ pub fn any_file_matches(root: &Path, pattern: &str) -> bool {
     walk(root, &start, pattern)
 }
 
+/// Whether a commit message names a run other than `run_id`: a `run: <id>`
+/// line, matched like a git trailer (key case-insensitive, `Run:` included).
+pub fn names_another_run(message: &str, run_id: &str) -> bool {
+    message.lines().any(|l| {
+        l.trim()
+            .split_once(':')
+            .filter(|(key, _)| key.trim().eq_ignore_ascii_case("run"))
+            .is_some_and(|(_, id)| !id.trim().is_empty() && !id.contains(run_id))
+    })
+}
+
+/// The remote default branch (`refs/remotes/origin/HEAD`) when it resolves.
+fn remote_default_branch(root: &Path) -> Option<String> {
+    git(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "refs/remotes/origin/HEAD",
+        ],
+    )
+    .map(|_| "refs/remotes/origin/HEAD".to_string())
+}
+
 /// Files this run changed since `base`: uncommitted (staged, unstaged,
-/// untracked) plus commits since `base`, except commits that name another
-/// run (`run: <id>` in the message, the commit convention for pipeline
-/// work). Another run's committed changes landing in between are not this
-/// run's doing — counting them would make two interleaved runs (a spec fix
+/// untracked) plus commits since `base`, except commits that are not this
+/// run's doing:
+/// - commits that name another run (`run: <id>`, the commit convention for
+///   pipeline work, matched case-insensitively);
+/// - commits already integrated elsewhere — reachable from `integrated`
+///   (other runs' product pins) or from the remote default branch. Merging
+///   the main line into a run's branch after the run started brings in other
+///   runs' reviewed commits; they must not count as this run's changes.
+///
+/// Counting another run's changes would make two interleaved runs (a spec fix
 /// found by a delivery run's acceptance, say) block each other.
-pub fn changed_by_run(root: &Path, base: &str, run_id: &str) -> Option<Vec<String>> {
+pub fn changed_by_run(
+    root: &Path,
+    base: &str,
+    run_id: &str,
+    integrated: &[String],
+) -> Option<Vec<String>> {
     let lines = |s: String| s.lines().map(str::to_string).collect::<Vec<_>>();
     let mut out = lines(git(root, &["diff", "--name-only", "HEAD"])?);
     if let Some(untracked) = git(root, &["ls-files", "--others", "--exclude-standard"]) {
         out.extend(lines(untracked));
     }
     let range = format!("{base}..HEAD");
-    for sha in lines(git(root, &["rev-list", &range])?) {
+    let excluded: Vec<String> = integrated
+        .iter()
+        .cloned()
+        .chain(remote_default_branch(root))
+        .filter(|r| {
+            git(
+                root,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    "--quiet",
+                    &format!("{r}^{{commit}}"),
+                ],
+            )
+            .is_some()
+        })
+        .collect();
+    let mut rev_list = vec!["rev-list", range.as_str()];
+    if !excluded.is_empty() {
+        rev_list.push("--not");
+        rev_list.extend(excluded.iter().map(String::as_str));
+    }
+    for sha in lines(git(root, &rev_list)?) {
         let message = git(root, &["log", "-1", "--format=%B", &sha]).unwrap_or_default();
-        let other_run = message
-            .lines()
-            .filter_map(|l| l.trim().strip_prefix("run:"))
-            .any(|r| !r.contains(run_id));
-        if other_run {
+        if names_another_run(&message, run_id) {
             continue;
         }
         if let Some(files) = git(
@@ -622,6 +676,24 @@ fn compare(field: &serde_yaml::Value, op: &str, value: &serde_yaml::Value) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn run_lines_are_matched_like_git_trailers() {
+        let me = "01MA0RJ63W0W9S0HF1J6D17KXJ";
+        for (message, other) in [
+            ("fix: x\n\nrun: 01OTHER", true),
+            ("fix: x\n\nRun: 01OTHER", true),
+            ("fix: x\n\n  RUN :  01OTHER", true),
+            ("fix: x\n\nrun: 01MA0RJ63W0W9S0HF1J6D17KXJ", false),
+            ("fix: x\n\nRun: 01MA0RJ63W0W9S0HF1J6D17KXJ", false),
+            ("fix: x\n\nrun:", false),
+            ("fix: x\n\nRerun: 01OTHER", false),
+            ("run tests: none", false),
+            ("fix: x", false),
+        ] {
+            assert_eq!(names_another_run(message, me), other, "{message:?}");
+        }
+    }
 
     fn tmp() -> PathBuf {
         let d = std::env::temp_dir().join(format!(

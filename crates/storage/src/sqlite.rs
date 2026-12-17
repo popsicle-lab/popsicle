@@ -761,6 +761,25 @@ pub(crate) mod sql {
             .map_err(db_err)
     }
 
+    pub(crate) fn list_product_pins(db: &Connection) -> Result<Vec<ProductPinRow>, WorkspaceError> {
+        let mut stmt = db
+            .prepare(
+                "SELECT product_id, pinned_sha, updated_at, updated_by_run FROM product_pins ORDER BY product_id",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(ProductPinRow {
+                    product_id: row.get(0)?,
+                    pinned_sha: row.get(1)?,
+                    updated_at: row.get(2)?,
+                    updated_by_run: row.get(3)?,
+                })
+            })
+            .map_err(db_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+    }
+
     pub(crate) fn telemetry_events(
         db: &Connection,
         run_id: &str,

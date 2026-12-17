@@ -149,7 +149,10 @@ test that already passes checks nothing new). `migration-preserve`, `doc-retro-s
 
 An unbound name fails the gate; `popsicle doctor` lists unbound names. Delivery pipelines may not
 change `products/**/*.intent`, spec pipelines may not change `*.intent.bind.toml` (checked against
-the run's base commit). A stage with a skill completes only when its document passes `doc check`
+the run's base commit). Commits that are not the run's own do not count: commits naming another run
+(`run: <id>` or `Run: <id>` in the message) and commits already integrated — reachable from another
+run's product pin or from the remote default branch (`origin/HEAD`), as when the main line is merged
+into the run's branch. Put `run: <run_id>` in every commit a run makes. A stage with a skill completes only when its document passes `doc check`
 (including the skill's guards).
 
 ## Deferred & Removed Commands

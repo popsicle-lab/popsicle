@@ -1134,6 +1134,138 @@ fn another_runs_commit_does_not_count_against_this_runs_boundary() {
     let _ = fs::remove_dir_all(root);
 }
 
+/// A delivery run whose base predates a requirement change by another run:
+/// returns the workspace, the open run and a `git` helper (PROJ-8).
+fn delivery_run_with_foreign_intent_commit(
+    message: &str,
+) -> (PathBuf, LocalWorkspace, String, impl Fn(&[&str]) -> String) {
+    let root = temp_workspace();
+    write_approval_mode(&root, "auto");
+    write_pipeline(
+        &root,
+        "test-delivery",
+        "name: test-delivery\ndescription: delivery boundary\nboundary: delivery\nstages:\n  - name: implement\n    description: code only\n",
+    );
+    let intents = root.join("products/cli-ux/intents");
+    fs::create_dir_all(&intents).unwrap();
+    fs::write(intents.join("product.intent"), "type T { a: Int }\n").unwrap();
+    let dir = root.clone();
+    let git = move |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "user.name=t",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .expect("git");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "base"]);
+    let mut store = LocalWorkspace::open_at(root.clone()).expect("open workspace");
+    let issue = store
+        .create_issue(
+            "technical",
+            "b",
+            "cli-ux",
+            Some("test-delivery"),
+            "medium",
+            "",
+            &[],
+            &[],
+        )
+        .expect("create issue");
+    let run = store
+        .start_issue(&issue.key, "", "test-delivery")
+        .expect("start");
+    fs::write(
+        intents.join("product.intent"),
+        "type T { a: Int  b: Bool }\n",
+    )
+    .unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", message]);
+    (root, store, run.run_id, git)
+}
+
+#[test]
+fn a_capitalized_run_trailer_names_another_run() {
+    let (root, mut store, run, _git) =
+        delivery_run_with_foreign_intent_commit("spec: add b\n\nRun: 0000ffff-other-spec-run");
+    store
+        .complete_stage("implement", &run, false)
+        .expect("`Run:` names another run as `run:` does");
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_commit_another_run_promoted_does_not_count_against_this_run() {
+    // The merged spec commits carry no run line, but the spec run pinned the product at them.
+    let (root, mut store, run, git) = delivery_run_with_foreign_intent_commit("spec: add b");
+    let err = store.complete_stage("implement", &run, false).unwrap_err();
+    assert!(err.to_string().contains("boundary:implement"), "{err}");
+    let pinned = git(&["rev-parse", "HEAD"]);
+    store.pin_product("cli-ux", Some(&pinned)).expect("pin");
+    store
+        .complete_stage("implement", &run, false)
+        .expect("a commit reachable from another run's pin is not this run's change");
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_commit_on_the_remote_default_branch_does_not_count_but_this_runs_own_does() {
+    let (root, mut store, run, git) = delivery_run_with_foreign_intent_commit("spec: add b");
+    let origin = root.with_extension("origin.git");
+    git(&["init", "-q", "--bare", origin.to_str().unwrap()]);
+    git(&["remote", "add", "origin", origin.to_str().unwrap()]);
+    git(&["push", "-q", "origin", "main"]);
+    git(&["fetch", "-q", "origin"]);
+    git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    ]);
+    store
+        .complete_stage("implement", &run, false)
+        .expect("a commit already on origin's default branch is not this run's change");
+
+    // A later requirement change committed by this run (no run line) still counts.
+    let (root2, mut store2, run2, git2) = delivery_run_with_foreign_intent_commit("spec: add b");
+    let origin2 = root2.with_extension("origin.git");
+    git2(&["init", "-q", "--bare", origin2.to_str().unwrap()]);
+    git2(&["remote", "add", "origin", origin2.to_str().unwrap()]);
+    git2(&["push", "-q", "origin", "HEAD~1:refs/heads/main"]);
+    git2(&["fetch", "-q", "origin"]);
+    git2(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    ]);
+    let err = store2
+        .complete_stage("implement", &run2, false)
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("boundary:implement")
+            && err.to_string().contains("product.intent"),
+        "{err}"
+    );
+    for dir in [root, origin, root2, origin2] {
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
 /// A linked worktree (`.git` is a file) sharing the id is not a "copied project".
 #[test]
 fn worktree_sharing_the_id_is_not_reported_as_a_copy() {
