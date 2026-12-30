@@ -4,7 +4,7 @@
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
 > **Last-Updated**: 2026-12-31
-> **Last-Decision-Ref**: PDR-024（PROJ-29 产品地图与机器、议题、技能包、规格变更页面）
+> **Last-Decision-Ref**: PDR-025（PROJ-31 主干健康、外部证据与委托执行、合并顺序）
 
 ## 一行用途
 
@@ -37,8 +37,8 @@
 > 5 个旅程阶段的入口（v0.2 任务图）。具体 task 文件由 prd-writer 写到 `tasks/<stage>/` 下。
 
 - [Onboarding](tasks/onboarding/) — 初始化、从 Release 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（6 task）
-- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**（26 task）
-- [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（2 task）
+- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**（28 task）
+- [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（3 task）
 - [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**（5 task）
 - [Lifecycle](tasks/lifecycle/) — 旧命令裁剪与迁出确认、自举 provenance、大增量 pipeline（3 task）
 
@@ -57,6 +57,7 @@
 - [`intents/quality.intent`](intents/quality.intent) — 红灯、转绿与覆盖变化（PDR-022）
 - [`intents/topic.intent`](intents/topic.intent) — 议题、依赖、工作目录单写与合验（PDR-023）
 - [`intents/map.intent`](intents/map.intent) — 产品地图与规格变更的展示（PDR-024）
+- [`intents/external.intent`](intents/external.intent) — 主干观测、外部证据与合并建议（PDR-025）
 
 ## Committed Roadmap
 
@@ -88,6 +89,7 @@
 - PDR-022：质量门禁——交付流水线先过 `red` 阶段，引擎按子句判定红灯，验收时核对当初红的子句已转绿；覆盖按需求文件与祖先提交上的基线逐条对比，`coverage: no-loss` 时变差即拦下；popsicle 自己的关键规则有真实验收（PROJ-25）。
 - PDR-023：议题交付——议题聚合 issue，共用 worktree、分支与 PR；依赖是硬约束，`popsicle next` 回答做什么、等谁或没有了；引擎建的目录一次只有一个 issue 写，接手后旧工作单失效；成员待合验，议题在最终提交上只合验一次，一个不过谁都不完成，失败按子句退回（PROJ-27）。
 - PDR-024：自有界面——产品 → 能力 → 承诺 → 规则与证据，数据来自 `intent symbols`，没有证据单独显示；议题、机器与队列、技能包、规格变更各有页面，只调用已有命令与 API（PROJ-29）。
+- PDR-025：主干与外部证据——`popsicle mainline` 只读观测默认分支与 PR，区间里只有一次合并才归因；外部结果默认不信任，项目为检查声明工作流后，来源、提交、配置与文件都对得上才采用；可委托 GitHub 执行，直接远端调度推迟（PROJ-31）。
 
 ## Open Questions
 - `sync` 不进 IDD 主路径；是否 hibernate 或独立 product 另开 PDR。
