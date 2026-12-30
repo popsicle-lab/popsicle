@@ -1,0 +1,121 @@
+// Product: cli-ux
+// Domain: metrics（研发度量、技能包对照与问题材料）
+// Source: PDR-027
+
+type Tally {
+  executed: Int            // 跑出通过或失败结论的次数
+  reused: Int
+  notRun: Int              // 跳过或未绑定
+  countedRuns: Int         // 度量报告的执行次数
+  countedHits: Int         // 度量报告的沿用次数
+}
+
+type FirstPass {
+  passed: Int              // 第一次执行就通过的检查数
+  total: Int               // 执行过的检查数，每个 run、阶段、检查算一个
+  known: Bool              // 给出了比率
+  numerator: Int
+  denominator: Int
+}
+
+type Retry {
+  sameCommit: Bool         // 失败与之后的通过是同一个提交
+  clean: Bool              // 两次的工作区都没有改动
+  rework: Bool
+  unstable: Bool
+}
+
+type Comparison {
+  sameKind: Bool           // 同一条流水线、同一类 issue
+  versionsKnown: Bool
+  before: Int              // 旧版本已完成的 run 数
+  after: Int
+  compared: Bool           // 给出了差值
+}
+
+type Problem {
+  secrets: Int             // 日志里的令牌与密钥
+  personal: Int            // 用户名、主机名、路径、邮箱
+  leaked: Int              // 写出的材料里还剩的
+  written: Bool
+  sent: Bool
+}
+
+@capability("研发度量")
+goal "知道时间花在哪、多少是白跑、质量有没有变，口径不清的不下结论" {
+  rationale: "把沿用算成执行、把偶发失败算成返工、拿两三次交付比版本，都会让人改错地方；给上游的材料带出令牌则是事故"
+  stakeholder: ["maintainer"]
+  measure: "沿用不计入执行；没有数据时不给比率；样本不够不给差值；材料里没有令牌与路径，也不会自己发出去"
+  realized_by: [TallyChecks, RateFirstPass, ClassifyRetry, ComparePacks, PrepareProblem]
+}
+
+@source("PDR-027", section: "Decision 2")
+@tobe
+@doc("沿用、跳过与未绑定不算执行")
+intent TallyChecks(t: Tally) {
+  modifies t.countedRuns, t.countedHits
+  require counts: t.executed >= 0 && t.reused >= 0 && t.notRun >= 0
+  ensure runs: t.countedRuns' == t.executed
+  ensure hits: t.countedHits' == t.reused
+}
+example TallyChecks "三次执行，两次沿用，一次跳过" {
+  given:  { t.executed: 3, t.reused: 2, t.notRun: 1, t.countedRuns: 0, t.countedHits: 0 }
+  expect: { t.countedRuns': 3, t.countedHits': 2 }
+}
+
+@source("PDR-027", section: "Decision 1 / Decision 4")
+@tobe
+@doc("比率带分子与分母；没有执行过就没有比率")
+intent RateFirstPass(f: FirstPass) {
+  modifies f.known, f.numerator, f.denominator
+  require counts: f.passed >= 0 && f.passed <= f.total
+  ensure known: f.known' == (f.total > 0)
+  ensure numerator: f.numerator' == f.passed
+  ensure denominator: f.denominator' == f.total
+}
+example RateFirstPass "四项里三项第一次就通过" {
+  given:  { f.passed: 3, f.total: 4, f.known: false, f.numerator: 0, f.denominator: 0 }
+  expect: { f.known': true, f.numerator': 3, f.denominator': 4 }
+}
+
+@source("PDR-027", section: "Decision 5")
+@tobe
+@doc("先失败后通过：换了提交是返工，同一提交是不稳定，有未提交改动的都不算")
+intent ClassifyRetry(r: Retry) {
+  modifies r.rework, r.unstable
+  ensure rework: r.rework' == (r.clean && !r.sameCommit)
+  ensure unstable: r.unstable' == (r.clean && r.sameCommit)
+}
+example ClassifyRetry "修改之后通过" {
+  given:  { r.sameCommit: false, r.clean: true, r.rework: false, r.unstable: false }
+  expect: { r.rework': true, r.unstable': false }
+}
+
+@source("PDR-027", section: "Decision 11 / Decision 13")
+@tobe
+@doc("同类任务、版本已知、两边都不少于 5 个 run 才给差值")
+intent ComparePacks(c: Comparison) {
+  modifies c.compared
+  require similar: c.sameKind else reject
+  require versions: c.versionsKnown else reject
+  require enough: c.before >= 5 && c.after >= 5 else reject
+  ensure compared: c.compared' == true
+}
+example ComparePacks "各有五个" {
+  given:  { c.sameKind: true, c.versionsKnown: true, c.before: 5, c.after: 5, c.compared: false }
+  expect: { c.compared': true }
+}
+
+@source("PDR-027", section: "Decision 15 / Decision 16")
+@tobe
+@doc("写出的材料里不剩令牌与个人信息；从不发送")
+intent PrepareProblem(p: Problem) {
+  modifies p.leaked, p.written
+  require counts: p.secrets >= 0 && p.personal >= 0
+  ensure clean: p.leaked' == 0
+  ensure written: p.written' == true
+}
+example PrepareProblem "日志里有一个令牌和两处路径" {
+  given:  { p.secrets: 1, p.personal: 2, p.leaked: 0, p.written: false, p.sent: false }
+  expect: { p.leaked': 0, p.written': true }
+}
