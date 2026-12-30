@@ -451,8 +451,9 @@ type CheckReuse {
   bothClean: Bool        // 当前工作区与来源记录都干净
   sameCommit: Bool       // 来源记录的提交等于当前 HEAD
   sameFingerprint: Bool  // 检查配置、产品等指纹相同
+  sameEnvironment: Bool  // 环境输出相同；没有声明 environment 时，是同一台机器执行的
   sourceExecuted: Bool   // 来源记录真正执行过，不是沿用来的
-  latestPassed: Bool     // 每个被覆盖的单位，最近一次真正执行的结果是通过
+  latestPassed: Bool     // 每个被覆盖的单位，最近一次真正执行的结果是通过；范围不明的失败算作每个单位的执行
   evidenceIntact: Bool   // 来源记录的证据文件还在且摘要相符
   units: Int             // 这次要验的单位数；没有声明 scope 时为 1
   covered: Int           // 其中能在来源记录里找到的单位数
@@ -465,7 +466,7 @@ type CheckReuse {
 // task:          T-CU-0027
 // pdr:           PDR-015
 // journey_stage: daily-ops
-// source:        PDR-015 § Intent Mapping row 1
+// source:        PDR-015 § Intent Mapping row 1；PDR-017 § Intent Mapping row 1
 // query_anchors:
 //   - "这个提交已经验收过了，为什么还要再跑一遍？"
 //   - "PR 已经合并，issue 停在验收，怎么不重跑就关掉？"
@@ -479,6 +480,7 @@ intent ReuseCheckResultOnSameCommit(c: CheckReuse) {
   require allowed: c.enabled && !c.redCheck && !c.forcedRerun else reject
   require same_code: c.bothClean && c.sameCommit else reject
   require same_check: c.sameFingerprint else reject
+  require same_environment: c.sameEnvironment else reject
   require trusted_source: c.sourceExecuted && c.latestPassed && c.evidenceIntact else reject
   require covered: c.units > 0 && c.covered == c.units else reject
   ensure passed: c.passed' == true
@@ -594,6 +596,6 @@ example StageCompleteRequiresLandedArtifacts "PDR 与 task 都已由本 run 落�
 }
 
 example ReuseCheckResultOnSameCommit "两个产品的验收分别由两个 run 在同一提交上通过，第三个 run 直接沿用" {
-  given:  { c.enabled: true, c.redCheck: false, c.forcedRerun: false, c.bothClean: true, c.sameCommit: true, c.sameFingerprint: true, c.sourceExecuted: true, c.latestPassed: true, c.evidenceIntact: true, c.units: 2, c.covered: 2, c.passed: false, c.commandRuns: 0, c.sourceNamed: false }
+  given:  { c.enabled: true, c.redCheck: false, c.forcedRerun: false, c.bothClean: true, c.sameCommit: true, c.sameFingerprint: true, c.sameEnvironment: true, c.sourceExecuted: true, c.latestPassed: true, c.evidenceIntact: true, c.units: 2, c.covered: 2, c.passed: false, c.commandRuns: 0, c.sourceNamed: false }
   expect: { c.passed': true, c.commandRuns': 0, c.sourceNamed': true }
 }
