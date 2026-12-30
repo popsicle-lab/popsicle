@@ -36,6 +36,24 @@ State lives outside the repository in `$POPSICLE_HOME/workspaces/<workspace_id>/
 
 全局标志（任意命令）：`--project <path>`；环境变量 `POPSICLE_PROJECT`。注册表 `~/.popsicle/global.json`。
 
+### Machine（ADR-044）
+
+One registry of machines in `$POPSICLE_HOME/machines.db`, shared by every project. A machine has a fixed `id` and a display
+name; it is recognized by the system's own identifier, so registering it again, renaming it or restarting it never adds a
+second one. A project is identified by its `workspace_id` and may use a machine only after `link`.
+
+- `popsicle machine register [--name <n>]` — register this machine, or refresh its record (keeps id, links and state)
+- `popsicle machine list` / `popsicle machine show [--machine <id|name>]` — resources (unreadable values are `null`), when they were
+  observed, management state, linked projects, and `can_accept` for the current project with every reason in `refusals`:
+  `paused`, `retired`, `offline` (not heard from for 2 minutes), `not_linked`
+- `popsicle machine link|unlink [--machine <id|name>]` — allow / withdraw the current project's use
+- `popsicle machine rename <new-name> [--machine <id|name>]`
+- `popsicle machine pause [--reason <r>]` / `resume` / `retire [--reason <r>]` — stop taking new work for now, take it again, mark
+  as no longer used; none of them stops work already running. There is no task queue yet: checks that `stage complete`
+  runs itself are not held back by a pause
+
+Without `--machine` the command acts on this machine. Records stay on the machine they describe; team mode does not share them.
+
 ### Issue
 
 - `popsicle issue create --type <t> --title "<t>" --spec <spec-id> [--pipeline <name>] [--priority <p>] [--description "<d>"] [--tasks T1,T2] [--proposed-task "title\|journey"] [--scope <glob,...>]` — `--scope` declares the paths the issue writes; `issue start` warns (or, with `workflow.scope_conflict: reject`, refuses) when tasks or scopes overlap another active run (`scope_warnings`)（`--epic-task` 已废弃）

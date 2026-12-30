@@ -92,6 +92,75 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
+  /v1/machines:
+    get:
+      summary: "machine list"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      summary: "machine register（name）；登记服务所在的机器"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/machines/{id}:
+    get:
+      summary: "machine show"
+      parameters:
+        - {name: id, in: path, required: true, description: "machine id, display name, or `local`", schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/machines/{id}/name:
+    post:
+      summary: "machine rename（name）"
+      parameters:
+        - {name: id, in: path, required: true, description: "machine id, display name, or `local`", schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/machines/{id}/acceptance:
+    post:
+      summary: "machine pause / resume / retire（state: accepting | paused | retired，reason）"
+      parameters:
+        - {name: id, in: path, required: true, description: "machine id, display name, or `local`", schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/machines/{id}/project:
+    post:
+      summary: "machine link：允许请求所属的项目使用"
+      parameters:
+        - {name: id, in: path, required: true, description: "machine id, display name, or `local`", schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      summary: "machine unlink"
+      parameters:
+        - {name: id, in: path, required: true, description: "machine id, display name, or `local`", schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
   /v1/issues:
     get:
       summary: "issue list / create"

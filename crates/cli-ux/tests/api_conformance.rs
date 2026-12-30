@@ -502,3 +502,34 @@ fn workspaces_lists_every_state_dir_and_prunes_missing_roots() {
     );
     assert!(code >= 400);
 }
+
+/// CollabI13 for the machine registry: the same command through `--server`
+/// and directly gives the same machine, project and answer.
+#[test]
+fn machine_commands_agree_over_the_api() {
+    let d = Daemon::start("machine");
+    let server = |args: &[&str]| -> Value {
+        let mut all = args.to_vec();
+        all.extend(["--server", d.url.as_str()]);
+        let (out, code) = d.cli(&all);
+        assert_eq!(code, 0, "{args:?}: {out}");
+        json(&out)["machine"].clone()
+    };
+    let direct = || json(&d.cli(&["machine", "show"]).0)["machine"].clone();
+    let registered = server(&["machine", "register", "--name", "desk 1"]);
+    assert_eq!(registered["id"], direct()["id"]);
+    assert_eq!(direct()["can_accept"], false);
+    server(&["machine", "link", "--machine", "desk 1"]);
+    assert_eq!(direct()["can_accept"], true);
+    server(&["machine", "pause", "--reason", "demo"]);
+    let paused = direct();
+    assert_eq!(paused["refusals"][0]["code"], "paused");
+    assert_eq!(server(&["machine", "show"])["refusals"], paused["refusals"]);
+    server(&["machine", "resume"]);
+    server(&["machine", "rename", "lab"]);
+    assert_eq!(direct()["name"], "lab");
+    let list = d.api("GET", "/v1/machines");
+    assert_eq!(list["machines"].as_array().unwrap().len(), 1);
+    server(&["machine", "unlink"]);
+    assert_eq!(direct()["refusals"][0]["code"], "not_linked");
+}
