@@ -2,6 +2,8 @@
 
 pub mod check_cli;
 pub mod check_reuse;
+pub mod decisions;
+pub mod events;
 pub mod exec;
 pub mod external;
 pub mod gate;
@@ -34,9 +36,11 @@ mod telemetry_bridge;
 pub mod test_support;
 pub mod topic_cli;
 pub mod topics;
+pub mod traces;
 pub mod work_order;
 pub mod workspace;
 pub mod workspace_readers;
+pub mod wrapup;
 
 pub use global_config::WorkspaceSource;
 pub use workspace::{

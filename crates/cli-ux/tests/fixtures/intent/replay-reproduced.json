@@ -1,0 +1,770 @@
+{
+  "kind": "intent.replay",
+  "schema_version": 1,
+  "tool": {
+    "name": "intent",
+    "version": "0.5.0",
+    "commit": "40a4c63"
+  },
+  "file": "estop.intent",
+  "binding": "estop.intent.bind.toml",
+  "adapter": "python-pytest",
+  "fingerprint": "sha256:6344b66b91c353d40eb9b65ba62ed3c785b3d0161372384e864a8b025b06610b",
+  "without": [
+    "ApplyControl/newer"
+  ],
+  "replays": [
+    {
+      "rule": "LastCommandWins/invariant[0]",
+      "verdict": "reproduced",
+      "reason": null,
+      "holds": false,
+      "violated_at": 4,
+      "first_divergence": null,
+      "unobserved": [],
+      "initial": [
+        {
+          "path": "console1.seq",
+          "value": "0"
+        },
+        {
+          "path": "console1.target",
+          "value": "1"
+        },
+        {
+          "path": "console1.wantsStop",
+          "value": "false"
+        },
+        {
+          "path": "console2.seq",
+          "value": "0"
+        },
+        {
+          "path": "console2.target",
+          "value": "2"
+        },
+        {
+          "path": "console2.wantsStop",
+          "value": "false"
+        },
+        {
+          "path": "device1.id",
+          "value": "1"
+        },
+        {
+          "path": "device1.lastSeq",
+          "value": "0"
+        },
+        {
+          "path": "device1.stopped",
+          "value": "false"
+        },
+        {
+          "path": "device2.id",
+          "value": "2"
+        },
+        {
+          "path": "device2.lastSeq",
+          "value": "0"
+        },
+        {
+          "path": "device2.stopped",
+          "value": "false"
+        }
+      ],
+      "steps": [
+        {
+          "n": 1,
+          "kind": "action",
+          "operation": "PressStop",
+          "expected_outcome": "applied",
+          "observed_outcome": "applied",
+          "observed": [
+            {
+              "path": "console1.seq",
+              "value": "1"
+            },
+            {
+              "path": "console1.target",
+              "value": "1"
+            },
+            {
+              "path": "console1.wantsStop",
+              "value": "true"
+            },
+            {
+              "path": "console2.seq",
+              "value": "0"
+            },
+            {
+              "path": "console2.target",
+              "value": "2"
+            },
+            {
+              "path": "console2.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "control#1.command",
+              "value": "Stop"
+            },
+            {
+              "path": "control#1.device",
+              "value": "1"
+            },
+            {
+              "path": "control#1.seq",
+              "value": "1"
+            },
+            {
+              "path": "device1.id",
+              "value": "1"
+            },
+            {
+              "path": "device1.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device1.stopped",
+              "value": "false"
+            },
+            {
+              "path": "device2.id",
+              "value": "2"
+            },
+            {
+              "path": "device2.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device2.stopped",
+              "value": "false"
+            }
+          ]
+        },
+        {
+          "n": 2,
+          "kind": "action",
+          "operation": "PressRelease",
+          "expected_outcome": "applied",
+          "observed_outcome": "applied",
+          "observed": [
+            {
+              "path": "console1.seq",
+              "value": "2"
+            },
+            {
+              "path": "console1.target",
+              "value": "1"
+            },
+            {
+              "path": "console1.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "console2.seq",
+              "value": "0"
+            },
+            {
+              "path": "console2.target",
+              "value": "2"
+            },
+            {
+              "path": "console2.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "control#2.command",
+              "value": "Release"
+            },
+            {
+              "path": "control#2.device",
+              "value": "1"
+            },
+            {
+              "path": "control#2.seq",
+              "value": "2"
+            },
+            {
+              "path": "device1.id",
+              "value": "1"
+            },
+            {
+              "path": "device1.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device1.stopped",
+              "value": "false"
+            },
+            {
+              "path": "device2.id",
+              "value": "2"
+            },
+            {
+              "path": "device2.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device2.stopped",
+              "value": "false"
+            }
+          ]
+        },
+        {
+          "n": 3,
+          "kind": "deliver",
+          "operation": "ApplyControl",
+          "expected_outcome": "applied",
+          "observed_outcome": "applied",
+          "observed": [
+            {
+              "path": "console1.seq",
+              "value": "2"
+            },
+            {
+              "path": "console1.target",
+              "value": "1"
+            },
+            {
+              "path": "console1.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "console2.seq",
+              "value": "0"
+            },
+            {
+              "path": "console2.target",
+              "value": "2"
+            },
+            {
+              "path": "console2.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "device1.id",
+              "value": "1"
+            },
+            {
+              "path": "device1.lastSeq",
+              "value": "2"
+            },
+            {
+              "path": "device1.stopped",
+              "value": "false"
+            },
+            {
+              "path": "device2.id",
+              "value": "2"
+            },
+            {
+              "path": "device2.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device2.stopped",
+              "value": "false"
+            }
+          ]
+        },
+        {
+          "n": 4,
+          "kind": "deliver",
+          "operation": "ApplyControl",
+          "expected_outcome": "applied",
+          "observed_outcome": "applied",
+          "observed": [
+            {
+              "path": "console1.seq",
+              "value": "2"
+            },
+            {
+              "path": "console1.target",
+              "value": "1"
+            },
+            {
+              "path": "console1.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "console2.seq",
+              "value": "0"
+            },
+            {
+              "path": "console2.target",
+              "value": "2"
+            },
+            {
+              "path": "console2.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "device1.id",
+              "value": "1"
+            },
+            {
+              "path": "device1.lastSeq",
+              "value": "1"
+            },
+            {
+              "path": "device1.stopped",
+              "value": "true"
+            },
+            {
+              "path": "device2.id",
+              "value": "2"
+            },
+            {
+              "path": "device2.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device2.stopped",
+              "value": "false"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "StopIsNotUndone/invariant[0]",
+      "verdict": "reproduced",
+      "reason": null,
+      "holds": false,
+      "violated_at": 6,
+      "first_divergence": null,
+      "unobserved": [],
+      "initial": [
+        {
+          "path": "console1.seq",
+          "value": "0"
+        },
+        {
+          "path": "console1.target",
+          "value": "1"
+        },
+        {
+          "path": "console1.wantsStop",
+          "value": "false"
+        },
+        {
+          "path": "console2.seq",
+          "value": "0"
+        },
+        {
+          "path": "console2.target",
+          "value": "2"
+        },
+        {
+          "path": "console2.wantsStop",
+          "value": "false"
+        },
+        {
+          "path": "device1.id",
+          "value": "1"
+        },
+        {
+          "path": "device1.lastSeq",
+          "value": "0"
+        },
+        {
+          "path": "device1.stopped",
+          "value": "false"
+        },
+        {
+          "path": "device2.id",
+          "value": "2"
+        },
+        {
+          "path": "device2.lastSeq",
+          "value": "0"
+        },
+        {
+          "path": "device2.stopped",
+          "value": "false"
+        }
+      ],
+      "steps": [
+        {
+          "n": 1,
+          "kind": "action",
+          "operation": "PressStop",
+          "expected_outcome": "applied",
+          "observed_outcome": "applied",
+          "observed": [
+            {
+              "path": "console1.seq",
+              "value": "1"
+            },
+            {
+              "path": "console1.target",
+              "value": "1"
+            },
+            {
+              "path": "console1.wantsStop",
+              "value": "true"
+            },
+            {
+              "path": "console2.seq",
+              "value": "0"
+            },
+            {
+              "path": "console2.target",
+              "value": "2"
+            },
+            {
+              "path": "console2.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "control#1.command",
+              "value": "Stop"
+            },
+            {
+              "path": "control#1.device",
+              "value": "1"
+            },
+            {
+              "path": "control#1.seq",
+              "value": "1"
+            },
+            {
+              "path": "device1.id",
+              "value": "1"
+            },
+            {
+              "path": "device1.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device1.stopped",
+              "value": "false"
+            },
+            {
+              "path": "device2.id",
+              "value": "2"
+            },
+            {
+              "path": "device2.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device2.stopped",
+              "value": "false"
+            }
+          ]
+        },
+        {
+          "n": 2,
+          "kind": "action",
+          "operation": "PressRelease",
+          "expected_outcome": "applied",
+          "observed_outcome": "applied",
+          "observed": [
+            {
+              "path": "console1.seq",
+              "value": "2"
+            },
+            {
+              "path": "console1.target",
+              "value": "1"
+            },
+            {
+              "path": "console1.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "console2.seq",
+              "value": "0"
+            },
+            {
+              "path": "console2.target",
+              "value": "2"
+            },
+            {
+              "path": "console2.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "control#2.command",
+              "value": "Release"
+            },
+            {
+              "path": "control#2.device",
+              "value": "1"
+            },
+            {
+              "path": "control#2.seq",
+              "value": "2"
+            },
+            {
+              "path": "device1.id",
+              "value": "1"
+            },
+            {
+              "path": "device1.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device1.stopped",
+              "value": "false"
+            },
+            {
+              "path": "device2.id",
+              "value": "2"
+            },
+            {
+              "path": "device2.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device2.stopped",
+              "value": "false"
+            }
+          ]
+        },
+        {
+          "n": 3,
+          "kind": "action",
+          "operation": "PressStop",
+          "expected_outcome": "applied",
+          "observed_outcome": "applied",
+          "observed": [
+            {
+              "path": "console1.seq",
+              "value": "3"
+            },
+            {
+              "path": "console1.target",
+              "value": "1"
+            },
+            {
+              "path": "console1.wantsStop",
+              "value": "true"
+            },
+            {
+              "path": "console2.seq",
+              "value": "0"
+            },
+            {
+              "path": "console2.target",
+              "value": "2"
+            },
+            {
+              "path": "console2.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "control#3.command",
+              "value": "Stop"
+            },
+            {
+              "path": "control#3.device",
+              "value": "1"
+            },
+            {
+              "path": "control#3.seq",
+              "value": "3"
+            },
+            {
+              "path": "device1.id",
+              "value": "1"
+            },
+            {
+              "path": "device1.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device1.stopped",
+              "value": "false"
+            },
+            {
+              "path": "device2.id",
+              "value": "2"
+            },
+            {
+              "path": "device2.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device2.stopped",
+              "value": "false"
+            }
+          ]
+        },
+        {
+          "n": 4,
+          "kind": "deliver",
+          "operation": "ApplyControl",
+          "expected_outcome": "applied",
+          "observed_outcome": "applied",
+          "observed": [
+            {
+              "path": "console1.seq",
+              "value": "3"
+            },
+            {
+              "path": "console1.target",
+              "value": "1"
+            },
+            {
+              "path": "console1.wantsStop",
+              "value": "true"
+            },
+            {
+              "path": "console2.seq",
+              "value": "0"
+            },
+            {
+              "path": "console2.target",
+              "value": "2"
+            },
+            {
+              "path": "console2.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "device1.id",
+              "value": "1"
+            },
+            {
+              "path": "device1.lastSeq",
+              "value": "1"
+            },
+            {
+              "path": "device1.stopped",
+              "value": "true"
+            },
+            {
+              "path": "device2.id",
+              "value": "2"
+            },
+            {
+              "path": "device2.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device2.stopped",
+              "value": "false"
+            }
+          ]
+        },
+        {
+          "n": 5,
+          "kind": "deliver",
+          "operation": "ApplyControl",
+          "expected_outcome": "applied",
+          "observed_outcome": "applied",
+          "observed": [
+            {
+              "path": "console1.seq",
+              "value": "3"
+            },
+            {
+              "path": "console1.target",
+              "value": "1"
+            },
+            {
+              "path": "console1.wantsStop",
+              "value": "true"
+            },
+            {
+              "path": "console2.seq",
+              "value": "0"
+            },
+            {
+              "path": "console2.target",
+              "value": "2"
+            },
+            {
+              "path": "console2.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "device1.id",
+              "value": "1"
+            },
+            {
+              "path": "device1.lastSeq",
+              "value": "3"
+            },
+            {
+              "path": "device1.stopped",
+              "value": "true"
+            },
+            {
+              "path": "device2.id",
+              "value": "2"
+            },
+            {
+              "path": "device2.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device2.stopped",
+              "value": "false"
+            }
+          ]
+        },
+        {
+          "n": 6,
+          "kind": "deliver",
+          "operation": "ApplyControl",
+          "expected_outcome": "applied",
+          "observed_outcome": "applied",
+          "observed": [
+            {
+              "path": "console1.seq",
+              "value": "3"
+            },
+            {
+              "path": "console1.target",
+              "value": "1"
+            },
+            {
+              "path": "console1.wantsStop",
+              "value": "true"
+            },
+            {
+              "path": "console2.seq",
+              "value": "0"
+            },
+            {
+              "path": "console2.target",
+              "value": "2"
+            },
+            {
+              "path": "console2.wantsStop",
+              "value": "false"
+            },
+            {
+              "path": "device1.id",
+              "value": "1"
+            },
+            {
+              "path": "device1.lastSeq",
+              "value": "2"
+            },
+            {
+              "path": "device1.stopped",
+              "value": "false"
+            },
+            {
+              "path": "device2.id",
+              "value": "2"
+            },
+            {
+              "path": "device2.lastSeq",
+              "value": "0"
+            },
+            {
+              "path": "device2.stopped",
+              "value": "false"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

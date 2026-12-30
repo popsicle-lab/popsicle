@@ -69,6 +69,9 @@ pub struct CheckRecord {
     /// Compared with what earlier runs verified.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coverage: Option<crate::quality::CoverageChange>,
+    /// Bounded searches and replays, apart from the clauses (PDR-026).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traces: Option<crate::traces::Traces>,
     /// The workflow run that executed the check, when it was not run here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external: Option<crate::external::Origin>,
@@ -385,6 +388,7 @@ pub(crate) fn new_record(ctx: &GateContext, name: &str) -> CheckRecord {
         clauses: None,
         red: None,
         coverage: None,
+        traces: None,
         external: None,
         fingerprint: None,
         scope: Vec::new(),
