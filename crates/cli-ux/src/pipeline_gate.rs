@@ -109,7 +109,6 @@ fn touches_major_ui_capability(haystack: &str) -> bool {
 pub fn validate_slice_delivery_start(
     workspace_root: &Path,
     product_id: &str,
-    description: &str,
     task_links: &[IssueTaskLink],
 ) -> Result<(), WorkspaceError> {
     let proposed: Vec<_> = task_links.iter().filter(|l| l.role == "proposed").collect();
@@ -128,17 +127,11 @@ pub fn validate_slice_delivery_start(
 
     if linked_ids.is_empty() {
         return Err(WorkspaceError::InvalidState(
-            "delivery-gate:no-tasks:须先执行 issue-author，create 时传 --tasks <id>；description 须引用每个 task_id".into(),
+            "delivery-gate:no-tasks:须关联要实现的 task：create 时传 --tasks <id>，或 `popsicle issue link <KEY> --tasks <id>`".into(),
         ));
     }
 
     for task_id in &linked_ids {
-        if !description.contains(task_id) {
-            return Err(WorkspaceError::InvalidState(format!(
-                "delivery-gate:description-missing-task:{task_id}:--description 须写明本 run 实现的 task_id；新能力用 --proposed-task + feature-spec"
-            )));
-        }
-
         let task = crate::workspace_readers::read_task(workspace_root, task_id, Some(product_id))?;
 
         let related: Vec<String> = task
@@ -278,24 +271,6 @@ intent GateTestIntent(r: GateTestResult) {
         .expect("meta gate issue should pass");
     }
 
-    #[test]
-    fn start_rejects_missing_task_in_description() {
-        let root = gate_fixture_root();
-        let links = vec![IssueTaskLink {
-            issue_key: "PROJ-X".into(),
-            role: "linked".into(),
-            task_id: Some("T-CU-0099".into()),
-            proposed_title: None,
-            journey_stage: None,
-            source: "test".into(),
-            sort_order: 0,
-        }];
-        let err = validate_slice_delivery_start(&root, "cli-ux", "no task id here", &links)
-            .expect_err("expected reject");
-        assert!(err.to_string().contains("description-missing-task"));
-        let _ = fs::remove_dir_all(&root);
-    }
-
     /// The gate resolves references with `intent symbols`, so the test needs
     /// intent 0.3 or newer. `POPSICLE_REQUIRE_INTENT=1` (CI) makes a missing
     /// binary a failure instead of a skip.
@@ -326,8 +301,7 @@ intent GateTestIntent(r: GateTestResult) {
             source: "test".into(),
             sort_order: 0,
         }];
-        validate_slice_delivery_start(&root, "cli-ux", "实现 T-CU-0099 门禁", &links)
-            .expect("gate should pass");
+        validate_slice_delivery_start(&root, "cli-ux", &links).expect("gate should pass");
         let _ = fs::remove_dir_all(&root);
     }
 }
@@ -357,7 +331,7 @@ mod reference_tests {
             source: "test".into(),
             sort_order: 0,
         }];
-        let err = validate_slice_delivery_start(&root, "cli-ux", "T-CU-0100", &links).unwrap_err();
+        let err = validate_slice_delivery_start(&root, "cli-ux", &links).unwrap_err();
         assert!(err.to_string().contains("intent-missing"), "{err}");
         let _ = fs::remove_dir_all(&root);
     }

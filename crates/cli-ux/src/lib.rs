@@ -11,6 +11,7 @@ pub mod intent_cli;
 mod intent_coder_bundle;
 pub mod intent_coder_resolve;
 pub mod machine;
+pub mod packs;
 mod pipeline_gate;
 mod pipeline_taxonomy;
 pub mod process;
@@ -24,15 +25,15 @@ pub mod team;
 mod telemetry_bridge;
 #[doc(hidden)]
 pub mod test_support;
+pub mod work_order;
 pub mod workspace;
 pub mod workspace_readers;
 
 pub use global_config::WorkspaceSource;
 pub use workspace::{
     binary_provenance_for, bootstrap_workspace_at, bundled_pipeline_names,
-    install_intent_coder_module, intent_coder_module_version, list_installed_pipeline_names,
-    load_evidence, run_tool, IntentCoderInstallResult, IntentCoderSource, LocalWorkspace,
-    RunEvidence, StateBackend, Workspace, WorkspaceBootstrapOutcome, WorkspaceDomain,
+    list_installed_pipeline_names, load_evidence, run_tool, LocalWorkspace, RunEvidence,
+    StateBackend, Workspace, WorkspaceBootstrapOutcome, WorkspaceDomain,
 };
 
 use std::collections::BTreeMap;
@@ -45,7 +46,7 @@ use storage::{DocumentRow, MemoryDocumentStore};
 /// PDR-001). Help must only advertise commands that `parse_args` accepts.
 pub const TOP_LEVEL_COMMANDS: &[&str] = &[
     "init", "doctor", "issue", "pipeline", "doc", "run", "session", "product", "context", "tool",
-    "admin", "project", "ui", "serve", "guide", "team", "machine", "queue",
+    "admin", "project", "ui", "serve", "guide", "team", "machine", "queue", "pack",
 ];
 
 /// Legacy commands PDR-001 marked "preserve" but that are not part of the
@@ -64,6 +65,15 @@ pub const DEFERRED_TOP_LEVEL_COMMANDS: &[&str] = &[
 ];
 
 pub const REMOVED_TOP_LEVEL_COMMANDS: &[&str] = &["checklist", "item", "sync"];
+
+/// Corrections to an issue; `None` leaves a part as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IssueEdit {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub priority: Option<String>,
+    pub scope: Option<Vec<String>>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -171,6 +181,20 @@ pub enum Command {
     PipelineStatus {
         run_id: String,
     },
+    /// `pipeline read`: more of the current stage's instructions (PDR-021).
+    PipelineRead {
+        run_id: String,
+        skill: Option<String>,
+        doc: Option<String>,
+        section: Option<String>,
+    },
+    /// `pack …` (PDR-021).
+    Pack(crate::packs::PackAction),
+    /// `issue edit`: correct what was written; links and runs stay.
+    IssueEdit {
+        key: String,
+        edit: IssueEdit,
+    },
     PipelineNext {
         run_id: String,
     },
@@ -238,7 +262,6 @@ pub enum OutputFormat {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AdminCommand {
-    SyncIntentCoder,
     SyncProjectConfig,
     /// Merge the state db's WAL into the main file (before copying the state directory).
     Checkpoint {
@@ -377,10 +400,33 @@ pub trait CliDomain {
         Ok(())
     }
     fn init_workspace(&mut self, new_id: bool) -> Result<InitResult, CliError>;
-    /// Record an issue's write scope (`issue create --scope`).
-    fn set_issue_scope(&mut self, key: &str, scope: &[String]) -> Result<(), CliError> {
-        let _ = (key, scope);
-        Err(not_workspace("issue create --scope"))
+    /// `issue edit` (PDR-021).
+    fn edit_issue(
+        &mut self,
+        key: &str,
+        edit: &IssueEdit,
+    ) -> Result<BTreeMap<String, String>, CliError> {
+        let _ = (key, edit);
+        Err(not_workspace("issue edit"))
+    }
+    /// `pipeline read` (PDR-021).
+    fn read_step(
+        &self,
+        run_id: &str,
+        skill: Option<&str>,
+        doc: Option<&str>,
+        section: Option<&str>,
+    ) -> Result<String, CliError> {
+        let _ = (run_id, skill, doc, section);
+        Err(not_workspace("pipeline read"))
+    }
+    /// `pack …` (PDR-021).
+    fn pack_command(
+        &mut self,
+        action: &crate::packs::PackAction,
+    ) -> Result<CommandResponse, CliError> {
+        let _ = action;
+        Err(not_workspace("pack"))
     }
     /// `product changes` (PDR-018).
     fn product_changes(
@@ -528,7 +574,6 @@ pub trait CliDomain {
     fn project_language(&self) -> project_config::AgentLanguage {
         project_config::detect_default_language()
     }
-    fn admin_sync_intent_coder(&mut self) -> Result<AdminResult, CliError>;
     fn admin_sync_project_config(&mut self) -> Result<AdminResult, CliError>;
     fn admin_checkpoint(&mut self, workspace: &str) -> Result<AdminResult, CliError>;
     fn current_workspace(&self) -> Result<BTreeMap<String, String>, CliError> {
@@ -701,6 +746,30 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 drop_proposed: args.iter().any(|a| a == "--drop-proposed"),
             })
         }
+        "issue" if args.get(1).map(String::as_str) == Some("edit") => {
+            let key = args
+                .get(2)
+                .filter(|a| !a.starts_with("--"))
+                .ok_or_else(|| missing("issue-key", "issue edit"))?;
+            let edit = IssueEdit {
+                title: optional_flag_value(args, "--title"),
+                description: optional_flag_value(args, "--description"),
+                priority: optional_flag_value(args, "--priority"),
+                scope: optional_flag_value(args, "--scope").map(|v| machine::split_list(&v)),
+            };
+            if edit == IssueEdit::default()
+                || edit.title.as_ref().is_some_and(|t| t.trim().is_empty())
+            {
+                return Err(missing(
+                    "change",
+                    "issue edit <KEY> with --title, --description, --priority or --scope (a title is not empty)",
+                ));
+            }
+            Ok(Command::IssueEdit {
+                key: key.clone(),
+                edit,
+            })
+        }
         "issue" if args.get(1).map(String::as_str) == Some("start") => {
             let key = args
                 .get(2)
@@ -718,6 +787,7 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
         "team" => parse_team(args),
         "machine" => crate::machine::parse(args).map(Command::Machine),
         "queue" => crate::queue::parse(args).map(Command::Queue),
+        "pack" => crate::packs::parse(args).map(Command::Pack),
         "session" if args.get(1).map(String::as_str) == Some("start") => {
             Ok(Command::SessionStart {
                 label: flag_value_or(args, "--label", ""),
@@ -822,6 +892,14 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 run_id: flag_value(args, "--run")?,
             })
         }
+        "pipeline" if args.get(1).map(String::as_str) == Some("read") => {
+            Ok(Command::PipelineRead {
+                run_id: flag_value(args, "--run")?,
+                skill: optional_flag_value(args, "--skill"),
+                doc: optional_flag_value(args, "--doc"),
+                section: optional_flag_value(args, "--section"),
+            })
+        }
         "pipeline" if args.get(1).map(String::as_str) == Some("next") => {
             Ok(Command::PipelineNext {
                 run_id: flag_value(args, "--run")?,
@@ -848,11 +926,6 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 tool: tool.clone(),
                 args: parse_kv_args(&args[3..]),
             })
-        }
-        "admin"
-            if args.get(1).map(String::as_str) == Some("sync-intent-coder") && args.len() == 2 =>
-        {
-            Ok(Command::Admin(AdminCommand::SyncIntentCoder))
         }
         "admin"
             if args.get(1).map(String::as_str) == Some("sync-project-config")
@@ -940,10 +1013,15 @@ fn project_list_response() -> Result<CommandResponse, CliError> {
     if let Some(d) = &cfg.default_project {
         fields.insert("default_project".into(), d.clone());
     }
-    for (idx, p) in cfg.projects.iter().enumerate() {
-        fields.insert(format!("project_{idx}_name"), p.name.clone());
-        fields.insert(format!("project_{idx}_path"), p.path.clone());
-    }
+    let projects: Vec<serde_json::Value> = cfg
+        .projects
+        .iter()
+        .map(|p| serde_json::json!({"name": p.name, "path": p.path}))
+        .collect();
+    fields.insert(
+        "projects".into(),
+        serde_json::Value::from(projects).to_string(),
+    );
     Ok(CommandResponse {
         status: "ok",
         next_step: Some("popsicle project use <name>".into()),
@@ -1053,7 +1131,11 @@ fn run_command_inner<D: CliDomain>(
             )?;
             let mut fields = BTreeMap::new();
             if !scope.is_empty() {
-                domain.set_issue_scope(&result.key, &scope)?;
+                let edit = IssueEdit {
+                    scope: Some(scope.clone()),
+                    ..Default::default()
+                };
+                domain.edit_issue(&result.key, &edit)?;
                 fields.insert("scope".into(), scope.join(","));
             }
             fields.insert("key".into(), result.key.clone());
@@ -1075,11 +1157,7 @@ fn run_command_inner<D: CliDomain>(
             let rows = domain.list_issues()?;
             let mut fields = BTreeMap::new();
             fields.insert("count".into(), rows.len().to_string());
-            for (idx, row) in rows.iter().enumerate() {
-                for (k, v) in row {
-                    fields.insert(format!("issue_{idx}_{k}"), v.clone());
-                }
-            }
+            fields.insert("issues".into(), serde_json::json!(rows).to_string());
             let lang = domain.project_language();
             Ok(CommandResponse {
                 status: "ok",
@@ -1201,11 +1279,7 @@ fn run_command_inner<D: CliDomain>(
             let rows = domain.list_docs(run_id.as_deref())?;
             let mut fields = BTreeMap::new();
             fields.insert("count".into(), rows.len().to_string());
-            for (idx, row) in rows.iter().enumerate() {
-                for (k, v) in row {
-                    fields.insert(format!("doc_{idx}_{k}"), v.clone());
-                }
-            }
+            fields.insert("docs".into(), serde_json::json!(rows).to_string());
             Ok(CommandResponse {
                 status: "ok",
                 next_step: Some("popsicle doc show <id>".into()),
@@ -1236,6 +1310,30 @@ fn run_command_inner<D: CliDomain>(
             status: "ok",
             next_step: Some("popsicle pipeline next --run <run_id>".into()),
             fields: domain.pipeline_status(&run_id)?,
+        }),
+        Command::Pack(action) => domain.pack_command(&action),
+        Command::IssueEdit { key, edit } => Ok(CommandResponse {
+            status: "ok",
+            next_step: Some(format!("popsicle issue show {key} --format json")),
+            fields: domain.edit_issue(&key, &edit)?,
+        }),
+        Command::PipelineRead {
+            run_id,
+            skill,
+            doc,
+            section,
+        } => Ok(CommandResponse {
+            status: "ok",
+            next_step: None,
+            fields: BTreeMap::from([(
+                "markdown".into(),
+                domain.read_step(
+                    &run_id,
+                    skill.as_deref(),
+                    doc.as_deref(),
+                    section.as_deref(),
+                )?,
+            )]),
         }),
         Command::PipelineNext { run_id } => {
             let next = domain.pipeline_next(&run_id)?;
@@ -1311,9 +1409,6 @@ fn run_command_inner<D: CliDomain>(
                 next_step: None,
                 fields,
             })
-        }
-        Command::Admin(AdminCommand::SyncIntentCoder) => {
-            admin_response(domain.admin_sync_intent_coder()?)
         }
         Command::Admin(AdminCommand::SyncProjectConfig) => {
             admin_response(domain.admin_sync_project_config()?)
@@ -1649,7 +1744,6 @@ pub const COMMAND_USAGE: &[&str] = &[
     "doc show <doc_id>",
     "doc check <doc_id>",
     "tool run <name> key=value ...  # intent-validate path=products; telemetry action=guide; mermaid-diagram action=guide",
-    "admin sync-intent-coder",
     "admin sync-project-config",
     "admin checkpoint [--workspace <path>]",
     "session start [--label <name>]",
@@ -1662,6 +1756,9 @@ pub const COMMAND_USAGE: &[&str] = &[
     "serve [--port <p>] [--open]",
     "team connect <url> [--token <t>] | status | sync | resolve <path> --keep mine|theirs | disconnect",
     "machine register [--name <n>] | list | show | rename <new-name> | link | unlink | pause [--reason <r>] | resume | retire [--reason <r>] | configure [--slots <n>] [--role <a,b>] [--tool <a,b>] | executor add|remove <name> | pool add|remove <pool> | fit <check>",
+    "pack list | install <directory|git-url> [--ref <r>] | install --built-in | use <pack>[@<version>] [--issue <KEY>] | use --built-in | update <pack> | remove <pack>@<version>",
+    "issue edit <KEY> [--title <t>] [--description <d>] [--priority <p>] [--scope <glob,...>]",
+    "pipeline read --run <run_id> [--skill <s>] [--doc <file>] [--section <title>]",
     "queue list [--limit <n>] | show <job> | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>",
     "run note --run <run_id> <text>",
     "pipeline release --run <run_id> --stage <stage>",

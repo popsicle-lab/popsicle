@@ -234,11 +234,11 @@ prompts:
     ## 操作顺序（每一步都要幂等 —— 仓库可能已被部分初始化，feedback #4）
 
     1. **popsicle 工作区**：
-       - `.popsicle/` **不存在** → 跑 `popsicle init`（安装 pipelines + 内置模块）。
-       - `.popsicle/`（`state.db` / `pipelines` / `modules`）**已预置**（例如仓库模板
+       - `.popsicle/` **不存在** → 跑 `popsicle init`。
+       - `.popsicle/`**已预置**（例如仓库模板
          或 CI 已 init）→ **不要**重复 init；跑 `popsicle doctor --format json` 确认
-         `storage_backend` 与 `intent_coder_bundle` 正常即可。
-       - 需要刷新内置 intent-coder 模块时用 `popsicle admin sync-intent-coder`。
+         `storage_backend` 与 `pack` 正常即可。
+       - 需要换技能包版本时用 `popsicle pack install` 与 `popsicle pack use`。
     2. **`.gitattributes`**：没有就创建；确保包含
        `*.intent linguist-language=Scala`（幂等：已存在该行则跳过）。加一行注释说明
        它只是 GitHub/linguist 高亮 trick，`.intent` 并非 Scala。
@@ -248,8 +248,7 @@ prompts:
        - submodule **已存在**（本项目已手工 pin）→ **不要**再 `submodule add`；只校验
          `git -C legacy/<legacy-name> rev-parse HEAD` 是否等于计划中的 pinned SHA，
          不一致才 checkout 修正。
-    4. **模块依赖**：内置的 intent-coder 用 `popsicle admin sync-intent-coder`
-       维护（`popsicle module add` 在 self-host MVP 已 deferred）。用户自带的外部
+    4. **技能包**：随 popsicle 发布的 intent-coder 不用安装。用户自带的外部
        writer 模块按其自身安装说明处理。
     5. 按 Scaffolding Manifest 创建目录树（用 `mkdir -p`；已存在的目录跳过）
     6. 写出每个骨架文件。骨架**必须**在任何本该填真实值的字段处放
@@ -266,8 +265,7 @@ prompts:
     - [ ] manifest 之外没有创建任何文件
     - [ ] `legacy/<name>/.git` 存在（submodule 正确 pin）
     - [ ] `git -C legacy/<name> rev-parse HEAD` 匹配计划中的 pinned SHA
-    - [ ] `popsicle doctor --format json` 的 `intent_coder_module` / `intent_coder_bundle`
-          正常（module 已装；`module list` 在 self-host MVP 已 deferred）
+    - [ ] `popsicle doctor --format json` 的 `pack` 不是 unusable
     - [ ] `.gitattributes` 包含 `*.intent linguist-language=Scala`
     - [ ] `docs/decisions/{adr,pdr,cadr}/` 已建 + `docs/decisions/README.md` 写明
           `ADR-G-`/`PDR-G-`/`CADR-` 编号规则（仓库级决策位，#16）

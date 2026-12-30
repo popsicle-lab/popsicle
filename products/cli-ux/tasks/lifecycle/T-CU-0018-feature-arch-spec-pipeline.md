@@ -26,13 +26,13 @@ fact_cite:
 
 - "已有 product 大增量 spec 该用哪个 pipeline？"
 - "feature-arch-spec 与 feature-spec 差在哪？"
-- "bundled pipeline 如何自 heal 安装？"
+- "流水线从哪来，怎么看当前用的版本？"
 
 ## 完成路径
 
 1. 确认 Issue 描述含 PDR+ADR 需求且非新 product → `--pipeline feature-arch-spec`。
-2. 确认 `intent-coder/pipelines/feature-arch-spec.pipeline.yaml` 存在。
-3. 运行 `popsicle admin sync-intent-coder` 或 `popsicle init` 触发自 heal。
+2. 运行 `popsicle guide pipelines`，确认列出 `feature-arch-spec`。
+3. 没有列出时用 `popsicle pack list` 看当前技能包，必要时 `popsicle pack use --built-in`。
 4. `popsicle help` 或 UI Workflows 页可见 `feature-arch-spec`。
 
 ## 可观察的成功标志

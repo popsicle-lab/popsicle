@@ -7,10 +7,10 @@ Popsicle maintains this block (`popsicle init`, project settings); write your ow
 ## Before any change
 
 1. `popsicle issue list --format json` — find the issue; one with an `active_run_id` already has a run.
-2. No issue yet: choose the pipeline with `intent-coder/skills/issue-author/guide.md` (`popsicle guide pipelines` lists
-   them), then `popsicle issue create --type <t> --title "…" --product <p> --pipeline <name> [--tasks T-…] [--scope 'dir/**'] --format json`.
+2. No issue yet: choose the pipeline with `popsicle guide pipelines` (it names the guide to read first), then
+   `popsicle issue create --type <t> --title "…" --product <p> --pipeline <name> [--tasks T-…] [--scope 'dir/**'] --format json`.
 3. `popsicle issue start <KEY> [--worktree]` — the only way to create a pipeline run.
-4. Loop per stage: `popsicle pipeline next --run <id>` → do the work → `popsicle doc create <skill> --title "…" --run <id>` →
+4. Loop per stage: `popsicle pipeline next --run <id>` (the work order: goal, bounds, instructions, checks) → do the work → `popsicle doc create <skill> --title "…" --run <id>` →
    fill the document → `popsicle doc check <doc>` → `popsicle pipeline stage complete <stage> --run <id>`.
 5. Finished only when `popsicle pipeline status --run <id>` shows every stage completed; then `popsicle issue close <KEY>`.
 

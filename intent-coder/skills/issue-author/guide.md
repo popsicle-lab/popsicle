@@ -75,7 +75,7 @@ popsicle issue create --type technical --title "..." --product cli-ux \
 # 2) spec 已覆盖、只写代码时
 popsicle issue create --type technical --title "..." --product cli-ux \
   --pipeline feature-delivery --tasks T-CU-0002 \
-  --description "实现 T-CU-0002 …（description 须含每个 --tasks id）"
+  --description "实现 T-CU-0002 …（任务关联以 --tasks 为准，description 不必重复编号）"
 ```
 
 ## 共享交付尾（P1）
@@ -172,7 +172,7 @@ popsicle issue create --type technical \
 | 直接 `--pipeline feature-delivery` / `migration-slice-delivery` 写 UI 功能 | 无 PRD/intent 前置，事后补 ADR | 先补 intent/task，或 `feature-spec` / `migration-slice-spec` |
 | 把增量增强当成 `product` greenfield | 重复 debate/PRD，过重 | 见下方「已交付能力补 spec」 |
 | 已交付能力 retro spec 却开 `migration-slice-spec` | 误跑 facts/debate 全链 | **`doc-retro-spec`** 或直接写 PDR + task + 域文件 `<域>.intent` |
-| 未安装 intent-coder module 就指望 skill 模板 | `doc create` 只有空壳 | `popsicle init` + `admin sync-intent-coder` |
+| 以为要先把技能文件装进项目 | 重复安装、版本不一致 | 直接用 `pipeline next`：指引正文在工作单里 |
 | 只 linked 邻近 task 却交付新能力 | 错开 delivery，spec 后置 | 新能力用 `--proposed-task` + `feature-spec` |
 | **`--pipeline fix-regression` 滥用**（PROJ-49～51 教训） | spec/技能链绕过审批与 traceability | 见下方「fix-regression 硬门禁」 |
 
@@ -201,16 +201,11 @@ popsicle issue create --type technical \
 4. 在相关 ADR 或 cutover 记 Divergence（若实现先于 spec）。
 5. 可选：建 Issue 仅追踪，**不启动 pipeline**；或交付完成后 `issue close`。
 
-## 模块安装（ADR-017）
+## 技能包（PDR-021）
 
-| 场景 | 来源 |
-|---|---|
-| popsicle 单体仓库（根目录有 `intent-coder/`） | 从工作区根 **覆盖** 同步 |
-| Release 安装 / `cargo install` / 任意新项目 | 从 **二进制内嵌包** 解压到工作目录的 `cache/modules/intent-coder/` |
-
-`popsicle module add` 在 self-host MVP 仍 **deferred**（ADR-011）；用 `popsicle init` 或
-`admin sync-intent-coder`。`doctor --format json` 查看 `intent_coder_module` 与
-`intent_coder_bundle`。
+技能与流水线来自技能包，装在 `$POPSICLE_HOME/packs/`，不进项目仓库。`popsicle pack list` 看当前用哪个版本，
+`pack install` / `use` / `update` 换版本；run 开始时锁定版本，升级不影响进行中的 run。仓库根有 `intent-coder/`
+时（popsicle 自己的开发仓库）直接用它。
 
 ## Mermaid 画图（`mermaid-diagram` tool）
 

@@ -19,6 +19,7 @@
 - `popsicle machine`：登记本机，让多个项目关联同一台机器；查看资源、管理状态与能否接单的全部原因；暂停 / 恢复 / 停用（PDR-016）。
 - `popsicle product changes`：把规格改了什么写成可放进 PR 的文字；门禁记录写明验收子句通过、未触发、待人工、没有证据各多少（PDR-018）。
 - `popsicle queue`：检查在后台按固定提交执行，断开会话不停；查看等待原因、取消、重试（PDR-020）。
+- `popsicle pack` / `pipeline read` / `issue edit`：技能包统一安装与选择、run 锁定版本；工作单直接给当前步骤正文；更正 issue（PDR-021）。
 - `popsicle doc`：生产、召回与**校验** stage artifact（create/list/show/**check**——frontmatter/实文/占位符/checkbox）。
 - `popsicle tool run intent-validate`：Z3 intent 校验（仓库内严格解析）。
 - `popsicle admin checkpoint`：合并状态库 WAL（复制状态目录前）。
@@ -60,12 +61,12 @@
 - ADR-010：self-host Phase 1（TSV workspace + IDD workflow + doctor provenance）。
 - ADR-011：命令面对齐——help 收敛到实现面、`--format json` 全局化、工具解析仓库内严格化、根 AGENTS.md 与实现面绑定。
 - ADR-012：可用性闭环——`doc check` / `issue close` 落地、默认管线 bundled 化（D-101）+ 模板自愈、smoke 隔离与残留清理（O-102）。
-- ADR-013 / ADR-033 / ADR-034：SQLite 存储——状态库、阶段进度、门禁证据、阶段文档、模块缓存、观测数据都在工作目录 `$POPSICLE_HOME/workspaces/<workspace_id>/`（`workspace_id` 来自 `.popsicle/project.yaml`，同一仓库的所有检出与 worktree 共享）；WAL，每个命令一个事务，写操作 `BEGIN IMMEDIATE`；新 run 号为 ULID；`init --new-id`、`admin checkpoint`、`project remove --purge`；doctor 报告 `workspace_id`、`state_path`。PROJ-11 / PROJ-62 关闭。
+- ADR-013 / ADR-033 / ADR-034：SQLite 存储——状态库、阶段进度、门禁证据、阶段文档、观测数据都在工作目录 `$POPSICLE_HOME/workspaces/<workspace_id>/`（`workspace_id` 来自 `.popsicle/project.yaml`，同一仓库的所有检出与 worktree 共享）；WAL，每个命令一个事务，写操作 `BEGIN IMMEDIATE`；新 run 号为 ULID；`init --new-id`、`admin checkpoint`、`project remove --purge`；doctor 报告 `workspace_id`、`state_path`。PROJ-11 / PROJ-62 关闭。
 - ADR-014：DevOps 工具链迁移——Makefile（check/golden/intent）、install.sh（裁剪 UI/completions）、pre-commit hook、CI/Release workflows（纯 Rust 矩阵）；fmt/clippy 欠账清零。
 - ADR-038：网页 UI（`ui/` 构建产物内嵌于 CLI，由 `popsicle serve` 提供）——`popsicle ui` 复用或启动 daemon 并打开浏览器；页面经 HTTP API v1 与 `/v1/ws` 读写；总览首页（进度报告：进行中 run、最近关闭、遗留项、最近验收）、Issues 默认按状态分组；活跃会话页（认领、心跳、worktree）与按会话/run/技能的观测统计；项目切换器 + MRU 桥接 `global.json`。（supersedes ADR-015、ADR-016）
 - ADR-018：UI modern layout — collapsible sidebar、breadcrumb、Issues/Pipeline/Products master-detail split（≥1100px）；D-701 美学 divergence。
 - ADR-038 / ADR-040：`popsicle serve` 本地 HTTP API v1（只绑 127.0.0.1、令牌 + Host/Origin 校验、请求走 CLI 同一命令分发、`/v1/ws` 变更事件）、全局 `--server <url>` 客户端模式、`crates/api-spec`（OpenAPI + 可指向任意实现的一致性测试）。
-- ADR-017：intent-coder 编译期嵌入，`init` 解压到工作目录的 `cache/modules/intent-coder/`。
+- ADR-017：intent-coder 编译期嵌入；存放与选择见 PDR-021。
 - PDR-003：多项目注册表、UI shell、嵌入模块的 retro task/intent（PROJ-35）；安装改为 Release 归档 + `scripts/install.sh`（PDR-011）。
 - ADR-020：`workflow.approval_mode`、默认产品、`agent.language` 驱动 UI/CLI i18n（PROJ-39）。
 - ADR-021：Issue `product_id` 用户面字段，`--product` CLI/UI（PROJ-38）。

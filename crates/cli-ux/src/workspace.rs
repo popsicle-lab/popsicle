@@ -23,7 +23,8 @@ use crate::global_config::{
     global_config_path, resolve_init_root, resolve_workspace_root, ResolvedWorkspace,
     WorkspaceSource,
 };
-use crate::intent_coder_resolve::{list_pipeline_template_names, resolve_pipeline};
+use crate::intent_coder_resolve::{list_pipeline_template_names, resolve_pipeline, PipelineSource};
+use crate::packs::{self, Pack};
 use crate::pipeline_taxonomy::{is_migration_bootstrap, is_migration_slice_delivery};
 use crate::project_config::{
     ensure_project_config, load_project_config, project_config_path, stage_needs_explicit_confirm,
@@ -43,7 +44,9 @@ pub fn bundled_pipeline_names() -> Vec<String> {
 
 /// Pipeline template names available in a workspace.
 pub fn list_installed_pipeline_names(workspace: &Workspace) -> Vec<String> {
-    list_pipeline_template_names(&workspace.root)
+    packs::selected(workspace, None)
+        .map(|pack| list_pipeline_template_names(&workspace.root, &pack))
+        .unwrap_or_default()
 }
 
 /// A checkout of a popsicle project and its state directory (ADR-034).
@@ -110,14 +113,6 @@ impl Workspace {
     pub fn ensure_layout(&self) -> Result<(), WorkspaceError> {
         fs::create_dir_all(self.runs_dir()).map_err(io_err)?;
         Ok(())
-    }
-
-    pub fn intent_coder_source(&self) -> PathBuf {
-        self.root.join("intent-coder")
-    }
-
-    pub fn intent_coder_module_dir(&self) -> PathBuf {
-        crate::intent_coder_resolve::module_dir_in(&self.state)
     }
 }
 
@@ -215,128 +210,6 @@ pub fn artifacts_rel(run_id: &str) -> String {
     format!("artifacts/{run_id}/")
 }
 
-/// Where the module payload came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IntentCoderSource {
-    /// Live `intent-coder/` at workspace root (dogfood / dev checkout).
-    WorkspaceRoot,
-    /// Compile-time bundle inside the `popsicle` binary (release archive / `cargo install`).
-    Embedded,
-}
-
-impl IntentCoderSource {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::WorkspaceRoot => "workspace_root",
-            Self::Embedded => "embedded",
-        }
-    }
-}
-
-/// Result of syncing intent-coder into `.popsicle/modules/intent-coder/`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IntentCoderInstallResult {
-    pub installed: bool,
-    pub version: Option<String>,
-    pub dest: String,
-    pub source: Option<IntentCoderSource>,
-    pub skipped_reason: Option<String>,
-}
-
-fn read_module_version(dir: &Path) -> Option<String> {
-    let content = fs::read_to_string(dir.join("module.yaml")).ok()?;
-    content
-        .lines()
-        .find(|line| line.starts_with("version:"))
-        .and_then(|line| line.split('"').nth(1).map(str::to_string))
-}
-
-fn copy_dir_recursive(src: &Path, dest: &Path) -> Result<(), WorkspaceError> {
-    fs::create_dir_all(dest).map_err(io_err)?;
-    for entry in fs::read_dir(src).map_err(io_err)? {
-        let entry = entry.map_err(|e| io_err(e.to_string()))?;
-        let name = entry.file_name();
-        if name == ".git" || name == "target" {
-            continue;
-        }
-        let from = entry.path();
-        let to = dest.join(&name);
-        let ft = entry.file_type().map_err(|e| io_err(e.to_string()))?;
-        if ft.is_dir() {
-            copy_dir_recursive(&from, &to)?;
-        } else if ft.is_file() {
-            fs::copy(&from, &to).map_err(io_err)?;
-        }
-    }
-    Ok(())
-}
-
-/// Install intent-coder into `.popsicle/modules/intent-coder/`.
-///
-/// Prefers workspace-root `intent-coder/` when present; otherwise extracts the
-/// compile-time bundle (ADR-017) so release / `cargo install` projects still work.
-pub fn install_intent_coder_module(
-    workspace: &Workspace,
-    force: bool,
-) -> Result<IntentCoderInstallResult, WorkspaceError> {
-    let src = workspace.intent_coder_source();
-    let dest = workspace.intent_coder_module_dir();
-    let source = if src.join("module.yaml").is_file() {
-        IntentCoderSource::WorkspaceRoot
-    } else {
-        IntentCoderSource::Embedded
-    };
-
-    if dest.exists() && !force {
-        let dest_ver = read_module_version(&dest);
-        let src_ver = match source {
-            IntentCoderSource::WorkspaceRoot => read_module_version(&src),
-            IntentCoderSource::Embedded => crate::intent_coder_bundle::embedded_module_version(),
-        };
-        if src_ver == dest_ver && dest.join("skills").is_dir() {
-            return Ok(IntentCoderInstallResult {
-                installed: false,
-                version: dest_ver,
-                dest: dest.display().to_string(),
-                source: Some(source),
-                skipped_reason: Some(
-                    "already installed (same version; run admin sync-intent-coder to refresh)"
-                        .into(),
-                ),
-            });
-        }
-    }
-
-    if dest.exists() {
-        fs::remove_dir_all(&dest).map_err(io_err)?;
-    }
-
-    match source {
-        IntentCoderSource::WorkspaceRoot => copy_dir_recursive(&src, &dest)?,
-        IntentCoderSource::Embedded => {
-            crate::intent_coder_bundle::extract_embedded_intent_coder(&dest)?
-        }
-    }
-
-    let version = read_module_version(&dest);
-    Ok(IntentCoderInstallResult {
-        installed: true,
-        version,
-        dest: dest.display().to_string(),
-        source: Some(source),
-        skipped_reason: None,
-    })
-}
-
-pub fn intent_coder_module_version(workspace: &Workspace) -> Option<String> {
-    let dest = workspace.intent_coder_module_dir();
-    if dest.join("module.yaml").is_file() {
-        read_module_version(&dest)
-    } else {
-        None
-    }
-}
-
 /// Where indexed state lives: the local SQLite db, or a team host (ADR-042).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StateBackend {
@@ -367,11 +240,10 @@ impl LocalWorkspace {
     /// Guards the skill declares that `content` does not satisfy. Guards
     /// needing run state (`upstream_approved`) are covered by the stage order
     /// itself and skipped here.
-    fn guard_failures(&self, skill: &str, content: &str) -> Vec<String> {
-        let path = crate::intent_coder_resolve::intent_coder_skills_dir(&self.workspace.root)
-            .join(skill)
-            .join("skill.yaml");
-        let Ok(loaded) = skill_runtime::load_skill(&path) else {
+    fn guard_failures(&self, pack: &Pack, skill: &str, content: &str) -> Vec<String> {
+        // A document of a skill the pack does not have declares no guards; a
+        // stage cannot be completed with one (`Pack::require_skills_of`).
+        let Ok(loaded) = pack.skill(skill) else {
             return Vec::new();
         };
         let Ok(doc) = artifact_system::Document::from_file_content(content) else {
@@ -399,18 +271,14 @@ impl LocalWorkspace {
     /// The body of the skill's first declared template, ready to fill:
     /// template frontmatter and H1 dropped, `{name}` placeholders turned into
     /// `[TBD: name]` so an unfilled document fails `doc check`.
-    fn template_body(&self, skill: &str) -> String {
-        let dir =
-            crate::intent_coder_resolve::intent_coder_skills_dir(&self.workspace.root).join(skill);
-        let Some(template) = skill_runtime::load_skill(&dir.join("skill.yaml"))
-            .ok()
-            .and_then(|l| l.artifacts.into_iter().find_map(|a| a.template))
-        else {
-            return String::new();
+    fn template_body(&self, pack: &Pack, skill: &str) -> Result<String, WorkspaceError> {
+        let Ok(loaded) = pack.skill(skill) else {
+            return Ok(String::new());
         };
-        let Ok(text) = fs::read_to_string(dir.join(template)) else {
-            return String::new();
+        let Some(template) = loaded.artifacts.into_iter().find_map(|a| a.template) else {
+            return Ok(String::new());
         };
+        let text = packs::document(pack, skill, &template)?;
         let body = match text
             .strip_prefix("---\n")
             .and_then(|r| r.split_once("\n---\n"))
@@ -423,7 +291,7 @@ impl LocalWorkspace {
             out.push_str(&mark_placeholders(line));
             out.push('\n');
         }
-        out
+        Ok(out)
     }
 
     /// The current stage's work package for `pipeline next`.
@@ -482,16 +350,39 @@ impl LocalWorkspace {
             "stage_description".into(),
             def.description.trim().to_string(),
         );
-        let skills_dir = crate::intent_coder_resolve::intent_coder_skills_dir(root);
-        let product = match self.run_row(run_id)? {
-            Some(run) => self.get_issue(&run.issue_key)?.product_id,
-            None => String::new(),
-        };
+        let pack = packs::of_run(&self.workspace, run_id)?;
+        out.insert("pack".into(), packs::describe(&pack.lock).to_string());
+        let run = self
+            .run_row(run_id)?
+            .ok_or_else(|| WorkspaceError::NotFound(format!("run {run_id}")))?;
+        let issue = self.get_issue(&run.issue_key)?;
+        let product = issue.product_id.clone();
+        out.insert("goal".into(), self.goal_json(&issue)?.to_string());
+        let (forbid, why) = session
+            .pipeline
+            .boundary
+            .map_or((Vec::new(), ""), |b| self.forbidden_paths(b));
+        out.insert(
+            "bounds".into(),
+            serde_json::json!({
+                // Empty: the issue names no paths, so anything not forbidden.
+                "may_change": issue.scope,
+                "may_not_change": forbid,
+                "reason": why,
+            })
+            .to_string(),
+        );
+        out.insert(
+            "requires_approval".into(),
+            def.requires_approval.to_string(),
+        );
         let mut skills = Vec::new();
         for skill in def.skill_names() {
-            let dir = skills_dir.join(skill);
-            let loaded = skill_runtime::load_skill(&dir.join("skill.yaml")).ok();
-            let guide = dir.join("guide.md");
+            let loaded = pack.skill(skill)?;
+            let dir = &loaded.source_dir;
+            let text = packs::instructions(&pack, skill)?;
+            let (instructions, complete) = packs::first_part(&text);
+            let titles: Vec<String> = packs::sections(&text).into_iter().map(|(t, _)| t).collect();
             let docs: Vec<String> = run_docs
                 .iter()
                 .filter(|d| d.doc_type == skill)
@@ -499,20 +390,21 @@ impl LocalWorkspace {
                 .collect();
             skills.push(serde_json::json!({
                 "name": skill,
-                "skill_yaml": rel(&dir.join("skill.yaml")),
-                "guide": guide.is_file().then(|| rel(&guide)),
-                "templates": loaded.as_ref().map(|l| l.artifacts.iter()
+                "instructions": instructions,
+                // Otherwise `pipeline read --section <title>` gives the rest.
+                "instructions_complete": complete,
+                "sections": titles,
+                "readable": packs::documents(&pack, skill)?,
+                "templates": loaded.artifacts.iter()
                     .filter(|a| a.template.is_some() || !a.lands_at.is_empty())
                     .map(|a| serde_json::json!({
                         "artifact": a.artifact_type,
+                        "doc": a.template,
                         "path": a.template.as_ref().map(|t| rel(&dir.join(t))),
                         "lands_at": landing_patterns(&a.lands_at, &product),
                     }))
-                    .collect::<Vec<_>>()).unwrap_or_default(),
-                "guards": loaded.as_ref().map(|l| l.guards.clone()).unwrap_or_default(),
-                "method": loaded.as_ref().and_then(|l| l.method_upstream.clone()).map(|m| {
-                    rel(&skills_dir.parent().unwrap_or(&skills_dir).join(m))
-                }),
+                    .collect::<Vec<_>>(),
+                "guards": loaded.guards,
                 "documents": docs,
             }));
         }
@@ -558,7 +450,102 @@ impl LocalWorkspace {
             "gates".into(),
             serde_json::to_string(&gates).unwrap_or_default(),
         );
+        out.insert(
+            "deliver".into(),
+            serde_json::to_string(&delivery_steps(def, run_id)).unwrap_or_default(),
+        );
+        for skill in def.skill_names() {
+            crate::telemetry_bridge::orchestration_span(
+                root,
+                run_id,
+                Some(&run),
+                "popsicle.step.deliver",
+                &[
+                    ("popsicle.stage", &def.name),
+                    ("popsicle.skill", skill),
+                    ("popsicle.pack.name", &pack.lock.name),
+                    ("popsicle.pack.version", &pack.lock.version),
+                    (
+                        "popsicle.pack.digest",
+                        pack.lock.digest.as_deref().unwrap_or("live"),
+                    ),
+                ],
+            );
+        }
         Ok(out)
+    }
+
+    /// What the run is for: the issue and the tasks it is linked to.
+    fn goal_json(&self, issue: &IssueRow) -> Result<serde_json::Value, WorkspaceError> {
+        let tasks: Vec<serde_json::Value> = self
+            .list_issue_tasks(&issue.key)?
+            .iter()
+            .map(|l| match &l.task_id {
+                Some(id) => {
+                    let task = crate::workspace_readers::read_task(
+                        &self.workspace.root,
+                        id,
+                        Some(&issue.product_id),
+                    );
+                    serde_json::json!({
+                        "task_id": id,
+                        "title": task.as_ref().ok().map(|t| t.title.clone()),
+                    })
+                }
+                None => serde_json::json!({"proposed": l.proposed_title}),
+            })
+            .collect();
+        Ok(serde_json::json!({
+            "issue": issue.key,
+            "title": issue.title,
+            "description": issue.description,
+            "product": issue.product_id,
+            "tasks": tasks,
+        }))
+    }
+
+    /// `pipeline read`: a part of the current stage's instructions, or one of
+    /// the skill's documents, from the pack the run is locked to.
+    pub fn read_step(
+        &self,
+        run_id: &str,
+        skill: Option<&str>,
+        doc: Option<&str>,
+        section: Option<&str>,
+    ) -> Result<String, WorkspaceError> {
+        let session = self.session(run_id)?;
+        let idx = session.snapshot().current_stage_index as usize;
+        let stage = session.pipeline.stages.get(idx);
+        let of_stage = stage.map(|s| s.skill_names()).unwrap_or_default();
+        let known = session.pipeline.stages.iter().flat_map(|s| s.skill_names());
+        let skill = match skill {
+            Some(asked) => known.into_iter().find(|s| *s == asked).ok_or_else(|| {
+                WorkspaceError::NotFound(format!("skill {asked} in this run's pipeline"))
+            })?,
+            None => match of_stage.as_slice() {
+                [only] => only,
+                [] => {
+                    return Err(WorkspaceError::NotFound(
+                        "instructions: the current stage has no skill".into(),
+                    ))
+                }
+                several => {
+                    return Err(WorkspaceError::InvalidState(format!(
+                        "pack:the stage has several skills; add --skill {}",
+                        several.join("|")
+                    )))
+                }
+            },
+        };
+        let pack = packs::of_run(&self.workspace, run_id)?;
+        let text = match doc {
+            Some(doc) => packs::document(&pack, skill, doc)?,
+            None => packs::instructions(&pack, skill)?,
+        };
+        match section {
+            Some(title) => packs::section(&text, title),
+            None => Ok(text),
+        }
     }
 
     /// Commits other runs promoted (product pins not set by `run_id`): they and
@@ -575,6 +562,25 @@ impl LocalWorkspace {
             }
         }
         Ok(pins)
+    }
+
+    /// Paths a run with this boundary may not change, and why.
+    fn forbidden_paths(&self, boundary: skill_runtime::Boundary) -> (Vec<String>, &'static str) {
+        let config = load_project_config(&self.workspace.root).unwrap_or_default();
+        let (defaults, extra, what) = match boundary {
+            skill_runtime::Boundary::Delivery => (
+                crate::gate::DELIVERY_FORBID,
+                config.boundaries.delivery_forbid,
+                "a delivery run may not change requirements; stop and open a spec issue (feature-spec) to change them",
+            ),
+            skill_runtime::Boundary::Spec => (
+                crate::gate::SPEC_FORBID,
+                config.boundaries.spec_forbid,
+                "a spec run may not change acceptance bindings; that is the delivery run's job",
+            ),
+        };
+        let forbid = defaults.iter().map(|s| s.to_string()).chain(extra);
+        (forbid.collect(), what)
     }
 
     /// Anti-collusion: a delivery run may not change requirements, a spec run
@@ -595,24 +601,7 @@ impl LocalWorkspace {
         if base.is_empty() {
             return Ok(()); // not a git workspace: nothing to compare against
         }
-        let config = load_project_config(&self.workspace.root).unwrap_or_default();
-        let (defaults, extra, what) = match boundary {
-            skill_runtime::Boundary::Delivery => (
-                crate::gate::DELIVERY_FORBID,
-                &config.boundaries.delivery_forbid,
-                "a delivery run may not change requirements; stop and open a spec issue (feature-spec) to change them",
-            ),
-            skill_runtime::Boundary::Spec => (
-                crate::gate::SPEC_FORBID,
-                &config.boundaries.spec_forbid,
-                "a spec run may not change acceptance bindings; that is the delivery run's job",
-            ),
-        };
-        let forbid: Vec<String> = defaults
-            .iter()
-            .map(|s| s.to_string())
-            .chain(extra.iter().cloned())
-            .collect();
+        let (forbid, what) = self.forbidden_paths(boundary);
         let integrated = self.integrated_by_other_runs(run_id)?;
         let Some(changed) =
             crate::gate::changed_by_run(&self.workspace.root, &base, run_id, &integrated)
@@ -687,7 +676,7 @@ impl LocalWorkspace {
             return Ok(());
         };
         let root = &self.workspace.root;
-        let skills_dir = crate::intent_coder_resolve::intent_coder_skills_dir(root);
+        let pack = packs::of_run(&self.workspace, run_id)?;
         let base = self
             .run_row(run_id)?
             .map(|r| r.base_sha)
@@ -699,17 +688,7 @@ impl LocalWorkspace {
             crate::gate::changed_by_run(root, &base, run_id, &integrated)
         };
         for skill in def.skill_names() {
-            let path = skills_dir.join(skill).join("skill.yaml");
-            // No definition declares nothing, as for guards and templates; a
-            // definition that does not parse must not pass for an empty one.
-            if !path.is_file() {
-                continue;
-            }
-            let loaded = skill_runtime::load_skill(&path).map_err(|e| {
-                WorkspaceError::InvalidState(format!(
-                    "landing:{stage}:{skill}:cannot read the skill's declared artifacts ({e})"
-                ))
-            })?;
+            let loaded = pack.skill(skill)?;
             for artifact in loaded.artifacts.iter().filter(|a| !a.lands_at.is_empty()) {
                 let patterns = landing_patterns(&artifact.lands_at, product);
                 let landed = match &written {
@@ -887,7 +866,7 @@ impl LocalWorkspace {
     }
 
     pub fn active_run_id(&self, issue_key: &str) -> Result<Option<String>, WorkspaceError> {
-        self.read(|db| active_run(db, &self.workspace, issue_key))
+        self.read(|db| active_run(db, issue_key))
     }
 
     pub fn run_ids_for_issue(&self, issue_key: &str) -> Vec<String> {
@@ -900,18 +879,47 @@ impl LocalWorkspace {
 }
 
 /// The run of `issue_key` that has not completed yet, if any.
-fn active_run(
-    db: &dyn StateRead,
-    workspace: &Workspace,
-    issue_key: &str,
-) -> Result<Option<String>, WorkspaceError> {
+fn active_run(db: &dyn StateRead, issue_key: &str) -> Result<Option<String>, WorkspaceError> {
     for run in db.runs_for_issue(issue_key)? {
-        let session = load_session(db, workspace, &run.run_id)?;
-        if session.run.status != PipelineRunStatus::RunCompleted {
+        if run_is_open(db, &run.run_id)? {
             return Ok(Some(run.run_id));
         }
     }
     Ok(None)
+}
+
+fn run_is_open(db: &dyn StateRead, run_id: &str) -> Result<bool, WorkspaceError> {
+    Ok(db
+        .get_run_state(run_id)?
+        .is_some_and(|s| run_status_from_str(&s.run_status) != PipelineRunStatus::RunCompleted))
+}
+
+/// Whether runs of a workspace that need not be the current one are open.
+pub(crate) enum RunStates {
+    Local(SqliteStateDb),
+    Team(storage::remote::RemoteStore),
+    Unreadable,
+}
+
+impl RunStates {
+    pub(crate) fn open(workspace: &Workspace) -> Self {
+        match crate::team::load_config(&workspace.state) {
+            Some(team) => {
+                crate::team::open_remote(workspace, &team).map_or(Self::Unreadable, Self::Team)
+            }
+            None => SqliteStateDb::open(&workspace.db_path()).map_or(Self::Unreadable, Self::Local),
+        }
+    }
+
+    /// What cannot be read may be open.
+    pub(crate) fn is_open(&self, run_id: &str) -> bool {
+        match self {
+            Self::Local(db) => run_is_open(db, run_id),
+            Self::Team(remote) => run_is_open(&remote.reader(), run_id),
+            Self::Unreadable => Ok(true),
+        }
+        .unwrap_or(true)
+    }
 }
 
 impl WorkspaceStore for LocalWorkspace {
@@ -1096,21 +1104,21 @@ impl WorkspaceStore for LocalWorkspace {
         no_run_reason: Option<&str>,
     ) -> Result<IssueRow, WorkspaceError> {
         let reason = no_run_reason.map(str::trim).filter(|r| !r.is_empty());
-        let workspace = self.workspace.clone();
         self.write(|tx| {
             let mut row = tx
                 .get_issue(key)?
                 .ok_or_else(|| WorkspaceError::NotFound(key.into()))?;
-            if let Some(active) = active_run(tx, &workspace, key)? {
+            if let Some(active) = active_run(tx, key)? {
                 return Err(WorkspaceError::InvalidState(format!(
                     "active-run:{active}:complete all stages of the active run before closing"
                 )));
             }
-            let completed = tx.runs_for_issue(key)?.iter().any(|r| {
-                load_session(tx, &workspace, &r.run_id)
-                    .map(|s| s.snapshot().run_status == PipelineRunStatus::RunCompleted)
-                    .unwrap_or(false)
-            });
+            let mut completed = false;
+            for run in tx.runs_for_issue(key)? {
+                completed |= tx.get_run_state(&run.run_id)?.is_some_and(|s| {
+                    run_status_from_str(&s.run_status) == PipelineRunStatus::RunCompleted
+                });
+            }
             if !completed && reason.is_none() {
                 return Err(WorkspaceError::InvalidState(format!(
                     "no-completed-run:{key}:this issue has no completed run; if it is closed without one (duplicate, won't do, done elsewhere), say why: `popsicle issue close {key} --no-run \"<reason>\"`"
@@ -1152,7 +1160,8 @@ impl WorkspaceStore for LocalWorkspace {
         // it into the line-oriented YAML frontmatter prematurely closes the
         // frontmatter and makes `doc check` report frontmatter_complete:false.
         let agent_context = crate::project_config::agent_prompt_context(&self.workspace.root);
-        let body = format!("# {title}\n{}", self.template_body(skill));
+        let pack = packs::of_run(&self.workspace, run_id)?;
+        let body = format!("# {title}\n{}", self.template_body(&pack, skill)?);
         let workspace = self.workspace.clone();
         let (doc_id, abs_path) = self.write(|tx| {
             let doc_id = format!("doc-{}", tx.next_counter(Counter::Doc)?);
@@ -1231,8 +1240,13 @@ impl WorkspaceStore for LocalWorkspace {
             (count_occurrences(body, "- [x]") + count_occurrences(body, "- [X]")) as u32;
         let checkboxes_total = checkboxes_checked + count_occurrences(body, "- [ ]") as u32;
 
+        let run_id = crate::telemetry_bridge::run_id_from_artifact_path(&row.file_path);
         let guard_failures = if file_exists {
-            self.guard_failures(&row.doc_type, &content)
+            let pack = match &run_id {
+                Some(run_id) => packs::of_run(&self.workspace, run_id)?,
+                None => packs::selected(&self.workspace, None)?,
+            };
+            self.guard_failures(&pack, &row.doc_type, &content)
         } else {
             Vec::new()
         };
@@ -1253,7 +1267,7 @@ impl WorkspaceStore for LocalWorkspace {
             checkboxes_checked,
             passed,
         };
-        if let Some(run_id) = crate::telemetry_bridge::run_id_from_artifact_path(&row.file_path) {
+        if let Some(run_id) = run_id {
             let run_row = self.run_row(&run_id)?;
             crate::telemetry_bridge::doc_check_span(
                 &self.workspace.root,
@@ -1394,6 +1408,8 @@ impl LocalWorkspace {
                 caller.as_deref(),
             )
         })?;
+        // Nothing below means anything with other skills than the run's.
+        packs::of_run(&self.workspace, run_id)?;
         self.require_stage_documents(&session, idx, run_id, stage)?;
         self.require_landed_artifacts(&session, idx, run_id, stage, &product)?;
         self.require_boundary(&session, run_id, stage)?;
@@ -1778,13 +1794,28 @@ fn scopes_overlap(a: &str, b: &str) -> bool {
 
 impl LocalWorkspace {
     /// `issue create --scope`: the paths the issue expects to write.
-    pub fn set_issue_scope(&mut self, key: &str, scope: &[String]) -> Result<(), WorkspaceError> {
+    pub fn edit_issue(
+        &mut self,
+        key: &str,
+        edit: &crate::IssueEdit,
+    ) -> Result<IssueRow, WorkspaceError> {
         self.write(|tx| {
             let mut issue = tx
                 .get_issue(key)?
                 .ok_or_else(|| WorkspaceError::NotFound(key.into()))?;
-            issue.scope = scope.to_vec();
-            tx.put_issue(&issue)
+            let put = |field: &mut String, value: &Option<String>| {
+                if let Some(v) = value {
+                    field.clone_from(v);
+                }
+            };
+            put(&mut issue.title, &edit.title);
+            put(&mut issue.description, &edit.description);
+            put(&mut issue.priority, &edit.priority);
+            if let Some(scope) = &edit.scope {
+                issue.scope.clone_from(scope);
+            }
+            tx.put_issue(&issue)?;
+            Ok(issue)
         })
     }
 
@@ -2468,6 +2499,29 @@ pub struct WorktreeSpec {
 impl LocalWorkspace {
     /// Start a run of `key`; with `worktree`, the run works in that git
     /// worktree and branch (`issue start --worktree`, ADR-035).
+    /// The pipeline a run of `issue` gets: asked for, the issue's, the pack's
+    /// default for the issue type.
+    fn pipeline_for(
+        &self,
+        issue: &IssueRow,
+        pack: &Pack,
+        asked: &str,
+    ) -> Result<String, WorkspaceError> {
+        if !asked.is_empty() {
+            return Ok(asked.to_string());
+        }
+        if let Some(name) = issue.pipeline.as_ref().filter(|p| !p.is_empty()) {
+            return Ok(name.clone());
+        }
+        if let Some(name) = pack.manifest()?.default_pipelines.get(&issue.issue_type) {
+            return Ok(name.clone());
+        }
+        issue_row_to_domain(issue)
+            .resolved_pipeline()
+            .map(str::to_string)
+            .ok_or_else(|| WorkspaceError::InvalidState("no resolvable pipeline".into()))
+    }
+
     pub fn start_run(
         &mut self,
         key: &str,
@@ -2489,15 +2543,9 @@ impl LocalWorkspace {
             )));
         }
         let resolved_spec = lock_key;
-        let issue_domain = issue_row_to_domain(&issue);
-        let pipeline_name = (if pipeline.is_empty() {
-            issue_domain
-                .resolved_pipeline()
-                .ok_or_else(|| WorkspaceError::InvalidState("no resolvable pipeline".into()))?
-        } else {
-            pipeline
-        })
-        .to_string();
+        let pack = packs::selected(&self.workspace, Some(key))?;
+        pack.require_dependencies(&self.workspace.root)?;
+        let pipeline_name = self.pipeline_for(&issue, &pack, pipeline)?;
         if is_migration_slice_delivery(&pipeline_name)
             || crate::pipeline_taxonomy::is_feature_delivery(&pipeline_name)
         {
@@ -2505,11 +2553,11 @@ impl LocalWorkspace {
             crate::pipeline_gate::validate_slice_delivery_start(
                 &self.workspace.root,
                 &issue.product_id,
-                &issue.description,
                 &links,
             )?;
         }
-        let pipeline_def = load_pipeline_def(&self.workspace, &pipeline_name)?;
+        let (run_lock, pipeline_def) = load_pipeline_def(&self.workspace, &pack, &pipeline_name)?;
+        pack.require_skills_of(&pipeline_def)?;
         let warnings = self.overlap_warnings(&issue)?;
         let reject = load_project_config(&self.workspace.root)
             .map(|c| c.workflow.scope_conflict == "reject")
@@ -2527,7 +2575,7 @@ impl LocalWorkspace {
         let run_id = self.write(|tx| {
             // Re-checked under the write lock: two concurrent `issue start`
             // calls serialize here, so at most one run becomes active (I1).
-            if let Some(active) = active_run(tx, &workspace, key)? {
+            if let Some(active) = active_run(tx, key)? {
                 return Err(WorkspaceError::InvalidState(format!(
                     "active-run:{active}:complete or cancel the active run before starting another"
                 )));
@@ -2542,6 +2590,8 @@ impl LocalWorkspace {
                 WorkspaceError::InvalidState(format!("pipeline start failed: {e:?}"))
             })?;
             let (base_sha, _) = crate::gate::head_commit(&workspace.root);
+            // Before the run exists: there is no run without its lock.
+            packs::lock_run(&workspace, &run_id, &run_lock)?;
             tx.insert_run(
                 &RunRow {
                     run_id: run_id.clone(),
@@ -2655,21 +2705,22 @@ struct ToolSpec {
     command: String,
 }
 
+/// A tool of the selected pack, of the pack in the binary, or of the project.
 fn resolve_tool_yaml(workspace: &Workspace, tool: &str) -> Result<PathBuf, WorkspaceError> {
-    [
-        workspace
-            .root
-            .join(format!("intent-coder/tools/{tool}/tool.yaml")),
-        workspace.root.join(format!(
-            ".popsicle/modules/intent-coder/tools/{tool}/tool.yaml"
-        )),
-        workspace
-            .root
-            .join(format!(".popsicle/tools/{tool}/tool.yaml")),
-    ]
-    .into_iter()
-    .find(|p| p.is_file())
-    .ok_or_else(|| WorkspaceError::NotFound(format!("{tool} tool.yaml")))
+    let not_found = || WorkspaceError::NotFound(format!("{tool} tool.yaml"));
+    if !packs::is_plain_name(tool) {
+        return Err(not_found());
+    }
+    let selected = packs::selected(workspace, None)?;
+    let mut dirs = vec![selected.dir.join("tools")];
+    if !selected.is_live() {
+        dirs.push(packs::built_in(false)?.dir.join("tools"));
+    }
+    dirs.push(workspace.root.join(".popsicle/tools"));
+    dirs.into_iter()
+        .map(|d| d.join(tool).join("tool.yaml"))
+        .find(|p| p.is_file())
+        .ok_or_else(not_found)
 }
 
 fn parse_tool_spec(content: &str) -> Result<ToolSpec, WorkspaceError> {
@@ -2795,9 +2846,13 @@ fn issue_row_to_domain(row: &IssueRow) -> Issue {
 /// nor skips — every stage gated on one of them will fail.
 pub fn unbound_checks(workspace: &Workspace) -> Vec<String> {
     let config = load_project_config(&workspace.root).unwrap_or_default();
-    let mut out: Vec<String> = list_pipeline_template_names(&workspace.root)
+    let Ok(pack) = packs::selected(workspace, None) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = list_pipeline_template_names(&workspace.root, &pack)
         .iter()
-        .filter_map(|n| load_pipeline_def(workspace, n).ok())
+        .filter_map(|n| load_pipeline_def(workspace, &pack, n).ok())
+        .map(|(_, p)| p)
         .flat_map(|p| p.check_names())
         .filter(|c| !config.checks.contains_key(c))
         .collect();
@@ -2814,6 +2869,27 @@ fn landing_patterns(lands_at: &[String], product: &str) -> Vec<String> {
         .iter()
         .map(|p| p.replace("{product}", product))
         .collect()
+}
+
+/// How the stage's work is handed in.
+fn delivery_steps(def: &skill_runtime::PipelineStageDef, run_id: &str) -> Vec<String> {
+    let mut steps: Vec<String> = def
+        .skill_names()
+        .iter()
+        .map(|skill| {
+            format!(
+                "`popsicle doc create {skill} --title \"…\" --run {run_id}`, fill the document it names, then `popsicle doc check <doc>`"
+            )
+        })
+        .collect();
+    steps.push(format!(
+        "commit your changes with a line `run: {run_id}` in the message"
+    ));
+    steps.push(format!(
+        "`popsicle pipeline stage complete {} --run {run_id}`",
+        def.name
+    ));
+    steps
 }
 
 fn mark_placeholders(line: &str) -> String {
@@ -2859,17 +2935,26 @@ fn intent_tool_error(tool: &str, e: WorkspaceError) -> crate::CliError {
     }
 }
 
-pub(crate) fn load_pipeline_def(
+/// The definition of a pipeline as it is now, and what a run of it locks.
+fn load_pipeline_def(
     workspace: &Workspace,
+    pack: &Pack,
     name: &str,
-) -> Result<PipelineDef, WorkspaceError> {
-    let (source, content) = resolve_pipeline(&workspace.root, name).ok_or_else(|| {
+) -> Result<(packs::RunLock, PipelineDef), WorkspaceError> {
+    let (source, yaml) = resolve_pipeline(&workspace.root, pack, name).ok_or_else(|| {
         WorkspaceError::NotFound(format!(
             "pipeline {name} (available: {})",
-            list_pipeline_template_names(&workspace.root).join(", ")
+            list_pipeline_template_names(&workspace.root, pack).join(", ")
         ))
     })?;
-    PipelineDef::parse(&content, &source.describe()).map_err(|e| WorkspaceError::Io(e.to_string()))
+    let def = PipelineDef::parse(&yaml, &source.describe())
+        .map_err(|e| WorkspaceError::Io(e.to_string()))?;
+    let lock = packs::RunLock {
+        pack: pack.lock.clone(),
+        pipeline: yaml,
+        pipeline_in_pack: matches!(source, PipelineSource::Pack(_)),
+    };
+    Ok((lock, def))
 }
 
 /// One entry of the web inbox (`/v1/views/inbox`, ADR-041 D2).
@@ -3090,7 +3175,14 @@ pub(crate) fn load_session(
     let not_found = || WorkspaceError::NotFound(format!("run {run_id}"));
     let run = db.get_run(run_id)?.ok_or_else(not_found)?;
     let state = db.get_run_state(run_id)?.ok_or_else(not_found)?;
-    let pipeline = load_pipeline_def(workspace, &run.pipeline_name)?;
+    let pipeline = match packs::run_lock(workspace, run_id)? {
+        Some(lock) => PipelineDef::parse(&lock.pipeline, &run.pipeline_name)
+            .map_err(|e| WorkspaceError::Io(e.to_string()))?,
+        None => {
+            let pack = packs::selected(workspace, None)?;
+            load_pipeline_def(workspace, &pack, &run.pipeline_name)?.1
+        }
+    };
     let mut session = PipelineSession::new_pending(run_id, pipeline);
     if session.stages.len() != state.stages.len() {
         return Err(WorkspaceError::InvalidState(format!(
@@ -3229,6 +3321,9 @@ pub(crate) fn ws_err(e: storage::WorkspaceError) -> crate::CliError {
             ),
         );
     }
+    if let Some(message) = msg.strip_prefix("invalid state: pack:") {
+        return crate::CliError::actionable("pack", "pack", "popsicle pack list", message);
+    }
     if let Some(message) = msg.strip_prefix("invalid state: queue:") {
         return crate::CliError::actionable(
             "queue",
@@ -3306,32 +3401,22 @@ pub struct WorkspaceDomain {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceBootstrapOutcome {
     pub created: bool,
-    pub intent_coder_installed: bool,
+    /// The pack new runs use.
+    pub pack: String,
 }
 
-/// Runtime workspace bootstrap (not IDD `project-init`): `.popsicle/`, pipelines,
-/// intent-coder module, and `project.yaml` / `AGENTS.md` agent block.
+/// Runtime workspace bootstrap (not IDD `project-init`): `.popsicle/`, the
+/// pack, and `project.yaml` / `AGENTS.md` agent block.
 fn init_next_step(
     outcome: &WorkspaceBootstrapOutcome,
     lang: crate::project_config::AgentLanguage,
 ) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    if outcome.intent_coder_installed {
-        parts.push("intent-coder module installed".into());
-    }
-    if parts.is_empty() {
-        crate::i18n::init_issue_create_hint(lang).to_string()
-    } else {
-        match lang {
-            crate::project_config::AgentLanguage::ZhCn => format!(
-                "{}；创建 issue 前请阅读 intent-coder/skills/issue-author/guide.md",
-                parts.join("；")
-            ),
-            crate::project_config::AgentLanguage::En => format!(
-                "{}; read intent-coder/skills/issue-author/guide.md before issue create",
-                parts.join("; ")
-            ),
+    let hint = crate::i18n::init_issue_create_hint(lang);
+    match lang {
+        crate::project_config::AgentLanguage::ZhCn => {
+            format!("{hint}（技能包 {}）", outcome.pack)
         }
+        crate::project_config::AgentLanguage::En => format!("{hint} (pack {})", outcome.pack),
     }
 }
 
@@ -3341,13 +3426,14 @@ pub fn bootstrap_workspace_at(root: &Path) -> Result<WorkspaceBootstrapOutcome, 
     ensure_project_config(&canon)?;
     let workspace = Workspace::at(canon)?;
     workspace.ensure_layout()?;
-    let module = install_intent_coder_module(&workspace, false)?;
+    // A project that chose another pack still starts from a complete store.
+    let pack = packs::selected(&workspace, None)?;
     let mut store =
         LocalWorkspace::open_at_workspace_with_source(workspace, WorkspaceSource::LazyBootstrap)?;
     store.init()?;
     Ok(WorkspaceBootstrapOutcome {
         created,
-        intent_coder_installed: module.installed,
+        pack: pack.lock.label(),
     })
 }
 
@@ -3499,14 +3585,21 @@ impl crate::CliDomain for WorkspaceDomain {
             .map(|rows| {
                 rows.into_iter()
                     .map(|issue| {
-                        BTreeMap::from([
+                        // Only an issue in progress can have one.
+                        let active = (issue.status == "in_progress")
+                            .then(|| self.store.active_run_id(&issue.key).ok().flatten())
+                            .flatten()
+                            .map(|run| ("active_run_id".to_string(), run));
+                        let mut row: BTreeMap<String, String> = BTreeMap::from([
                             ("key".into(), issue.key),
                             ("type".into(), issue.issue_type),
                             ("priority".into(), issue.priority),
                             ("status".into(), issue.status),
                             ("title".into(), issue.title),
                             ("product".into(), issue.product_id),
-                        ])
+                        ]);
+                        row.extend(active);
+                        row
                     })
                     .collect()
             })
@@ -3523,32 +3616,42 @@ impl crate::CliDomain for WorkspaceDomain {
             ("title".into(), issue.title),
             ("product".into(), issue.product_id),
             ("description".into(), issue.description),
+            (
+                "scope".into(),
+                serde_json::to_string(&issue.scope).unwrap_or_default(),
+            ),
         ]);
         if let Some(p) = issue.pipeline {
             fields.insert("pipeline".into(), p);
         }
         let task_links = self.store.list_issue_tasks(key).map_err(ws_err)?;
-        fields.insert("task_link_count".into(), task_links.len().to_string());
-        for (idx, link) in task_links.iter().enumerate() {
-            fields.insert(format!("task_link_{idx}_role"), link.role.clone());
-            if let Some(task_id) = &link.task_id {
-                fields.insert(format!("task_link_{idx}_task_id"), task_id.clone());
-            }
-            if let Some(title) = &link.proposed_title {
-                fields.insert(format!("task_link_{idx}_proposed_title"), title.clone());
-            }
-            if let Some(stage) = &link.journey_stage {
-                fields.insert(format!("task_link_{idx}_journey_stage"), stage.clone());
-            }
-            fields.insert(format!("task_link_{idx}_source"), link.source.clone());
-        }
+        let tasks: Vec<serde_json::Value> = task_links
+            .iter()
+            .map(|l| {
+                serde_json::json!({
+                    "role": l.role,
+                    "task_id": l.task_id,
+                    "proposed_title": l.proposed_title,
+                    "journey_stage": l.journey_stage,
+                    "source": l.source,
+                })
+            })
+            .collect();
+        fields.insert("tasks".into(), serde_json::Value::from(tasks).to_string());
         let run_ids = self.store.run_ids_for_issue(key);
-        fields.insert("run_count".into(), run_ids.len().to_string());
+        let runs: Vec<serde_json::Value> = run_ids
+            .iter()
+            .map(|id| {
+                let pack = packs::run_lock(&self.store.workspace, id).ok().flatten();
+                serde_json::json!({
+                    "id": id,
+                    "pack": pack.map(|l| packs::describe(&l.pack)),
+                })
+            })
+            .collect();
+        fields.insert("runs".into(), serde_json::Value::from(runs).to_string());
         if let Some(active) = self.store.active_run_id(key).map_err(ws_err)? {
             fields.insert("active_run_id".into(), active);
-        }
-        for (idx, run_id) in run_ids.iter().enumerate() {
-            fields.insert(format!("run_{idx}_id"), run_id.clone());
         }
         Ok(fields)
     }
@@ -3625,8 +3728,47 @@ impl crate::CliDomain for WorkspaceDomain {
         })
     }
 
-    fn set_issue_scope(&mut self, key: &str, scope: &[String]) -> Result<(), crate::CliError> {
-        self.store.set_issue_scope(key, scope).map_err(ws_err)
+    fn edit_issue(
+        &mut self,
+        key: &str,
+        edit: &crate::IssueEdit,
+    ) -> Result<BTreeMap<String, String>, crate::CliError> {
+        let issue = self.store.edit_issue(key, edit).map_err(ws_err)?;
+        Ok(BTreeMap::from([
+            ("key".into(), issue.key),
+            ("title".into(), issue.title),
+            ("priority".into(), issue.priority),
+            ("description".into(), issue.description),
+            (
+                "scope".into(),
+                serde_json::to_string(&issue.scope).unwrap_or_default(),
+            ),
+        ]))
+    }
+
+    fn read_step(
+        &self,
+        run_id: &str,
+        skill: Option<&str>,
+        doc: Option<&str>,
+        section: Option<&str>,
+    ) -> Result<String, crate::CliError> {
+        self.store
+            .read_step(run_id, skill, doc, section)
+            .map_err(ws_err)
+    }
+
+    fn pack_command(
+        &mut self,
+        action: &packs::PackAction,
+    ) -> Result<crate::CommandResponse, crate::CliError> {
+        if let packs::PackAction::Use {
+            issue: Some(key), ..
+        } = action
+        {
+            self.store.get_issue(key).map_err(ws_err)?;
+        }
+        packs::run(action, Some(&self.store.workspace)).map_err(ws_err)
     }
 
     fn product_changes(
@@ -4045,32 +4187,26 @@ impl crate::CliDomain for WorkspaceDomain {
             ),
             (
                 "pipelines_ignored_local_copies".into(),
-                serde_json::to_string(&crate::intent_coder_resolve::ignored_local_pipelines(
-                    &self.store.workspace.root,
-                ))
-                .unwrap_or_default(),
+                packs::selected(&self.store.workspace, None)
+                    .ok()
+                    .and_then(|pack| {
+                        let ignored = crate::intent_coder_resolve::ignored_local_pipelines(
+                            &self.store.workspace.root,
+                            &pack,
+                        );
+                        serde_json::to_string(&ignored).ok()
+                    })
+                    .unwrap_or_default(),
             ),
             (
                 "checks_unbound".into(),
                 serde_json::to_string(&unbound_checks(&self.store.workspace)).unwrap_or_default(),
             ),
             (
-                "intent_coder_module".into(),
-                intent_coder_module_version(&self.store.workspace)
-                    .unwrap_or_else(|| "not installed".into()),
-            ),
-            (
-                "intent_coder_bundle".into(),
-                if self
-                    .store
-                    .workspace
-                    .intent_coder_source()
-                    .join("module.yaml")
-                    .is_file()
-                {
-                    "workspace_root_override".into()
-                } else {
-                    "embedded".into()
+                "pack".into(),
+                match packs::selected(&self.store.workspace, None) {
+                    Ok(pack) => pack.lock.label(),
+                    Err(e) => format!("unusable: {e}"),
                 },
             ),
         ]);
@@ -4191,7 +4327,7 @@ impl crate::CliDomain for WorkspaceDomain {
             WorkspaceError::NotFound(name) => crate::CliError::actionable(
                 "not-found",
                 tool,
-                "run `popsicle admin sync-intent-coder` or add intent-coder/tools/<name>/tool.yaml",
+                "use a pack that has it (`popsicle pack list`), or add .popsicle/tools/<name>/tool.yaml",
                 format!("unknown tool: {name}"),
             ),
             WorkspaceError::InvalidState(msg) => crate::CliError::actionable(
@@ -4205,29 +4341,6 @@ impl crate::CliDomain for WorkspaceDomain {
         Ok(crate::ToolRunResult {
             exit_code: code,
             fields: BTreeMap::new(),
-        })
-    }
-
-    fn admin_sync_intent_coder(&mut self) -> Result<crate::AdminResult, crate::CliError> {
-        let result = install_intent_coder_module(&self.store.workspace, true).map_err(ws_err)?;
-        let mut details = BTreeMap::from([
-            ("installed".into(), result.installed.to_string()),
-            ("dest".into(), result.dest),
-        ]);
-        if let Some(v) = result.version {
-            details.insert("version".into(), v);
-        }
-        if let Some(src) = result.source {
-            details.insert("source".into(), src.as_str().into());
-        }
-        if let Some(reason) = result.skipped_reason {
-            details.insert("skipped_reason".into(), reason);
-        }
-        Ok(crate::AdminResult {
-            under_admin_tree: true,
-            explicit_workspace: false,
-            workspace: self.store.workspace.root.display().to_string(),
-            details,
         })
     }
 

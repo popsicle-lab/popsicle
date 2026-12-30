@@ -50,15 +50,6 @@ impl CliDomain for TestDomain {
         complete_pipeline_stage(stage, run_id, confirm)
     }
 
-    fn admin_sync_intent_coder(&mut self) -> Result<AdminResult, CliError> {
-        Ok(AdminResult {
-            under_admin_tree: true,
-            explicit_workspace: false,
-            workspace: "/tmp".into(),
-            details: Default::default(),
-        })
-    }
-
     fn admin_sync_project_config(&mut self) -> Result<AdminResult, CliError> {
         Ok(AdminResult {
             under_admin_tree: true,

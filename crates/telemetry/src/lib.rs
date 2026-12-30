@@ -109,25 +109,12 @@ pub fn status(workspace_root: &Path, run_id: Option<&str>) -> RecordResult {
     export::status(workspace_root, run_id)
 }
 
-fn resolve_guide_path(workspace_root: &Path) -> Option<std::path::PathBuf> {
-    let live = workspace_root.join("intent-coder/tools/telemetry/guide.md");
-    let module = storage::workspace_dir::state_dir(workspace_root)
-        .ok()
-        .map(|d| d.join("cache/modules/intent-coder/tools/telemetry/guide.md"));
-    std::iter::once(live).chain(module).find(|p| p.is_file())
-}
-
-/// Print bundled Agent guide (`intent-coder/tools/telemetry/guide.md`).
-pub fn guide(workspace_root: &Path) -> RecordResult {
-    match resolve_guide_path(workspace_root) {
-        Some(path) => match std::fs::read_to_string(&path) {
-            Ok(text) => RecordResult::with_stdout(text),
-            Err(e) => RecordResult::degraded(e.to_string()),
-        },
-        None => RecordResult::degraded(
-            "telemetry guide not found; run popsicle init or admin sync-intent-coder",
-        ),
-    }
+/// Print the Agent guide (`intent-coder/tools/telemetry/guide.md`), which
+/// describes this binary's own tool.
+pub fn guide() -> RecordResult {
+    RecordResult::with_stdout(
+        include_str!("../../../intent-coder/tools/telemetry/guide.md").to_string(),
+    )
 }
 
 /// Spans an agent may record. Everything else is written by the engine.
@@ -152,7 +139,7 @@ pub fn run_tool(args: &BTreeMap<String, String>, workspace_root: &Path) -> (Reco
     let action = args.get("action").map(String::as_str).unwrap_or("record");
     let run_id = args.get("run").map(String::as_str);
     let result = match action {
-        "guide" => guide(workspace_root),
+        "guide" => guide(),
         "flush" => flush(workspace_root, run_id),
         "status" => status(workspace_root, run_id),
         "report" => run_report_action(args, workspace_root, run_id),

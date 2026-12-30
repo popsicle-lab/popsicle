@@ -13,7 +13,9 @@ use storage::machines::Acceptance;
 use storage::resources::ExecutorKind;
 
 use crate::machine::MachineAction;
+use crate::packs::PackAction;
 use crate::queue::QueueAction;
+use crate::IssueEdit;
 use crate::{AdminCommand, CliError, Command, OutputFormat};
 
 /// Every route: `(method, path template)`; `openapi.yaml` must list exactly these.
@@ -39,6 +41,13 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("DELETE", "/v1/machines/{id}/pools/{pool}"),
     ("GET", "/v1/checks/{name}/machines"),
     ("GET", "/v1/queue"),
+    ("GET", "/v1/packs"),
+    ("POST", "/v1/packs"),
+    ("DELETE", "/v1/packs/{id}"),
+    ("POST", "/v1/packs/{id}/update"),
+    ("POST", "/v1/pack-choice"),
+    ("PATCH", "/v1/issues/{key}"),
+    ("GET", "/v1/runs/{id}/step"),
     ("GET", "/v1/queue/{id}"),
     ("GET", "/v1/queue/{id}/result"),
     ("POST", "/v1/queue/{id}/cancel"),
@@ -368,6 +377,50 @@ pub fn resolve(
                 pool: pool.to_string(),
             }))
         }
+        ("GET", ["v1", "packs"]) => C(Command::Pack(PackAction::List)),
+        ("POST", ["v1", "packs"]) => C(Command::Pack(PackAction::Install {
+            source: s(body, "source"),
+            reference: s(body, "ref"),
+        })),
+        ("DELETE", ["v1", "packs", id]) => C(Command::Pack(PackAction::Remove {
+            pack: id.to_string(),
+        })),
+        ("POST", ["v1", "packs", id, "update"]) => C(Command::Pack(PackAction::Update {
+            name: id.to_string(),
+        })),
+        ("POST", ["v1", "pack-choice"]) => C(Command::Pack(PackAction::Use {
+            pack: s(body, "pack"),
+            issue: s(body, "issue"),
+        })),
+        ("PATCH", ["v1", "issues", key]) => {
+            let edit = IssueEdit {
+                title: s(body, "title"),
+                description: s(body, "description"),
+                priority: s(body, "priority"),
+                scope: body
+                    .get("scope")
+                    .filter(|v| v.is_array())
+                    .map(|_| list(body, "scope")),
+            };
+            if edit == IssueEdit::default()
+                || edit.title.as_ref().is_some_and(|t| t.trim().is_empty())
+            {
+                return Err(bad_request(
+                    "issue",
+                    "give `title` (not empty), `description`, `priority` or `scope`",
+                ));
+            }
+            C(Command::IssueEdit {
+                key: key.to_string(),
+                edit,
+            })
+        }
+        ("GET", ["v1", "runs", id, "step"]) => C(Command::PipelineRead {
+            run_id: id.to_string(),
+            skill: q("skill"),
+            doc: q("doc"),
+            section: q("section"),
+        }),
         ("GET", ["v1", "queue"]) => C(Command::Queue(QueueAction::List {
             limit: q("limit").and_then(|v| v.parse().ok()).unwrap_or(10),
         })),
@@ -689,6 +742,58 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
             };
             (method, path, none(), body)
         }
+        Command::Pack(action) => match action {
+            PackAction::List => ("GET", "/v1/packs".into(), none(), Value::Null),
+            PackAction::Install { source, reference } => (
+                "POST",
+                "/v1/packs".into(),
+                none(),
+                json!({ "source": source, "ref": reference }),
+            ),
+            PackAction::Remove { pack } => (
+                "DELETE",
+                format!("/v1/packs/{}", enc(pack)),
+                none(),
+                Value::Null,
+            ),
+            PackAction::Update { name } => (
+                "POST",
+                format!("/v1/packs/{}/update", enc(name)),
+                none(),
+                Value::Null,
+            ),
+            PackAction::Use { pack, issue } => (
+                "POST",
+                "/v1/pack-choice".into(),
+                none(),
+                json!({ "pack": pack, "issue": issue }),
+            ),
+        },
+        Command::IssueEdit { key, edit } => (
+            "PATCH",
+            format!("/v1/issues/{}", enc(key)),
+            none(),
+            json!({
+                "title": edit.title,
+                "description": edit.description,
+                "priority": edit.priority,
+                "scope": edit.scope,
+            }),
+        ),
+        Command::PipelineRead {
+            run_id,
+            skill,
+            doc,
+            section,
+        } => (
+            "GET",
+            format!("/v1/runs/{}/step", enc(run_id)),
+            [("skill", skill), ("doc", doc), ("section", section)]
+                .into_iter()
+                .filter_map(|(k, v)| Some((k.to_string(), v.clone()?)))
+                .collect(),
+            Value::Null,
+        ),
         Command::Queue(action) => {
             let at = |job: &str, rest: &str| format!("/v1/queue/{}{rest}", enc(job));
             let query = |key: &str, value: Option<String>| {

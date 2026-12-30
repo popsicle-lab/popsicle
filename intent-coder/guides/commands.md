@@ -1,6 +1,6 @@
 # popsicle command reference
 
-> Printed by `popsicle guide commands`. Workflow rules live in `AGENTS.md`; pipelines and skills: `popsicle guide pipelines|skills`.
+> Printed by `popsicle guide commands`. Workflow rules live in `AGENTS.md`; pipelines and skills: `popsicle guide pipelines|skills`; how to do one skill's work: `popsicle guide skills/<name>`.
 
 ## Global Flags
 
@@ -49,8 +49,8 @@ second one. A project is identified by its `workspace_id` and may use a machine 
 - `popsicle machine link|unlink [--machine <id|name>]` — allow / withdraw the current project's use
 - `popsicle machine rename <new-name> [--machine <id|name>]`
 - `popsicle machine pause [--reason <r>]` / `resume` / `retire [--reason <r>]` — stop taking new work for now, take it again, mark
-  as no longer used; none of them stops work already running. There is no task queue yet: checks that `stage complete`
-  runs itself are not held back by a pause
+  as no longer used; none of them stops work already running. Background checks wait; checks that `stage complete` runs itself
+  are not held back
 
 - `popsicle machine configure [--slots <n>] [--role <a,b>] [--tool <a,b>]` — how much it runs at once and what it offers
   (`none` clears a list). One slot until configured; popsicle does not guess from the number of CPUs
@@ -71,6 +71,30 @@ checks:
 executors of a machine draw on its one number of slots.
 
 Without `--machine` the command acts on this machine. Records stay on the machine they describe; team mode does not share them.
+
+### Pack（PDR-021）
+
+A pack is a directory with `module.yaml`, `pipelines/` and `skills/`. Packs are installed once per `$POPSICLE_HOME`, every version is kept, and
+none goes into the repository or into your agent. A run is locked to the content it was started with (name, version, digest and pipeline):
+installing, choosing or updating a pack only affects new runs. If that content is gone or was changed, the run's commands fail and say how to
+restore it; popsicle never falls back to another version.
+
+- `popsicle pack list` — installed versions, which one new runs of this project get, and who uses each
+- `popsicle pack install <directory|git-url> [--ref <r>]` — `--built-in` restores the pack that comes with popsicle
+- `popsicle pack use <pack>[@<version|digest>] [--issue <KEY>]` — for new runs of the project, or of one issue; `--built-in` goes back
+- `popsicle pack update <pack>` — install what its source has now; choose it with `pack use`
+- `popsicle pack remove <pack>@<version|digest>` — refused while a run under way or a choice needs it
+
+```yaml
+# module.yaml
+name: my-process
+version: "1.2.0"
+requires: {popsicle: "0.12.2", intent: "0.5.0"}     # optional: lowest versions
+default_pipelines: {technical: quick-change}         # optional: per issue type
+start_with: choose-pipeline                          # optional: skill to read before choosing a pipeline
+```
+
+In team mode the choice, the locks and the content are shared with the team. A repository with its own `intent-coder/module.yaml` always uses that.
 
 ### Queue（PDR-020）
 
@@ -107,8 +131,9 @@ not. Ignored files your check needs, such as `.env`, are not there. Checks witho
 ### Issue
 
 - `popsicle issue create --type <t> --title "<t>" --spec <spec-id> [--pipeline <name>] [--priority <p>] [--description "<d>"] [--tasks T1,T2] [--proposed-task "title\|journey"] [--scope <glob,...>]` — `--scope` declares the paths the issue writes; `issue start` warns (or, with `workflow.scope_conflict: reject`, refuses) when tasks or scopes overlap another active run (`scope_warnings`)（`--epic-task` 已废弃）
-- `popsicle issue list`
-- `popsicle issue show <key>`
+- `popsicle issue list` — `issues` is an array of objects; one with an `active_run_id` has a run under way
+- `popsicle issue show <key>` — with `tasks` and `runs` (and the pack each run is locked to) as arrays
+- `popsicle issue edit <key> [--title <t>] [--description <d>] [--priority <p>] [--scope <glob,...>]` — correct what was written; number, linked tasks and runs stay. The description need not repeat task ids
 - `popsicle issue start <key> [--spec <spec-id>] [--pipeline <name>] [--worktree [--path <dir>]]` — `--worktree` creates a git worktree (default `../<repo>.wt/<KEY>`) on branch `idd/<KEY>` for the run; `.popsicle/project.yaml` must be committed
 - `popsicle issue close <key> [--no-run "<reason>"]` — close after the run completes (fails while a run is active; with no completed run, `--no-run` must say why)
 - `popsicle issue link <key> --tasks T1,T2 [--replace] [--drop-proposed]` — add/replace linked tasks after create (proposed→linked promotion)
@@ -117,7 +142,11 @@ not. Ignored files your check needs, such as `.env`, are not there. Checks witho
 
 - `popsicle pipeline status --run <run_id>` — stage list with statuses
 - `popsicle pipeline claim --run <run_id> --stage <stage>` / `pipeline release ...` — lease the current stage for your session (TTL `workflow.claim_ttl_minutes`, default 30, renewed by every command the session runs); while another session holds a live claim, `stage complete` fails with `claimed:`
-- `popsicle pipeline next --run <run_id>` — what to do next: the stage's skills with their guides, templates and the `lands_at` paths of artifacts that must land in the repository, the gates, upstream documents
+- `popsicle pipeline next --run <run_id>` — the work order of the current stage: `goal` (issue, tasks), `bounds` (paths you may and may not change),
+  documents of earlier stages, `gates`, `deliver` (how to hand in), and per skill the `instructions` themselves, with templates and the `lands_at`
+  paths of artifacts that must land in the repository. It needs no skill files in your environment. `pack` says which version they come from
+- `popsicle pipeline read --run <run_id> [--skill <s>] [--doc <file>] [--section <title>]` — the rest of long instructions (when
+  `instructions_complete` is false, by a title from `sections`), or one of the files in `readable`: templates, references, the method
 - `popsicle pipeline stage complete <stage> --run <run_id> [--confirm] [--no-reuse] [--wait]` — complete a stage; `--wait` stays until its background checks are finished; `--no-reuse` runs every check even where an earlier result could be reused (see Named checks); `--confirm` required for stages with `requires_approval`. **Two independent axes gate completion**: (1) the **machine gate axis** — if the stage declares `gate:` in its pipeline yaml, the engine actually runs those checks (e.g. `cargo test` exit code, `baseline.yaml` number recompute, `realized_by` resolvable) BEFORE anything else and **`approval_mode: auto` cannot bypass them**; a failure returns `gate:<stage>:<name> — <evidence>`. (2) the **human approval axis** — `requires_approval` + `approval_mode`. Fix the gate condition, don't try to skip it. Before the gates, the engine checks that each stage document passes `doc check` (`doc-required:` / `doc-check:`), that every artifact whose skill declares `lands_at` has a matching file in the repository added or changed by this run (`landing:<stage>:<skill>/<artifact>:<patterns>`; without a git base a matching file is enough), and the run's boundary (`boundary:`).
 
 ### Product（ADR-036）
@@ -193,7 +222,7 @@ working on it so other sessions see it in `pipeline next` (`claimed_by`, `lease_
 
 Storage (ADR-013, ADR-033, ADR-034): the repository's `.popsicle/` holds only `project.yaml` (and optional
 `pipelines/`). Everything else is in `$POPSICLE_HOME/workspaces/<workspace_id>/`: `state.db` (WAL; issues, runs,
-stage progress, documents), `runs/<run>.evidence.json`, `artifacts/<run>/`, `cache/modules/intent-coder/`,
+stage progress, documents), `runs/<run>.evidence.json`, `artifacts/<run>/` (with `pack.json`, what the run is locked to), `artifacts/_packs/` (chosen packs),
 `roots.json`; telemetry spans are rows in `state.db` (`telemetry_events`). Every command is its own transaction, so parallel sessions never overwrite each
 other or reuse an issue / doc number; run ids are ULIDs. `doctor` reports `workspace_id` and `state_path`.
 
@@ -269,7 +298,9 @@ into the run's branch. Put `run: <run_id>` in every commit a run makes. A stage 
 `module`, `skill`, `spec`, `namespace`, `prompt`, `git`, `memory`,
 `registry`, `completions`.
 
-**Removed permanently** (PDR-001): `checklist`, `item`, `sync`.
+**Removed permanently**: `checklist`, `item`, `sync` (PDR-001); `admin sync-intent-coder` (PDR-021: `popsicle pack install --built-in`).
+Numbered fields of lists (`issue_0_key`, `doc_0_id`, `project_0_name`, `run_0_id`, `task_link_0_task_id`) are arrays now: `issues[0].key`,
+`docs[0].id`, `projects[0].name`, `runs[0].id`, `tasks[0].task_id`.
 
 Replacement practices until these are re-adjudicated:
 

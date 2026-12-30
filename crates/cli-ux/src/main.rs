@@ -13,13 +13,16 @@ fn print_response(response: CommandResponse, format: OutputFormat) {
     } else if let Some(md) = response.fields.get("markdown") {
         // `guide`: the reference itself, not key/value lines.
         let _ = write!(buf, "{md}");
-    } else if let Some(text) =
-        cli_ux::machine::text(&response).or_else(|| cli_ux::queue::text(&response))
+    } else if let Some(text) = cli_ux::machine::text(&response)
+        .or_else(|| cli_ux::queue::text(&response))
+        .or_else(|| cli_ux::packs::text(&response))
+        .or_else(|| cli_ux::work_order::text(&response))
     {
         let _ = write!(buf, "{text}");
     } else {
         let _ = writeln!(buf, "status: {}", response.status);
         for (key, value) in response.fields {
+            let value = cli_ux::work_order::rows(&key, &value).unwrap_or(value);
             let _ = writeln!(buf, "{key}: {value}");
         }
         if let Some(next_step) = response.next_step {

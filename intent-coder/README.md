@@ -89,8 +89,8 @@
 
 ```bash
 mkdir new-project && cd new-project && git init
-popsicle init                    # 在仓库根存在 intent-coder/ 时安装 pipelines + 模块
-popsicle admin sync-intent-coder # 上游更新后刷新内置模块（module add 已 deferred）
+popsicle init                    # 默认使用随 popsicle 发布的 intent-coder
+popsicle pack list               # 已安装的版本与当前选择；pack install / use / update 换版本
 ```
 
 ### 仓库级 Day-1：migration-bootstrap（10 stage，仅一次）

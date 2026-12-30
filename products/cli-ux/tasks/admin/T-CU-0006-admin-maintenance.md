@@ -6,10 +6,10 @@ journey_stage: admin
 audience: ["maintainer"]
 task_type: 管理指南
 decision_ref: PDR-001
-last_updated: 2026-12-01
+last_updated: 2026-12-31
 last_verified: ~
 intent_kind: operate
-involved_features: ["admin", "sync-intent-coder", "sync-project-config", "relocate-workspace", "purge-legacy-workspace"]
+involved_features: ["admin", "sync-project-config", "relocate-workspace", "purge-legacy-workspace"]
 prerequisites:
   - "维护者明确进入 admin 子树"
 limits:
@@ -26,13 +26,13 @@ fact_cite:
 
 ## 本 task 可解答
 
-- "sync-intent-coder 是顶层命令吗？"
+- "sync-project-config 是顶层命令吗？"
 - "admin 下有哪些维护命令？"
 - "低频维护命令如何避免误触？"
 
 ## 前提与限制
 
-你是维护者。`sync-intent-coder`、`sync-project-config`、`relocate-workspace`、`purge-legacy-workspace` 不属于日常 IDD 主路径。
+你是维护者。`sync-project-config`、`relocate-workspace`、`purge-legacy-workspace` 不属于日常 IDD 主路径。
 
 ## 完成路径
 

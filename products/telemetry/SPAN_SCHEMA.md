@@ -10,6 +10,7 @@
 |------|------|
 | `popsicle.run.start` | `issue start` → `PipelineSession::start` |
 | `popsicle.stage.complete` | `pipeline stage complete` |
+| `popsicle.step.deliver` | `pipeline next` 下发当前阶段的指引（cli-ux PDR-021），每个技能一条：`popsicle.stage`、`popsicle.skill`、`popsicle.pack.name`、`.version`、`.digest` |
 | `popsicle.doc.create` | `doc create` |
 | `popsicle.doc.check` | `doc check` |
 | `popsicle.check` | `stage complete` 执行或沿用的每个门禁检查（cli-ux PDR-015）：`popsicle.check.name`、`.status`、`.outcome`（`executed` / `reused`）、`.duration_s`、`.saved_s`（沿用省下的原耗时） |

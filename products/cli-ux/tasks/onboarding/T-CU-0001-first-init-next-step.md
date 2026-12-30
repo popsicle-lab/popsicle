@@ -36,9 +36,9 @@ fact_cite: []
 ## 完成路径
 
 1. 运行 `popsicle init` 初始化 `.popsicle/`。
-2. 确认 `.popsicle/modules/intent-coder/` 已安装（嵌入 bundle 或 dogfood 工作区覆盖，ADR-017）。
-3. 运行 `popsicle doctor --format json` 查看 `intent_coder_module` 与 bundled pipelines。
-4. CLI 输出下一步建议，指向 `intent-coder/skills/issue-author/guide.md` 与 `issue create`。
+2. 输出写明使用的技能包与版本，下一步建议是 `issue create`。
+3. 运行 `popsicle doctor --format json` 查看 `pack`。
+4. 运行 `popsicle guide pipelines` 选流水线，它写明先读哪份指引。
 
 ## 可观察的成功标志
 

@@ -53,7 +53,7 @@ fn workspace_needs_bootstrap_detects_missing_popsicle() {
 }
 
 /// CollabI9: after `init` the repository's `.popsicle/` holds only config;
-/// state and the module cache live in the workspace state directory.
+/// state lives in the workspace state directory, packs in the home.
 #[test]
 fn bootstrap_leaves_only_config_in_the_repository() {
     let _lock = env_lock();
@@ -69,9 +69,13 @@ fn bootstrap_leaves_only_config_in_the_repository() {
         let id = storage::workspace_dir::read_workspace_id(&root).expect("workspace_id");
         let state = storage::workspace_dir::state_dir_for_id(&id).unwrap();
         assert!(state.join("state.db").is_file());
-        assert!(state
-            .join("cache/modules/intent-coder/module.yaml")
-            .is_file());
+        // The pack is in the home, not in the workspace.
+        assert!(
+            outcome.pack.starts_with("intent-coder@"),
+            "{}",
+            outcome.pack
+        );
+        assert!(!state.join("cache").exists());
         let _ = fs::remove_dir_all(root);
     });
 }
