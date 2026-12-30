@@ -11,6 +11,7 @@
 
 pub mod artifacts;
 pub mod machine;
+pub mod map;
 pub mod pack;
 pub mod quality;
 pub mod queue;

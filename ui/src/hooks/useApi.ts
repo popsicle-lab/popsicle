@@ -102,11 +102,11 @@ export interface IssueInfo {
 export interface ProductHealthReport {
   product: string;
   task_count: number;
-  intent_block_count: number;
+  rule_count: number | null;
   journey_stages: string[];
   unverified_tasks: number;
   broken_refs: number;
-  orphan_intents: number;
+  unresolved_intents: string[];
   has_product_md: boolean;
   has_architecture_md: boolean;
   health: string;
@@ -282,29 +282,6 @@ export interface TaskNode {
 
 export interface TaskGraph {
   nodes: TaskNode[];
-}
-
-export interface IntentBlockNode {
-  name: string;
-  kind: string;
-  task_id: string | null;
-  product: string;
-  file: string;
-}
-
-export interface IntentDiagramView {
-  id: string;
-  label: string;
-  description: string;
-  mermaid: string;
-}
-
-export interface IntentGraph {
-  blocks: IntentBlockNode[];
-  mermaid: string | null;
-  diagrams: IntentDiagramView[];
-  source: string;
-  parse_error: string | null;
 }
 
 export function useRefresh(callback: () => void) {
@@ -493,14 +470,6 @@ export async function listProductNames(): Promise<string[]> {
   return invoke("list_product_names");
 }
 
-export async function scanIntentGraph(product: string): Promise<IntentGraph> {
-  return invoke("scan_intent_graph", { product });
-}
-
-export async function intentGraphMermaid(product: string): Promise<string> {
-  return invoke("intent_graph_mermaid", { product });
-}
-
 export interface TaskFull {
   task_id: string;
   title: string;
@@ -511,20 +480,10 @@ export interface TaskFull {
   body: string;
 }
 
-export interface IntentBlockDetail {
-  name: string;
-  kind: string;
-  task_id: string | null;
-  start_line: number;
-  end_line: number;
-  snippet: string;
-}
-
 export interface IntentFileFull {
   product: string;
   file: string;
   content: string;
-  blocks: IntentBlockDetail[];
 }
 
 export interface IntentRef {
@@ -568,13 +527,6 @@ export async function readIntentFile(
   file: string
 ): Promise<IntentFileFull> {
   return invoke("read_intent_file_cmd", { product, file });
-}
-
-export async function resolveIntentRef(
-  reference: string,
-  product?: string
-): Promise<IntentBlockDetail> {
-  return invoke("resolve_intent_ref_cmd", { reference, product });
 }
 
 export async function getIssueGuidance(

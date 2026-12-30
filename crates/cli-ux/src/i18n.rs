@@ -84,6 +84,7 @@ const COMMAND_USAGE_EN: &[&str] = &[
     "popsicle pipeline claim --run <run_id> --stage <stage>",
     "popsicle pipeline release --run <run_id> --stage <stage>",
     "popsicle product pin <product> [--sha <commit>]",
+    "popsicle product map [<product>]",
     "popsicle product changes <product> [--base <commit>] [--head <commit>] [--run <run_id>] [--lang en|zh-cn]",
     "popsicle context [--product <p>] [--format md|json]",
     "popsicle serve [--port <p>] [--open]",

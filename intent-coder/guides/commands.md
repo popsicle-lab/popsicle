@@ -183,6 +183,10 @@ are verified on their own first. After the joint acceptance, one document per sk
   reports `rebase_required` and the promoting stage cannot complete until you rebase; after the rebase the engine
   reruns the `spec` check before completing it.
 
+- `popsicle product map [<product>]` — what the product promises and what of it is verified (PDR-024): capability → promise → rule → clause, from
+  `intent symbols` and the acceptance records. A clause is `holds`, `violated`, `unproven` (not exercised, left to a person, …) or `no_evidence`;
+  `current: false` means the finding is of another commit or of a changed worktree. Rules no promise names are `unclassified`. What the installed
+  intent-lang cannot print (product name and summary, lifecycles) is listed in `missing`. Without a product: a summary of each one
 - `popsicle product changes <product> [--base <commit>] [--head <commit>] [--run <run_id>] [--lang en|zh-cn]` — what the
   product's requirements promise differently, as Markdown for a pull request: calls that may now be refused, promises that
   got weaker, changes whose direction could not be determined and why, then what is accepted or promised in addition.

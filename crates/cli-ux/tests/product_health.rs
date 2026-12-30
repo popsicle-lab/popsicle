@@ -11,7 +11,10 @@ fn scan_cli_ux_product_health_ok() {
         .unwrap();
     let report = scan_product_health(root, "cli-ux").expect("health scan");
     assert!(report.task_count > 0);
-    assert!(report.intent_block_count > 0);
+    if cli_ux::intent_cli::require_intent(root).is_ok() {
+        assert!(report.rule_count.unwrap() > 0);
+        assert!(report.unresolved_intents.is_empty(), "{report:?}");
+    }
     assert!(report.has_product_md);
     assert!(!report.journey_stages.is_empty());
 }

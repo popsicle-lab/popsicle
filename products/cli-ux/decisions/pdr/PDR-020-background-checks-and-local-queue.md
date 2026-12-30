@@ -3,7 +3,7 @@
 > **Status**: Accepted
 > **Date**: 2026-12-31
 > **Product**: cli-ux
-> **Source-Issue**: PROJ-21（feature-spec run ��
+> **Source-Issue**: PROJ-21（feature-spec run 01MB4649TZSG1HQ7Q4Y5YVE3ZQ）
 > **Related**: PDR-019（名额）· PDR-015 / PDR-017（证据复用）· ADR-034（工作目录）
 
 ## Context

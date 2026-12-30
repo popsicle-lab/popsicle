@@ -1,6 +1,6 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 新增 T-CU-0040 / T-CU-0041 / T-CU-0042（PDR-023，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
+> **Status**: 新增 T-CU-0043 / T-CU-0044（PDR-024，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
 > **Last-Updated**: 2026-12-31
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。
@@ -8,7 +8,7 @@
 | 旅程阶段 | 任务数 | 已实施 | 健康度 |
 |---|---|---|---|
 | `onboarding/` | 6 | 6 | 🟡 T-CU-0020 spec-ready |
-| `daily-ops/` | 24 | 7 | 🟡 T-CU-0019/0021 spec-ready |
+| `daily-ops/` | 26 | 7 | 🟡 T-CU-0019/0021 spec-ready |
 | `troubleshooting/` | 2 | 1 | 🟢 implemented |
 | `admin/` | 5 | 3 | 🟢 implemented |
 | `lifecycle/` | 3 | 3 | 🟢 implemented |
@@ -57,6 +57,8 @@
 | T-CU-0040 | daily-ops | 把几个 issue 合成一次交付 | TakeDirectory / DeliverFromDirectory（topic.intent） |
 | T-CU-0041 | daily-ops | 问现在该做哪个 | AddDependency / StartIssue / OfferNext（topic.intent） |
 | T-CU-0042 | daily-ops | 让整个议题只合验一次 | VerifyTopic / CompleteMember（topic.intent） |
+| T-CU-0043 | daily-ops | 看出产品承诺了什么、哪些验过 | ShowClause / SummarizeRules / PlaceRules（map.intent） |
+| T-CU-0044 | daily-ops | 评审这次规格变更影响谁 | GroupSpecChanges（map.intent） |
 
 ## 命名约定
 

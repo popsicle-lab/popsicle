@@ -196,18 +196,12 @@ export async function invoke<T = any>(cmd: string, a: any = {}): Promise<T> {
         return call("GET", "/v1/graph/tasks");
       case "list_product_names":
         return (await call<{ products: string[] }>("GET", "/v1/products")).products;
-      case "scan_intent_graph":
-        return call("GET", `/v1/graph/intents${q({ product: a.product })}`);
-      case "intent_graph_mermaid":
-        return (await call<Json>("GET", `/v1/graph/intents${q({ product: a.product, format: "mermaid" })}`)).mermaid;
       case "scan_product_task_graph":
         return call("GET", `/v1/graph/tasks${q({ product: a.product })}`);
       case "read_task_content":
         return call("GET", `/v1/files/task${q({ id: a.taskId, product: a.product })}`);
       case "read_intent_file_cmd":
         return call("GET", `/v1/files/intent${q({ product: a.product, file: a.file })}`);
-      case "resolve_intent_ref_cmd":
-        return call("GET", `/v1/intent-ref${q({ ref: a.reference, product: a.product })}`);
       case "get_issue_guidance":
         return call("GET", `/v1/issues/${seg(a.issueKey)}/guidance`);
       case "get_create_issue_form_options":

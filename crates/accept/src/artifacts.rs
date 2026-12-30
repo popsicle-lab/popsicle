@@ -30,7 +30,7 @@ pub struct Comparison {
     pub described: bool,
 }
 
-fn fixture(name: &str) -> Value {
+pub(crate) fn fixture(name: &str) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../cli-ux/tests/fixtures/intent")
         .join(name);

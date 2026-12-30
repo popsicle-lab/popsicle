@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleDot, FileText, Home, LayoutList, Plus, Search, Settings, ShieldCheck, Workflow } from "lucide-react";
+import { CircleDot, FileText, Home, LayoutList, Plus, Search, Settings, ShieldCheck, Workflow, Boxes, Layers, Server } from "lucide-react";
 import type { Page } from "./router";
 import { listIssues, getInbox, type InboxItem, type IssueInfo } from "../hooks/useApi";
 import { useT } from "../i18n/t";
@@ -44,7 +44,10 @@ export function CommandPalette({ open, onClose, navigate, onCreateIssue, onAppro
       { id: "nav-home", group: t("跳转", "Go to"), label: t("首页", "Home"), icon: Home, run: go({ kind: "home" }) },
       { id: "nav-runs", group: t("跳转", "Go to"), label: "Runs", icon: Workflow, run: go({ kind: "runs" }) },
       { id: "nav-issues", group: t("跳转", "Go to"), label: "Issues", icon: LayoutList, run: go({ kind: "issues" }) },
-      { id: "nav-specs", group: t("跳转", "Go to"), label: t("规约", "Specs"), icon: FileText, run: go({ kind: "products" }) },
+      { id: "nav-specs", group: t("跳转", "Go to"), label: t("产品", "Products"), icon: FileText, run: go({ kind: "products" }) },
+      { id: "nav-topics", group: t("跳转", "Go to"), label: t("议题", "Topics"), icon: Layers, run: go({ kind: "topics" }) },
+      { id: "nav-machines", group: t("跳转", "Go to"), label: t("机器与队列", "Machines"), icon: Server, run: go({ kind: "machines" }) },
+      { id: "nav-packs", group: t("跳转", "Go to"), label: t("技能包", "Packs"), icon: Boxes, run: go({ kind: "packs" }) },
       { id: "nav-settings", group: t("跳转", "Go to"), label: t("设置", "Settings"), icon: Settings, run: go({ kind: "settings" }) },
       { id: "act-create", group: t("操作", "Actions"), label: t("新建 Issue", "Create issue"), icon: Plus, run: onCreateIssue },
     ];

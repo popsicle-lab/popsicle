@@ -2,6 +2,8 @@
 // non-/v1 path, so each page has a real URL that survives refresh and sharing.
 import { useCallback, useEffect, useState } from "react";
 
+export type ProductTab = "map" | "states" | "changes" | "tasks";
+
 export type Page =
   | { kind: "home" }
   | { kind: "runs" }
@@ -12,15 +14,19 @@ export type Page =
   | {
       kind: "products";
       product?: string;
-      tab?: "tasks" | "intents" | "graph";
+      tab?: ProductTab;
       taskId?: string;
-      intentFile?: string;
-      intentBlock?: string;
+      /** `products/<p>/intents/<domain>.intent#<Rule>`. */
+      rule?: string;
     }
   | { kind: "task"; taskId: string; product: string; returnTo?: Page }
   | { kind: "intent"; product: string; file: string; block?: string; returnTo?: Page }
+  | { kind: "topics"; topic?: string }
+  | { kind: "machines" }
+  | { kind: "packs" }
   | { kind: "settings" };
 
+const PRODUCT_TABS: ProductTab[] = ["map", "states", "changes", "tasks"];
 const enc = encodeURIComponent;
 
 export function pathFor(p: Page): string {
@@ -39,10 +45,9 @@ export function pathFor(p: Page): string {
       return `/docs/${enc(p.docId)}`;
     case "products": {
       const q = new URLSearchParams();
-      if (p.tab && p.tab !== "tasks") q.set("tab", p.tab);
+      if (p.tab && p.tab !== "map") q.set("tab", p.tab);
       if (p.taskId) q.set("task", p.taskId);
-      if (p.intentFile) q.set("file", p.intentFile);
-      if (p.intentBlock) q.set("block", p.intentBlock);
+      if (p.rule) q.set("rule", p.rule);
       const qs = q.toString();
       return `/specs${p.product ? `/${enc(p.product)}` : ""}${qs ? `?${qs}` : ""}`;
     }
@@ -50,6 +55,12 @@ export function pathFor(p: Page): string {
       return `/specs/${enc(p.product)}/tasks/${enc(p.taskId)}`;
     case "intent":
       return `/specs/${enc(p.product)}/intents/${enc(p.file)}${p.block ? `?block=${enc(p.block)}` : ""}`;
+    case "topics":
+      return p.topic ? `/topics/${enc(p.topic)}` : "/topics";
+    case "machines":
+      return "/machines";
+    case "packs":
+      return "/packs";
     case "settings":
       return "/settings";
   }
@@ -75,11 +86,16 @@ export function parsePath(pathname: string, search: string): Page {
       return {
         kind: "products",
         product: b,
-        tab: (q.get("tab") as "intents" | "graph" | null) ?? "tasks",
+        tab: PRODUCT_TABS.find((t) => t === q.get("tab")) ?? "map",
         taskId: q.get("task") ?? undefined,
-        intentFile: q.get("file") ?? undefined,
-        intentBlock: q.get("block") ?? undefined,
+        rule: q.get("rule") ?? undefined,
       };
+    case "topics":
+      return { kind: "topics", topic: b };
+    case "machines":
+      return { kind: "machines" };
+    case "packs":
+      return { kind: "packs" };
     case "settings":
       return { kind: "settings" };
     default:
@@ -108,7 +124,7 @@ export function useRoute(): [Page, (p: Page) => void] {
 }
 
 /** Which top-level nav entry a page belongs to. */
-export function section(p: Page): "home" | "runs" | "issues" | "specs" | "settings" {
+export function section(p: Page): "home" | "runs" | "issues" | "topics" | "specs" | "machines" | "packs" | "settings" {
   switch (p.kind) {
     case "home":
       return "home";
@@ -123,7 +139,10 @@ export function section(p: Page): "home" | "runs" | "issues" | "specs" | "settin
     case "task":
     case "intent":
       return "specs";
+    case "topics":
+    case "machines":
+    case "packs":
     case "settings":
-      return "settings";
+      return p.kind;
   }
 }

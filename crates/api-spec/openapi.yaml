@@ -809,10 +809,20 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
-  /v1/graph/intents:
+  /v1/views/products:
     get:
-      summary: "intent 图（?product=&format=mermaid）"
+      summary: "product map（不带产品）：每个产品的摘要、能力与证据汇总"
       parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/products/{id}/map:
+    get:
+      summary: "product map <产品>：能力、承诺、规则、子句证据与生命周期"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"
       responses:
@@ -830,15 +840,6 @@ paths:
   /v1/files/intent:
     get:
       summary: "intent 文件（?product=&file=）"
-      parameters:
-        - $ref: "#/components/parameters/project"
-        - $ref: "#/components/parameters/session"
-      responses:
-        "200": {$ref: "#/components/responses/Ok"}
-        default: {$ref: "#/components/responses/Error"}
-  /v1/intent-ref:
-    get:
-      summary: "解析 intent 引用（?ref=&product=）"
       parameters:
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"

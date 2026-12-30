@@ -1,0 +1,254 @@
+{
+  "kind": "intent.symbols",
+  "schema_version": 1,
+  "tool": {
+    "name": "intent",
+    "version": "0.5.0",
+    "commit": "7428d10"
+  },
+  "mode": "program",
+  "root": "products/tickets/intents",
+  "product": {
+    "name": "售后工单",
+    "summary": "客户自己提交，客服按时处理",
+    "file": "products/tickets/intents/tickets.intent",
+    "line": 1,
+    "annotations": [],
+    "capabilities": [
+      {
+        "name": "自助售后",
+        "description": "客户从提交到关单",
+        "line": 3
+      },
+      {
+        "name": "流转协作",
+        "description": "客服接手、转派和升级",
+        "line": 4
+      }
+    ]
+  },
+  "lifecycles": [],
+  "files": [
+    {
+      "file": "products/tickets/intents/tickets.intent",
+      "imports": [],
+      "types": [
+        {
+          "name": "Ticket",
+          "line": 8,
+          "annotations": [],
+          "concept": null,
+          "fields": [
+            {
+              "type": "Status",
+              "declared_in": {
+                "file": "products/tickets/intents/tickets.intent",
+                "name": "Status"
+              },
+              "name": "status"
+            },
+            {
+              "type": "Bool",
+              "declared_in": null,
+              "name": "urgent"
+            }
+          ]
+        }
+      ],
+      "enums": [
+        {
+          "name": "Status",
+          "line": 7,
+          "annotations": [],
+          "concept": null,
+          "lifecycle": false,
+          "variants": [
+            "Active",
+            "Closed"
+          ]
+        }
+      ],
+      "functions": [],
+      "intents": [
+        {
+          "name": "Close",
+          "line": 26,
+          "lifecycle": "current",
+          "annotations": [
+            {
+              "name": "doc",
+              "args": [
+                "客户确认问题已解决"
+              ]
+            }
+          ],
+          "params": [
+            {
+              "type": "Ticket",
+              "declared_in": {
+                "file": "products/tickets/intents/tickets.intent",
+                "name": "Ticket"
+              },
+              "name": "t"
+            }
+          ],
+          "modifies": null,
+          "clauses": [
+            {
+              "id": "Close/active",
+              "line": 27,
+              "kind": "require",
+              "label": "active",
+              "else_reject": true,
+              "executability": "machine",
+              "text": "(t.status == Active)",
+              "written": "t.status == Active"
+            },
+            {
+              "id": "Close/closed",
+              "line": 28,
+              "kind": "ensure",
+              "label": "closed",
+              "else_reject": false,
+              "executability": "machine",
+              "text": "((t.status' == Closed) && (t.urgent' == false))",
+              "written": "t.status' == Closed && t.urgent' == false"
+            }
+          ],
+          "examples": 1
+        }
+      ],
+      "safeties": [
+        {
+          "name": "ClosedIsNotUrgent",
+          "line": 31,
+          "annotations": [],
+          "params": [
+            {
+              "type": "Ticket",
+              "declared_in": {
+                "file": "products/tickets/intents/tickets.intent",
+                "name": "Ticket"
+              },
+              "name": "t"
+            }
+          ],
+          "invariants": [
+            {
+              "id": "ClosedIsNotUrgent/invariant[0]",
+              "line": 32,
+              "text": "((t.status == Closed) ==> (t.urgent == false))",
+              "written": "t.status == Closed ==> t.urgent == false"
+            }
+          ]
+        }
+      ],
+      "theorems": [],
+      "axioms": [],
+      "goals": [
+        {
+          "id": "self-service-close",
+          "name": "客户能自己关单",
+          "line": 12,
+          "annotations": [
+            {
+              "name": "id",
+              "args": [
+                "self-service-close"
+              ]
+            },
+            {
+              "name": "capability",
+              "args": [
+                "自助售后"
+              ]
+            }
+          ],
+          "kind": "capability",
+          "group": "自助售后",
+          "rationale": "客服不必为已解决的问题跟单",
+          "measure": "自助关单占比高于一半",
+          "stakeholder": [
+            "客服"
+          ],
+          "realized_by": [
+            "Close"
+          ],
+          "realizers": [
+            {
+              "name": "Close",
+              "kind": "intent",
+              "declared_in": [
+                {
+                  "file": "products/tickets/intents/tickets.intent",
+                  "line": 26
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": null,
+          "name": "已关闭的工单不再加急",
+          "line": 20,
+          "annotations": [
+            {
+              "name": "guardrail",
+              "args": [
+                "自助售后"
+              ]
+            }
+          ],
+          "kind": "guardrail",
+          "group": "自助售后",
+          "rationale": null,
+          "measure": "",
+          "stakeholder": [],
+          "realized_by": [
+            "ClosedIsNotUrgent"
+          ],
+          "realizers": [
+            {
+              "name": "ClosedIsNotUrgent",
+              "kind": "safety",
+              "declared_in": [
+                {
+                  "file": "products/tickets/intents/tickets.intent",
+                  "line": 31
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "examples": [
+        {
+          "intent": "Close",
+          "title": "关闭一张加急工单",
+          "line": 35,
+          "given": [
+            {
+              "path": "t.status",
+              "value": "Active"
+            },
+            {
+              "path": "t.urgent",
+              "value": true
+            }
+          ],
+          "expect": [
+            {
+              "path": "t.status'",
+              "value": "Closed"
+            },
+            {
+              "path": "t.urgent'",
+              "value": false
+            }
+          ]
+        }
+      ],
+      "errors": []
+    }
+  ]
+}

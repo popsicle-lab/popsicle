@@ -6,9 +6,8 @@ use serde_json::{json, Value};
 use super::routes::{bad_request, capabilities, Read};
 use crate::project_config::{load_project_config, save_project_config, sync_agents_md};
 use crate::workspace_readers::{
-    guidance_for_issue, intent_graph_mermaid, list_products, read_intent_file, read_task,
-    resolve_intent_ref, scan_intents, scan_product_health, scan_product_tasks, scan_tasks,
-    task_graph_mermaid,
+    guidance_for_issue, list_products, read_intent_file, read_task, scan_product_health,
+    scan_product_tasks, scan_tasks, task_graph_mermaid,
 };
 use crate::{CliError, WorkspaceDomain};
 use storage::WorkspaceStore;
@@ -206,22 +205,15 @@ pub fn handle(read: Read, project: Option<&str>) -> Result<Value, CliError> {
                 to_value(graph)?
             }
         }
-        Read::IntentGraph { product, mermaid } => {
-            let graph = scan_intents(&root, &product).map_err(err)?;
-            if mermaid {
-                json!({ "mermaid": intent_graph_mermaid(&graph) })
-            } else {
-                to_value(graph)?
-            }
-        }
+        Read::ViewProducts => json!({
+            "products": crate::product_map::overview(&root, &domain.store().workspace.state)
+                .map_err(err)?,
+        }),
         Read::TaskFile { id, product } => {
             to_value(read_task(&root, &id, product.as_deref()).map_err(err)?)?
         }
         Read::IntentFile { product, file } => {
             to_value(read_intent_file(&root, &product, &file).map_err(err)?)?
-        }
-        Read::IntentRef { reference, product } => {
-            to_value(resolve_intent_ref(&root, &reference, product.as_deref()).map_err(err)?)?
         }
         Read::TelemetryRun { run_id } => json!({
             "report": to_value(telemetry::report_run(&root, &run_id))?,

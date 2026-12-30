@@ -24,33 +24,6 @@ pub struct TaskGraph {
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct IntentBlockNode {
-    pub name: String,
-    pub kind: String,
-    pub task_id: Option<String>,
-    pub product: String,
-    pub file: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct IntentDiagramView {
-    pub id: String,
-    pub label: String,
-    pub description: String,
-    pub mermaid: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct IntentGraph {
-    pub blocks: Vec<IntentBlockNode>,
-    /// Primary diagram (goal graph when visualizer is available).
-    pub mermaid: Option<String>,
-    pub diagrams: Vec<IntentDiagramView>,
-    pub source: String,
-    pub parse_error: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
 pub struct TaskFull {
     pub task_id: String,
     pub title: String,
@@ -62,21 +35,10 @@ pub struct TaskFull {
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct IntentBlockDetail {
-    pub name: String,
-    pub kind: String,
-    pub task_id: Option<String>,
-    pub start_line: usize,
-    pub end_line: usize,
-    pub snippet: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
 pub struct IntentFileFull {
     pub product: String,
     pub file: String,
     pub content: String,
-    pub blocks: Vec<IntentBlockDetail>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -201,38 +163,6 @@ fn parse_str_list(v: serde_yaml::Value) -> Option<Vec<String>> {
     }
 }
 
-/// Build an intent graph: merge product `.intent` files and render diagrams.
-pub fn scan_intents(workspace_root: &Path, product: &str) -> Result<IntentGraph, WorkspaceError> {
-    let products_dir = workspace_root.join("products").join(product);
-    let mut blocks = Vec::new();
-    let intents_dir = products_dir.join("intents");
-    if intents_dir.is_dir() {
-        for entry in fs::read_dir(&intents_dir).map_err(io_err)? {
-            let entry = entry.map_err(io_err)?;
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("intent") {
-                continue;
-            }
-            let content = fs::read_to_string(&path).map_err(io_err)?;
-            blocks.extend(parse_intent_blocks(&content, product, &path));
-        }
-    }
-
-    Ok({
-        let graph = IntentGraph {
-            blocks,
-            mermaid: None,
-            diagrams: Vec::new(),
-            source: "parsed".into(),
-            parse_error: None,
-        };
-        IntentGraph {
-            mermaid: Some(intent_fallback_mermaid(&graph)),
-            ..graph
-        }
-    })
-}
-
 /// Resolve a CLI/UI product id (`products/<name>/`).
 pub fn resolve_product_id(workspace_root: &Path, input: &str) -> Result<String, WorkspaceError> {
     let trimmed = input.trim();
@@ -319,38 +249,11 @@ pub fn read_intent_file(
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
-    let blocks = parse_intent_blocks_detailed(&content);
     Ok(IntentFileFull {
         product: product.to_string(),
         file: fname,
         content,
-        blocks,
     })
-}
-
-pub fn resolve_intent_ref(
-    workspace_root: &Path,
-    reference: &str,
-    product: Option<&str>,
-) -> Result<IntentBlockDetail, WorkspaceError> {
-    let (file, block_name) = reference
-        .split_once('#')
-        .ok_or_else(|| WorkspaceError::InvalidState(format!("invalid intent ref: {reference}")))?;
-    let products = list_products(workspace_root)?;
-    let candidates: Vec<String> = match product {
-        Some(p) => vec![p.to_string()],
-        None => products,
-    };
-    for p in candidates {
-        if let Ok(intent_file) = read_intent_file(workspace_root, &p, file) {
-            if let Some(block) = intent_file.blocks.iter().find(|b| b.name == block_name) {
-                return Ok(block.clone());
-            }
-        }
-    }
-    Err(WorkspaceError::NotFound(format!(
-        "intent block {reference}"
-    )))
 }
 
 pub fn guidance_for_issue(
@@ -530,60 +433,6 @@ fn yaml_value_to_json(v: serde_yaml::Value) -> serde_json::Value {
     serde_json::to_value(v).unwrap_or(serde_json::Value::Null)
 }
 
-fn parse_intent_blocks_detailed(content: &str) -> Vec<IntentBlockDetail> {
-    let lines: Vec<&str> = content.lines().collect();
-    let mut blocks = Vec::new();
-    let mut i = 0usize;
-    while i < lines.len() {
-        let trimmed = lines[i].trim();
-        let (kind, name) = if let Some(rest) = trimmed.strip_prefix("intent ") {
-            ("intent", rest.split('(').next().unwrap_or("unknown").trim())
-        } else if let Some(rest) = trimmed.strip_prefix("safety ") {
-            ("safety", rest.split('(').next().unwrap_or("unknown").trim())
-        } else {
-            i += 1;
-            continue;
-        };
-        let start_line = i + 1;
-        let mut brace_depth = 0;
-        let mut saw_open = false;
-        let mut end_i = i;
-        for (j, line) in lines.iter().enumerate().skip(i) {
-            for ch in line.chars() {
-                if ch == '{' {
-                    brace_depth += 1;
-                    saw_open = true;
-                } else if ch == '}' {
-                    brace_depth -= 1;
-                }
-            }
-            end_i = j;
-            if saw_open && brace_depth == 0 {
-                break;
-            }
-        }
-        let end_line = end_i + 1;
-        let snippet = lines[i..=end_i].join("\n");
-        let mut task_id = None;
-        if end_i + 1 < lines.len() {
-            let next = lines[end_i + 1].trim();
-            if let Some(t) = next.strip_prefix("// task:") {
-                task_id = Some(t.trim().to_string());
-            }
-        }
-        blocks.push(IntentBlockDetail {
-            name: name.to_string(),
-            kind: kind.to_string(),
-            task_id,
-            start_line,
-            end_line,
-            snippet,
-        });
-        i = end_i + 1;
-    }
-    blocks
-}
-
 pub fn list_products(workspace_root: &Path) -> Result<Vec<String>, WorkspaceError> {
     let products_dir = crate::project_config::products_dir_path(workspace_root);
     let mut names = Vec::new();
@@ -599,61 +448,6 @@ pub fn list_products(workspace_root: &Path) -> Result<Vec<String>, WorkspaceErro
     Ok(names)
 }
 
-pub fn intent_graph_mermaid(graph: &IntentGraph) -> String {
-    if let Some(m) = &graph.mermaid {
-        return m.clone();
-    }
-    intent_fallback_mermaid(graph)
-}
-
-fn parse_intent_blocks(content: &str, product: &str, path: &Path) -> Vec<IntentBlockNode> {
-    let mut blocks = Vec::new();
-    let file = path
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("intent ") {
-            let name = trimmed
-                .strip_prefix("intent ")
-                .and_then(|s| s.split('(').next())
-                .unwrap_or("unknown")
-                .trim()
-                .to_string();
-            blocks.push(IntentBlockNode {
-                name,
-                kind: "intent".into(),
-                task_id: None,
-                product: product.to_string(),
-                file: file.clone(),
-            });
-        } else if trimmed.starts_with("safety ") {
-            let name = trimmed
-                .strip_prefix("safety ")
-                .and_then(|s| s.split('(').next())
-                .unwrap_or("unknown")
-                .trim()
-                .to_string();
-            blocks.push(IntentBlockNode {
-                name,
-                kind: "safety".into(),
-                task_id: None,
-                product: product.to_string(),
-                file: file.clone(),
-            });
-        } else if trimmed.starts_with("// task:") {
-            let task_id = trimmed.trim_start_matches("// task:").trim().to_string();
-            if let Some(last) = blocks.last_mut() {
-                last.task_id = Some(task_id);
-            }
-        }
-    }
-    blocks
-}
-
-/// Fallback mermaid when intent-cli is unavailable.
 pub fn task_graph_mermaid(graph: &TaskGraph) -> String {
     let mut lines = vec!["flowchart LR".to_string()];
     for node in &graph.nodes {
@@ -670,19 +464,6 @@ pub fn task_graph_mermaid(graph: &TaskGraph) -> String {
     lines.join("\n")
 }
 
-pub fn intent_fallback_mermaid(graph: &IntentGraph) -> String {
-    let mut lines = vec!["flowchart TB".to_string()];
-    for (i, block) in graph.blocks.iter().enumerate() {
-        let id = format!("n{i}");
-        let label = format!("{}:{}\\n{}", block.kind, block.name, block.file);
-        lines.push(format!("  {id}[\"{label}\"]"));
-        if let Some(ref task) = block.task_id {
-            lines.push(format!("  {id} -.-> {}", sanitize_id(task)));
-        }
-    }
-    lines.join("\n")
-}
-
 fn sanitize_id(s: &str) -> String {
     s.chars()
         .map(|c| if c.is_alphanumeric() { c } else { '_' })
@@ -694,11 +475,13 @@ fn sanitize_id(s: &str) -> String {
 pub struct ProductHealthReport {
     pub product: String,
     pub task_count: u32,
-    pub intent_block_count: u32,
+    /// Rules `intent symbols` lists; `None` when they cannot be read.
+    pub rule_count: Option<u32>,
     pub journey_stages: Vec<String>,
     pub unverified_tasks: u32,
     pub broken_refs: u32,
-    pub orphan_intents: u32,
+    /// `related_intents` of tasks that name no rule.
+    pub unresolved_intents: Vec<String>,
     pub has_product_md: bool,
     pub has_architecture_md: bool,
     pub health: String,
@@ -711,76 +494,83 @@ pub fn scan_product_health(
 ) -> Result<ProductHealthReport, WorkspaceError> {
     let product_dir = workspace_root.join("products").join(product);
     let tasks = scan_product_tasks(workspace_root, product)?;
-    let intents = scan_intents(workspace_root, product)?;
     let task_ids: std::collections::BTreeSet<String> =
         tasks.nodes.iter().map(|n| n.task_id.clone()).collect();
 
     let mut broken_refs = 0u32;
     let mut unverified_tasks = 0u32;
     let mut journey_stages = std::collections::BTreeSet::new();
-
     for node in &tasks.nodes {
         journey_stages.insert(node.journey_stage.clone());
-        for next in &node.related_next_tasks {
-            if !task_ids.contains(next) {
-                broken_refs += 1;
-            }
-        }
+        broken_refs += node
+            .related_next_tasks
+            .iter()
+            .filter(|next| !task_ids.contains(*next))
+            .count() as u32;
         if task_last_verified_missing(&node.file_path)? {
             unverified_tasks += 1;
         }
     }
-
-    let mut orphan_intents = 0u32;
-    for block in &intents.blocks {
-        if let Some(ref tid) = block.task_id {
-            if !task_ids.contains(tid) {
-                orphan_intents += 1;
+    let rules = crate::product_map::rules(workspace_root, product);
+    let mut unresolved_intents: Vec<String> = Vec::new();
+    if let Ok(rules) = &rules {
+        for reference in tasks.nodes.iter().flat_map(|n| &n.related_intents) {
+            let known = rules
+                .iter()
+                .any(|(file, rule)| crate::product_map::refers_to(reference, file, rule));
+            // Another product's rules are not in this list.
+            let elsewhere = reference
+                .split_once('#')
+                .and_then(|(path, _)| path.split_once('/'))
+                .is_some_and(|(p, _)| p != product);
+            if !known && !elsewhere && !unresolved_intents.contains(reference) {
+                unresolved_intents.push(reference.clone());
             }
         }
     }
 
     let has_product_md = product_dir.join("PRODUCT.md").is_file();
     let has_architecture_md = product_dir.join("ARCHITECTURE.md").is_file();
-
     let mut hints = Vec::new();
-    let mut health = "good".to_string();
+    let mut warnings = Vec::new();
     if broken_refs > 0 {
-        health = "critical".into();
         hints.push(format!("{broken_refs} broken task cross-reference(s)"));
     }
-    if orphan_intents > 0 {
-        health = "critical".into();
+    if !unresolved_intents.is_empty() {
         hints.push(format!(
-            "{orphan_intents} intent block(s) reference missing tasks"
+            "tasks refer to rules that do not exist: {}",
+            unresolved_intents.join(", ")
         ));
     }
+    let critical = !hints.is_empty();
     if unverified_tasks > 0 {
-        if health == "good" {
-            health = "warn".into();
-        }
-        hints.push(format!(
+        warnings.push(format!(
             "{unverified_tasks} task(s) missing last_verified (run intent-validate + living-doc)"
         ));
     }
     if !has_product_md {
-        if health == "good" {
-            health = "warn".into();
-        }
-        hints.push("PRODUCT.md missing".into());
+        warnings.push("PRODUCT.md missing".into());
     }
-
+    if let Err(e) = &rules {
+        warnings.push(crate::product_map::reason(e));
+    }
+    let health = match (critical, warnings.is_empty()) {
+        (true, _) => "critical",
+        (_, false) => "warn",
+        _ => "good",
+    };
+    hints.extend(warnings);
     Ok(ProductHealthReport {
         product: product.to_string(),
         task_count: tasks.nodes.len() as u32,
-        intent_block_count: intents.blocks.len() as u32,
+        rule_count: rules.ok().map(|r| r.len() as u32),
         journey_stages: journey_stages.into_iter().collect(),
         unverified_tasks,
         broken_refs,
-        orphan_intents,
+        unresolved_intents,
         has_product_md,
         has_architecture_md,
-        health,
+        health: health.into(),
         hints,
     })
 }

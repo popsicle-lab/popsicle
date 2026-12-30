@@ -1,0 +1,107 @@
+# Bindings of products/cli-ux/intents/map.intent; the functions are in src/map.rs.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/map.intent"
+adapter = "rust-cargo"
+target = "."
+name = "map"
+
+[enums.Finding]
+variant = "accept::map::Finding::{variant}"
+
+[enums.Display]
+variant = "cli_ux::product_map::Shown::{variant}"
+
+[types.ClauseView]
+construct = "accept::map::ClauseView { has_evidence: {hasEvidence}, found: {found}, same_commit: {sameCommit}, shown: {shown}, marked_current: {markedCurrent} }"
+
+[state."ClauseView.hasEvidence"]
+read = "{self}.has_evidence"
+
+[state."ClauseView.found"]
+read = "{self}.found"
+
+[state."ClauseView.sameCommit"]
+read = "{self}.same_commit"
+
+[state."ClauseView.shown"]
+read = "{self}.shown"
+
+[state."ClauseView.markedCurrent"]
+read = "{self}.marked_current"
+
+[types.RuleGroup]
+construct = "accept::map::RuleGroup { clauses: {clauses}, holding: {holding}, violated: {violated}, verdict: {verdict} }"
+
+[state."RuleGroup.clauses"]
+read = "{self}.clauses"
+
+[state."RuleGroup.holding"]
+read = "{self}.holding"
+
+[state."RuleGroup.violated"]
+read = "{self}.violated"
+
+[state."RuleGroup.verdict"]
+read = "{self}.verdict"
+
+[types.RuleList]
+construct = "accept::map::RuleList { readable: {readable}, rules: {rules}, promised: {promised}, under_promise: {underPromise}, unclassified: {unclassified} }"
+
+[state."RuleList.readable"]
+read = "{self}.readable"
+
+[state."RuleList.rules"]
+read = "{self}.rules"
+
+[state."RuleList.promised"]
+read = "{self}.promised"
+
+[state."RuleList.underPromise"]
+read = "{self}.under_promise"
+
+[state."RuleList.unclassified"]
+read = "{self}.unclassified"
+
+[types.ChangeList]
+construct = "accept::map::ChangeList { refusing: {refusing}, weaker: {weaker}, stronger: {stronger}, undetermined: {undetermined}, refusing_shown: {refusingShown}, weaker_shown: {weakerShown}, stronger_shown: {strongerShown}, undetermined_shown: {undeterminedShown} }"
+
+[state."ChangeList.refusing"]
+read = "{self}.refusing"
+
+[state."ChangeList.weaker"]
+read = "{self}.weaker"
+
+[state."ChangeList.stronger"]
+read = "{self}.stronger"
+
+[state."ChangeList.undetermined"]
+read = "{self}.undetermined"
+
+[state."ChangeList.refusingShown"]
+read = "{self}.refusing_shown"
+
+[state."ChangeList.weakerShown"]
+read = "{self}.weaker_shown"
+
+[state."ChangeList.strongerShown"]
+read = "{self}.stronger_shown"
+
+[state."ChangeList.undeterminedShown"]
+read = "{self}.undetermined_shown"
+
+[ops.ShowClause]
+call = "accept::map::show_clause(&mut {c})"
+reject_signal = "err:accept::Rejected"
+
+[ops.SummarizeRules]
+call = "accept::map::summarize(&mut {g})"
+reject_signal = "err:accept::Rejected"
+
+[ops.PlaceRules]
+call = "accept::map::place(&mut {l})"
+reject_signal = "err:accept::Rejected"
+
+[ops.GroupSpecChanges]
+call = "accept::map::group(&mut {c})"
+reject_signal = "err:accept::Rejected"

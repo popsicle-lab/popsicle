@@ -1,36 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Background,
-  Controls,
-  ReactFlow,
-  type Edge,
-  type Node,
-  MarkerType,
-} from "@xyflow/react";
-import {
-  getProductHealth,
-  getProjectConfig,
-  listProductNames,
-  scanIntentGraph,
-  scanProductTaskGraph,
-  useRefresh,
-  type IntentBlockNode,
-  type ProductHealthReport,
-  type TaskNode,
-} from "../hooks/useApi";
-import { IntentDetailPanel } from "../components/IntentDetailPanel";
-import { IntentVisualizationPanel } from "../components/IntentVisualizationPanel";
+import { useMemo, useState } from "react";
+import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from "@xyflow/react";
+import type { Page, ProductTab } from "../app/router";
 import { ProductHealthPanel } from "../components/ProductHealthPanel";
 import { TaskDetailPanel } from "../components/TaskDetailPanel";
-import type { Page } from "../app/router";
+import { CountsBar, VerdictBadge } from "../components/Verdict";
+import type { ProductHealthReport, TaskNode } from "../hooks/useApi";
+import { useLoad } from "../hooks/useLoad";
+import { useT } from "../i18n/t";
+import type { ProductMap, ProductSummary } from "../lib/productMap";
+import { LifecycleView } from "./LifecycleView";
+import { ProductMapView } from "./ProductMapView";
+import { SpecChangesView } from "./SpecChangesView";
 
-const JOURNEY_ORDER = [
-  "onboarding",
-  "daily-ops",
-  "troubleshooting",
-  "admin",
-  "lifecycle",
-];
+const JOURNEY_ORDER = ["onboarding", "daily-ops", "troubleshooting", "admin", "lifecycle"];
 
 const JOURNEY_LABELS: Record<string, string> = {
   onboarding: "Onboarding",
@@ -40,16 +22,12 @@ const JOURNEY_LABELS: Record<string, string> = {
   lifecycle: "Lifecycle",
 };
 
-type Tab = "tasks" | "intents" | "graph";
-type GraphSubTab = "tasks" | "intents";
-
 interface Props {
   setPage: (p: Page) => void;
   product?: string;
-  tab?: Tab;
+  tab?: ProductTab;
   taskId?: string;
-  intentFile?: string;
-  intentBlock?: string;
+  rule?: string;
 }
 
 function groupByJourney(nodes: TaskNode[]): Map<string, TaskNode[]> {
@@ -57,14 +35,6 @@ function groupByJourney(nodes: TaskNode[]): Map<string, TaskNode[]> {
   for (const n of nodes) {
     const stage = n.journey_stage || "other";
     map.set(stage, [...(map.get(stage) ?? []), n]);
-  }
-  return map;
-}
-
-function groupIntentsByFile(blocks: IntentBlockNode[]): Map<string, IntentBlockNode[]> {
-  const map = new Map<string, IntentBlockNode[]>();
-  for (const b of blocks) {
-    map.set(b.file, [...(map.get(b.file) ?? []), b]);
   }
   return map;
 }
@@ -109,159 +79,212 @@ function layoutProductTasks(nodes: TaskNode[]): { nodes: Node[]; edges: Edge[] }
   return { nodes: flowNodes, edges };
 }
 
-export function ProductExplorerView({
-  setPage,
-  product: initialProduct,
-  tab: initialTab = "tasks",
-  taskId: initialTaskId,
-  intentFile: initialIntentFile,
-  intentBlock: initialIntentBlock,
-}: Props) {
-  const [products, setProducts] = useState<string[]>([]);
-  const [product, setProduct] = useState(initialProduct ?? "");
-  const [tab, setTab] = useState<Tab>(initialTab);
-  const [graphSubTab, setGraphSubTab] = useState<GraphSubTab>("intents");
-  const [tasks, setTasks] = useState<TaskNode[]>([]);
-  const [intentGraph, setIntentGraph] = useState<
-    Awaited<ReturnType<typeof scanIntentGraph>> | null
-  >(null);
-  const [selectedTaskId, setSelectedTaskId] = useState(initialTaskId ?? "");
-  const [selectedIntentFile, setSelectedIntentFile] = useState(
-    initialIntentFile ?? ""
-  );
-  const [selectedIntentBlock, setSelectedIntentBlock] = useState(
-    initialIntentBlock ?? ""
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [health, setHealth] = useState<ProductHealthReport | null>(null);
+/** Every product, or one: what it promises and what of it is verified. */
+export function ProductExplorerView(props: Props) {
+  return props.product ? <Product {...props} product={props.product} /> : <Products setPage={props.setPage} />;
+}
 
-  useEffect(() => {
-    Promise.all([listProductNames(), getProjectConfig().catch(() => null)])
-      .then(([names, cfg]) => {
-        setProducts(names);
-        if (!product && names.length > 0) {
-          const preferred = cfg?.default_product && names.includes(cfg.default_product) ? cfg.default_product : names[0];
-          setProduct(initialProduct ?? preferred);
-        }
-      })
-      .catch((e) => setError(String(e)));
-  }, []);
-
-  useEffect(() => {
-    if (initialProduct) setProduct(initialProduct);
-    if (initialTab) setTab(initialTab);
-    if (initialTaskId) setSelectedTaskId(initialTaskId);
-    if (initialIntentFile) setSelectedIntentFile(initialIntentFile);
-    if (initialIntentBlock) setSelectedIntentBlock(initialIntentBlock);
-  }, [initialProduct, initialTab, initialTaskId, initialIntentFile, initialIntentBlock]);
-
-  const load = useCallback(() => {
-    if (!product) return;
-    setError(null);
-    Promise.all([
-      scanProductTaskGraph(product),
-      scanIntentGraph(product),
-      getProductHealth(product).catch(() => null),
-    ])
-      .then(([tg, ig, h]) => {
-        setTasks(tg.nodes);
-        setIntentGraph(ig);
-        setHealth(h);
-      })
-      .catch((e) => setError(String(e)));
-  }, [product]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  useRefresh(load);
-
-  const intentBlocks = intentGraph?.blocks ?? [];
-  const journeyGroups = useMemo(() => groupByJourney(tasks), [tasks]);
-  const intentFileGroups = useMemo(
-    () => groupIntentsByFile(intentBlocks),
-    [intentBlocks]
-  );
-  const taskFlow = useMemo(() => layoutProductTasks(tasks), [tasks]);
-
-  const sortedStages = [
-    ...JOURNEY_ORDER.filter((s) => journeyGroups.has(s)),
-    ...[...journeyGroups.keys()].filter((s) => !JOURNEY_ORDER.includes(s)),
-  ];
-
-  const handleSelectIntentBlock = useCallback((file: string, block: string) => {
-    setTab("intents");
-    setSelectedIntentFile(file);
-    setSelectedIntentBlock(block);
-  }, []);
-
-  const tabHint =
-    tab === "tasks"
-      ? "按旅程阶段浏览 task 文档"
-      : tab === "intents"
-        ? "按 intent 文件浏览块，点击查看源码"
-        : "任务依赖图与 intent-lang 形式化关系图";
-
-  if (error) {
-    return (
-      <div className="card border-[rgba(239,68,68,0.25)] bg-[rgba(239,68,68,0.08)] p-4 text-[13px] text-[var(--accent-red)]">
-        {error}
-      </div>
-    );
-  }
-
+function Products({ setPage }: { setPage: (p: Page) => void }) {
+  const t = useT();
+  const [layout, setLayout] = useState<"cards" | "table">("cards");
+  const { data, error } = useLoad<{ products: ProductSummary[] }>("/v1/views/products");
+  const open = (product: string) => setPage({ kind: "products", product });
   return (
-    <div className="page-frame flex h-full min-h-0 flex-col gap-3">
-      <div className="product-explorer-header shrink-0 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-[15px] font-semibold tracking-tight">Products</h2>
-            <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">{tabHint}</p>
-          </div>
-          <div className="flex items-center gap-3 text-[12px] text-[var(--text-muted)]">
-            <span>{tasks.length} tasks</span>
-            <span>{intentBlocks.length} intent blocks</span>
-            {intentGraph?.diagrams.length ? (
-              <span>{intentGraph.diagrams.length} 图</span>
-            ) : null}
-          </div>
-        </div>
-        {health && <ProductHealthPanel health={health} />}
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Products">
-          {products.map((p) => (
-            <button
-              key={p}
-              type="button"
-              role="tab"
-              aria-selected={product === p}
-              onClick={() => {
-                setProduct(p);
-                setSelectedTaskId("");
-                setSelectedIntentFile("");
-                setSelectedIntentBlock("");
-              }}
-              className={`product-pill ${product === p ? "product-pill-active" : ""}`}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-        <div className="tab-group w-fit">
-          {(["tasks", "intents", "graph"] as Tab[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              className={`tab-btn capitalize ${tab === t ? "tab-btn-active" : ""}`}
-            >
-              {t === "graph" ? "关系图" : t}
-            </button>
-          ))}
+    <div className="page space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="page-title">{t("产品", "Products")}</h1>
+        <div className="segmented">
+          <button type="button" className={layout === "cards" ? "on" : ""} onClick={() => setLayout("cards")}>
+            {t("卡片", "Cards")}
+          </button>
+          <button type="button" className={layout === "table" ? "on" : ""} onClick={() => setLayout("table")}>
+            {t("表格", "Table")}
+          </button>
         </div>
       </div>
+      {error && <div className="error-box">{error}</div>}
+      {!data && !error && <div className="card empty">…</div>}
+      {data?.products.length === 0 && <div className="card empty">{t("还没有产品。", "No products yet.")}</div>}
+      {data && layout === "cards" && (
+        <div className="grid gap-3 md:grid-cols-2">
+          {data.products.map((p) => (
+            <button key={p.product} type="button" onClick={() => open(p.product)} className="card card-interactive flex flex-col items-stretch justify-start gap-2 p-4 text-left">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[15px] font-semibold">{p.name ?? p.product}</div>
+                  {p.name && <div className="font-mono text-[11.5px] text-[var(--text-muted)]">{p.product}</div>}
+                </div>
+                {!p.why && <VerdictBadge shown={p.verdict} current={p.current} />}
+              </div>
+              {p.why ? (
+                <p className="text-[12.5px] text-[var(--text-muted)]">{p.why}</p>
+              ) : (
+                <>
+                  {p.summary && <p className="text-[13px] text-[var(--text-secondary)]">{p.summary}</p>}
+                  {p.capabilities.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {p.capabilities.map((c) => (
+                        <span key={c.name} className={c.promises ? "badge" : "badge badge-neutral"} title={t(`${c.promises} 条承诺`, `${c.promises} promise(s)`)}>
+                          {c.name}
+                          {!c.promises && t(" · 还没有承诺", " · nothing promised")}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <CountsBar counts={p.counts} />
+                  <div className="text-[12px] text-[var(--text-muted)]">
+                    {t(`${p.promises} 条承诺 · ${p.rules} 条规则`, `${p.promises} promises · ${p.rules} rules`)}
+                    {p.unclassified > 0 && t(` · ${p.unclassified} 条未归类`, ` · ${p.unclassified} unclassified`)}
+                  </div>
+                </>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      {data && layout === "table" && (
+        <div className="card overflow-x-auto">
+          <table className="w-full text-left text-[12.5px]">
+            <thead className="text-[11px] text-[var(--text-muted)]">
+              <tr>
+                {[t("产品", "Product"), t("能力", "Capabilities"), t("承诺", "Promises"), t("规则", "Rules"), t("结论", "Verdict"), t("子句", "Clauses")].map((h) => (
+                  <th key={h} className="px-3 py-2 font-medium">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)]">
+              {data.products.map((p) => (
+                <tr key={p.product} className="row-interactive cursor-pointer" onClick={() => open(p.product)}>
+                  <td className="px-3 py-2">{p.name ?? p.product}</td>
+                  {p.why ? (
+                    <td className="px-3 py-2 text-[var(--text-muted)]" colSpan={5}>
+                      {p.why}
+                    </td>
+                  ) : (
+                    <>
+                      <td className="px-3 py-2">{p.capabilities.length}</td>
+                      <td className="px-3 py-2">{p.promises}</td>
+                      <td className="px-3 py-2">{p.rules}</td>
+                      <td className="px-3 py-2">
+                        <VerdictBadge shown={p.verdict} current={p.current} />
+                      </td>
+                      <td className="px-3 py-2">
+                        <CountsBar counts={p.counts} />
+                      </td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
 
+function Product({ setPage, product, tab = "map", taskId, rule }: Props & { product: string }) {
+  const t = useT();
+  const path = `/v1/products/${encodeURIComponent(product)}`;
+  const { data, error } = useLoad<{ map: ProductMap }>(`${path}/map`);
+  const { data: health } = useLoad<ProductHealthReport>(`${path}/health`);
+  const map = data?.map;
+  const go = (next: Partial<Extract<Page, { kind: "products" }>>) => setPage({ kind: "products", product, tab, ...next });
+  const tabs: { id: ProductTab; label: string }[] = [
+    { id: "map", label: t("承诺与证据", "Promises") },
+    { id: "states", label: t("状态", "States") },
+    { id: "changes", label: t("规格变更", "Changes") },
+    { id: "tasks", label: t("任务", "Tasks") },
+  ];
+  const old = map?.evidence.filter((e) => e.acceptance && !e.acceptance.current).length ?? 0;
+  const never = map?.evidence.filter((e) => !e.acceptance).length ?? 0;
+  return (
+    <div className="page space-y-4" style={{ maxWidth: 1280 }}>
+      <div>
+        <button type="button" className="btn btn-ghost px-0 text-[12.5px]" onClick={() => setPage({ kind: "products" })}>
+          ← {t("全部产品", "All products")}
+        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="page-title">{map?.name ?? product}</h1>
+          {map && <VerdictBadge shown={map.verdict} current={!old} />}
+        </div>
+        {map?.summary && <p className="text-[13.5px] text-[var(--text-secondary)]">{map.summary}</p>}
+        {map && (
+          <div className="mt-2 max-w-2xl space-y-1">
+            <CountsBar counts={map.counts} />
+            <p className="text-[12px] text-[var(--text-muted)]">
+              {t("当前提交 ", "current commit ")}
+              <span className="font-mono">{map.head.commit?.slice(0, 10) ?? "—"}</span>
+              {map.head.dirty && t("（工作区有改动）", " (with changes)")} · {map.tool}
+              {old > 0 && t(` · ${old} 个需求文件的结论来自别的提交`, ` · ${old} file(s) verified on another commit`)}
+              {never > 0 && t(` · ${never} 个从未验收`, ` · ${never} never verified`)}
+            </p>
+          </div>
+        )}
+        {map?.missing.map((m) => (
+          <p key={m.what} className="mt-1 text-[12px] text-[var(--accent-yellow)]">
+            {m.what === "product" ? t("看不到产品名称与摘要：", "No product name and summary: ") : t("看不到生命周期：", "No lifecycles: ")}
+            {m.why}
+          </p>
+        ))}
+        {map && map.errors.length > 0 && <div className="error-box mt-2">{map.errors.map((e) => `${e.file}: ${JSON.stringify(e.error)}`).join("; ")}</div>}
+      </div>
+      <div className="tab-group w-fit">
+        {tabs.map((x) => (
+          <button key={x.id} type="button" onClick={() => go({ tab: x.id, rule: undefined, taskId: undefined })} className={`tab-btn ${tab === x.id ? "tab-btn-active" : ""}`}>
+            {x.label}
+          </button>
+        ))}
+      </div>
+      {error && (tab === "map" || tab === "states") && <div className="error-box">{error}</div>}
+      {!map && !error && (tab === "map" || tab === "states") && <div className="card empty">…</div>}
+      {tab === "map" && map && <ProductMapView map={map} selected={rule} onSelect={(id) => go({ rule: id })} setPage={setPage} />}
+      {tab === "states" && map && <LifecycleView map={map} setPage={setPage} />}
+      {tab === "changes" && <SpecChangesView product={product} setPage={setPage} />}
       {tab === "tasks" && (
+        <>
+          {health && <ProductHealthPanel health={health} />}
+          <Tasks product={product} taskId={taskId} onSelect={(id) => go({ taskId: id })} setPage={setPage} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Tasks({ product, taskId: selectedTaskId, onSelect: setSelectedTaskId, setPage }: { product: string; taskId?: string; onSelect: (id: string) => void; setPage: (p: Page) => void }) {
+  const t = useT();
+  const { data, error } = useLoad<{ nodes: TaskNode[] }>(`/v1/graph/tasks?product=${encodeURIComponent(product)}`);
+  const [graph, setGraph] = useState(false);
+  const tasks = useMemo(() => data?.nodes ?? [], [data]);
+  const journeyGroups = useMemo(() => groupByJourney(tasks), [tasks]);
+  const flow = useMemo(() => layoutProductTasks(tasks), [tasks]);
+  const sortedStages = [...JOURNEY_ORDER.filter((s) => journeyGroups.has(s)), ...[...journeyGroups.keys()].filter((s) => !JOURNEY_ORDER.includes(s))];
+  if (error) return <div className="error-box">{error}</div>;
+  return (
+    <>
+      <button type="button" className="btn btn-secondary" onClick={() => setGraph((v) => !v)}>
+        {graph ? t("列表", "List") : t("依赖图", "Graph")}
+      </button>
+      {graph ? (
+        <div className="graph-panel h-[520px]">
+          <ReactFlow
+            nodes={flow.nodes}
+            edges={flow.edges}
+            onNodeClick={(_, n) => {
+              setGraph(false);
+              setSelectedTaskId(n.id);
+            }}
+            fitView
+            fitViewOptions={{ padding: 0.2 }}
+            proOptions={{ hideAttribution: true }}
+          >
+            <Background color="var(--border)" gap={16} />
+            <Controls showInteractive={false} position="bottom-right" className="graph-flow-controls" />
+          </ReactFlow>
+        </div>
+      ) : (
         <div className="explorer-split min-h-0 flex-1">
           <div className="master-panel">
             <div className="master-panel-scroll space-y-3 p-2">
@@ -270,27 +293,27 @@ export function ProductExplorerView({
                   <p className="section-label">
                     {JOURNEY_LABELS[stage] ?? stage}
                   </p>
-                  {(journeyGroups.get(stage) ?? []).map((t) => (
+                  {(journeyGroups.get(stage) ?? []).map((task) => (
                     <button
-                      key={t.task_id}
+                      key={task.task_id}
                       type="button"
-                      onClick={() => setSelectedTaskId(t.task_id)}
+                      onClick={() => setSelectedTaskId(task.task_id)}
                       className={`product-task-row ${
-                        selectedTaskId === t.task_id ? "product-task-row-active" : ""
+                        selectedTaskId === task.task_id ? "product-task-row-active" : ""
                       }`}
                     >
                       <span className="font-mono text-[11px] text-[#93c5fd]">
-                        {t.task_id}
+                        {task.task_id}
                       </span>
                       <span className="mt-0.5 line-clamp-2 block text-[var(--text-primary)]">
-                        {t.title}
+                        {task.title}
                       </span>
                     </button>
                   ))}
                 </div>
               ))}
               {tasks.length === 0 && (
-                <p className="empty-state">No tasks in this product.</p>
+                <p className="empty-state">{t("这个产品还没有任务文档。", "No tasks in this product.")}</p>
               )}
             </div>
           </div>
@@ -305,10 +328,10 @@ export function ProductExplorerView({
               ) : (
                 <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
                   <p className="text-[13px] font-medium text-[var(--text-secondary)]">
-                    选择 task 查看详情
+                    {t("选择任务查看详情", "Pick a task")}
                   </p>
                   <p className="max-w-xs text-[12px] text-[var(--text-muted)]">
-                    左侧按旅程阶段分组；点击行在右侧预览 Markdown 与关联 intent。
+                    {t("左侧按旅程阶段分组。", "Grouped by journey stage.")}
                   </p>
                 </div>
               )}
@@ -316,139 +339,6 @@ export function ProductExplorerView({
           </div>
         </div>
       )}
-
-      {tab === "intents" && (
-        <div className="explorer-split min-h-0 flex-1">
-          <div className="master-panel">
-            <div className="master-panel-scroll space-y-3 p-2">
-              {[...intentFileGroups.keys()].sort().map((file) => (
-                <div key={file} className="product-journey-card">
-                  <p className="section-label font-mono text-[#93c5fd]">{file}</p>
-                  {(intentFileGroups.get(file) ?? []).map((b) => (
-                    <button
-                      key={`${file}-${b.name}`}
-                      onClick={() => {
-                        setSelectedIntentFile(file);
-                        setSelectedIntentBlock(b.name);
-                      }}
-                      type="button"
-                      className={`product-task-row ${
-                        selectedIntentFile === file &&
-                        selectedIntentBlock === b.name
-                          ? "product-task-row-active"
-                          : ""
-                      }`}
-                    >
-                      <span className="text-[11px] text-[var(--text-muted)]">
-                        {b.kind}
-                      </span>
-                      <span className="block text-[var(--text-primary)]">{b.name}</span>
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedIntentFile(file);
-                      setSelectedIntentBlock("");
-                    }}
-                    className="w-full px-3 py-2 text-left text-[11px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                  >
-                    查看完整文件
-                  </button>
-                </div>
-              ))}
-              {intentBlocks.length === 0 && (
-                <p className="empty-state">No intent blocks found.</p>
-              )}
-            </div>
-          </div>
-          <div className="detail-panel">
-            <div className="detail-panel-scroll">
-              {selectedIntentFile ? (
-                <IntentDetailPanel
-                  product={product}
-                  file={selectedIntentFile}
-                  block={selectedIntentBlock || undefined}
-                  setPage={setPage}
-                  onOpenGraph={() => {
-                    setTab("graph");
-                    setGraphSubTab("intents");
-                  }}
-                />
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
-                  <p className="text-[13px] font-medium text-[var(--text-secondary)]">
-                    选择 intent 块或文件
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn-ghost mt-2 text-[12px]"
-                    onClick={() => {
-                      setTab("graph");
-                      setGraphSubTab("intents");
-                    }}
-                  >
-                    打开关系图
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {tab === "graph" && (
-        <div className="flex min-h-0 flex-1 flex-col gap-3">
-          <div className="tab-group w-fit">
-            <button
-              type="button"
-              onClick={() => setGraphSubTab("intents")}
-              className={`tab-btn ${graphSubTab === "intents" ? "tab-btn-active" : ""}`}
-            >
-              Intent 关系
-            </button>
-            <button
-              type="button"
-              onClick={() => setGraphSubTab("tasks")}
-              className={`tab-btn ${graphSubTab === "tasks" ? "tab-btn-active" : ""}`}
-            >
-              任务依赖
-            </button>
-          </div>
-
-          {graphSubTab === "tasks" ? (
-            <div className="graph-panel min-h-[320px] flex-1">
-              <ReactFlow
-                nodes={taskFlow.nodes}
-                edges={taskFlow.edges}
-                onNodeClick={(_, n) => {
-                  setTab("tasks");
-                  setSelectedTaskId(n.id);
-                }}
-                fitView
-                fitViewOptions={{ padding: 0.2 }}
-                proOptions={{ hideAttribution: true }}
-              >
-                <Background color="var(--border)" gap={16} />
-                <Controls
-                  showInteractive={false}
-                  position="bottom-right"
-                  className="graph-flow-controls"
-                />
-              </ReactFlow>
-            </div>
-          ) : (
-            <IntentVisualizationPanel
-              diagrams={intentGraph?.diagrams ?? []}
-              blocks={intentBlocks}
-              source={intentGraph?.source ?? "parsed"}
-              parseError={intentGraph?.parse_error ?? null}
-              onRefresh={load}
-              onSelectBlock={handleSelectIntentBlock}
-            />
-          )}
-        </div>
-      )}
-    </div>
+    </>
   );
 }
