@@ -61,6 +61,12 @@ pub struct CheckRecord {
     /// Units the check's `scope` command printed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scope: Vec<String>,
+    /// What the check's `environment` command printed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<String>,
+    /// The machine that ran the check ([`storage::machines::check_origin`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
     /// Executed results taken over instead of running the command.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reused_from: Vec<ReusedResult>,
@@ -84,6 +90,8 @@ pub struct GateContext<'a> {
     /// Commit recorded at `issue start`; empty when unknown.
     pub base_sha: &'a str,
     pub checks: &'a BTreeMap<String, CheckBinding>,
+    /// This machine, `None` when it cannot be identified.
+    pub machine: Option<String>,
     /// Run every check even when an earlier result could be reused.
     pub no_reuse: bool,
 }
@@ -342,6 +350,8 @@ fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
         evidence: None,
         fingerprint: None,
         scope: Vec::new(),
+        environment: None,
+        machine: ctx.machine.clone(),
         reused_from: Vec::new(),
         detail: String::new(),
     };
@@ -391,7 +401,15 @@ fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
             Err(e) => not_reusable = Some(e),
         }
     }
-    if reuse && !ctx.no_reuse {
+    if reuse {
+        match check_reuse::environment(ctx, binding) {
+            Ok(environment) => record.environment = environment,
+            Err(e) => {
+                not_reusable.get_or_insert(e);
+            }
+        }
+    }
+    if reuse && !ctx.no_reuse && not_reusable.is_none() {
         if let Some(sources) = check_reuse::find_sources(ctx, binding, &record) {
             let runs: Vec<String> = sources
                 .iter()
@@ -802,6 +820,7 @@ mod tests {
             stage: "verify",
             base_sha: "abc",
             checks,
+            machine: None,
             no_reuse: false,
         }
     }

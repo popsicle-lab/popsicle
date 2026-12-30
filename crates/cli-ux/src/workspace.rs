@@ -543,7 +543,7 @@ impl LocalWorkspace {
             .map(|g| match g {
                 skill_runtime::GateSpec::Check(name) => match config.checks.get(name) {
                     Some(b) if b.skip.is_some() => serde_json::json!({"check": name, "skip": b.skip}),
-                    Some(b) => serde_json::json!({"check": name, "run": b.run, "evidence": b.evidence, "reuse": b.reuse, "scope": b.scope}),
+                    Some(b) => serde_json::json!({"check": name, "run": b.run, "evidence": b.evidence, "reuse": b.reuse, "scope": b.scope, "environment": b.environment}),
                     None => serde_json::json!({"check": name, "unbound": true}),
                 },
                 skill_runtime::GateSpec::Assert(a) => {
@@ -1429,6 +1429,9 @@ impl LocalWorkspace {
                 stage,
                 base_sha: &base_sha,
                 checks: &config.checks,
+                machine: crate::global_config::global_home()
+                    .and_then(|home| storage::machines::check_origin(&home))
+                    .ok(),
                 no_reuse,
             };
             let reports = crate::gate::evaluate_stage_gates(&ctx, &gates);

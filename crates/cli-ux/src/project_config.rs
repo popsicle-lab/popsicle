@@ -264,6 +264,7 @@ fn default_claim_ttl_minutes() -> u32 {
 ///     assert: {field: gate.verdict, op: "!=", value: fail}
 ///     reuse: same-commit
 ///     scope: "tools/affected-products {base_sha}"
+///     environment: "uname -sm && rustc --version"
 ///   e2e:    {skip: "no e2e environment on this machine"}
 /// ```
 ///
@@ -292,6 +293,11 @@ pub struct CheckBinding {
     /// result is reused only when every unit has passed on the same commit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,
+    /// Quick command printing what the result depends on besides the commit
+    /// (tool versions, platform). A result is reused only where it prints the
+    /// same; without it, only on the machine that executed the check (PDR-017).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<String>,
 }
 
 /// When an earlier result of a check still holds.
