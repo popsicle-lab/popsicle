@@ -2,7 +2,9 @@
 
 pub mod check_reuse;
 pub mod exec;
+pub mod external;
 pub mod gate;
+pub mod github;
 pub mod global_config;
 pub mod guide;
 pub mod i18n;
@@ -11,6 +13,7 @@ pub mod intent_cli;
 mod intent_coder_bundle;
 pub mod intent_coder_resolve;
 pub mod machine;
+pub mod mainline;
 pub mod next;
 pub mod packs;
 mod pipeline_gate;

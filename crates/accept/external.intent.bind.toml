@@ -1,0 +1,110 @@
+# Bindings of products/cli-ux/intents/external.intent; the functions are in src/external.rs.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/external.intent"
+adapter = "rust-cargo"
+target = "."
+name = "external"
+
+[types.ExternalResult]
+construct = "accept::external::ExternalResult { declared: {declared}, same_repository: {sameRepository}, event_allowed: {eventAllowed}, succeeded: {succeeded}, workflow_unchanged: {workflowUnchanged}, checked_out_wanted: {checkedOutWanted}, same_configuration: {sameConfiguration}, files_intact: {filesIntact}, accepted: {accepted}, source_named: {sourceNamed} }"
+
+[state."ExternalResult.declared"]
+read = "{self}.declared"
+
+[state."ExternalResult.sameRepository"]
+read = "{self}.same_repository"
+
+[state."ExternalResult.eventAllowed"]
+read = "{self}.event_allowed"
+
+[state."ExternalResult.succeeded"]
+read = "{self}.succeeded"
+
+[state."ExternalResult.workflowUnchanged"]
+read = "{self}.workflow_unchanged"
+
+[state."ExternalResult.checkedOutWanted"]
+read = "{self}.checked_out_wanted"
+
+[state."ExternalResult.sameConfiguration"]
+read = "{self}.same_configuration"
+
+[state."ExternalResult.filesIntact"]
+read = "{self}.files_intact"
+
+[state."ExternalResult.accepted"]
+read = "{self}.accepted"
+
+[state."ExternalResult.sourceNamed"]
+read = "{self}.source_named"
+
+[types.Delegation]
+construct = "accept::external::Delegation { allowed: {allowed}, published: {published}, pending: {pending}, triggered: {triggered} }"
+
+[state."Delegation.allowed"]
+read = "{self}.allowed"
+
+[state."Delegation.published"]
+read = "{self}.published"
+
+[state."Delegation.pending"]
+read = "{self}.pending"
+
+[state."Delegation.triggered"]
+read = "{self}.triggered"
+
+[types.Break]
+construct = "accept::external::Break { has_last_good: {hasLastGood}, has_first_bad: {hasFirstBad}, merges_between: {mergesBetween}, blamed: {blamed} }"
+
+[state."Break.hasLastGood"]
+read = "{self}.has_last_good"
+
+[state."Break.hasFirstBad"]
+read = "{self}.has_first_bad"
+
+[state."Break.mergesBetween"]
+read = "{self}.merges_between"
+
+[state."Break.blamed"]
+read = "{self}.blamed"
+
+[types.MergeCandidate]
+construct = "accept::external::MergeCandidate { dependencies: {dependencies}, dependencies_merged: {dependenciesMerged}, checks_passed: {checksPassed}, up_to_date: {upToDate}, mergeable: {mergeable}, suggested: {suggested}, merged: {merged} }"
+
+[state."MergeCandidate.dependencies"]
+read = "{self}.dependencies"
+
+[state."MergeCandidate.dependenciesMerged"]
+read = "{self}.dependencies_merged"
+
+[state."MergeCandidate.checksPassed"]
+read = "{self}.checks_passed"
+
+[state."MergeCandidate.upToDate"]
+read = "{self}.up_to_date"
+
+[state."MergeCandidate.mergeable"]
+read = "{self}.mergeable"
+
+[state."MergeCandidate.suggested"]
+read = "{self}.suggested"
+
+[state."MergeCandidate.merged"]
+read = "{self}.merged"
+
+[ops.AcceptExternalResult]
+call = "accept::external::accept(&mut {e})"
+reject_signal = "err:accept::Rejected"
+
+[ops.DelegateCheck]
+call = "accept::external::delegate(&mut {d})"
+reject_signal = "err:accept::Rejected"
+
+[ops.BlameMerge]
+call = "accept::external::blame(&mut {b})"
+reject_signal = "err:accept::Rejected"
+
+[ops.SuggestMerge]
+call = "accept::external::suggest(&mut {m})"
+reject_signal = "err:accept::Rejected"

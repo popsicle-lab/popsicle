@@ -321,6 +321,10 @@ pub struct CheckBinding {
     /// default: only `accept`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub joint: Option<bool>,
+    /// A GitHub workflow whose results count for this check (PDR-025); none
+    /// does without this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external: Option<crate::external::ExternalSource>,
     /// Run it from the local queue instead of inside `stage complete`
     /// (PDR-020).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
