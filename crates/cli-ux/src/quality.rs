@@ -19,7 +19,7 @@ use crate::intent_cli::IntentRef;
 use crate::workspace::{RunEvidence, RUNS_DIR};
 
 /// The check that has to turn the red clauses green.
-const GREEN_CHECK: &str = "accept";
+pub(crate) const GREEN_CHECK: &str = "accept";
 /// How many earlier results are looked at for a baseline.
 const HISTORY: usize = 200;
 
@@ -95,17 +95,26 @@ pub struct CoverageChange {
     pub not_checked: Vec<NotChecked>,
 }
 
-fn file_of(ctx: &GateContext, reported: &str) -> String {
+fn file_of(root: &Path, reported: &str) -> String {
     Path::new(reported)
-        .strip_prefix(ctx.root)
+        .strip_prefix(root)
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|_| reported.trim_start_matches("./").to_string())
 }
 
 /// The clauses of a record, from wherever its evidence is on this machine.
 fn clauses_of(ctx: &GateContext, run_id: &str, record: &CheckRecord) -> Option<Clauses> {
+    clauses_at(ctx.root, ctx.state_dir, run_id, record)
+}
+
+pub(crate) fn clauses_at(
+    root: &Path,
+    state: &Path,
+    run_id: &str,
+    record: &CheckRecord,
+) -> Option<Clauses> {
     let read = |run_id: &str, file: &EvidenceFile| -> Option<Clauses> {
-        let path = evidence_path(ctx, run_id, &file.path);
+        let path = evidence_path(root, state, run_id, &file.path);
         if sha256_file(&path)? != file.sha256 {
             return None;
         }
@@ -122,7 +131,7 @@ fn clauses_of(ctx: &GateContext, run_id: &str, record: &CheckRecord) -> Option<C
     }
     let files = std::mem::take(&mut all.files);
     for (file, clauses) in files {
-        all.merge_file(file_of(ctx, &file), clauses);
+        all.merge_file(file_of(root, &file), clauses);
     }
     (!all.files.is_empty()).then_some(all)
 }
@@ -281,6 +290,30 @@ fn describe_red(proof: &RedProof) -> String {
     text
 }
 
+/// What the run's red step showed.
+pub(crate) fn red_of(evidence: &RunEvidence) -> Option<&RedProof> {
+    let last = evidence.checks.iter().rev();
+    last.filter(|c| c.status == "passed")
+        .find_map(|c| c.red.as_ref())
+}
+
+/// What a joint result has against an issue: wanted clauses that fail, and
+/// clauses that were red and are not green.
+pub(crate) fn against(
+    targets: &[IntentRef],
+    red: Option<&RedProof>,
+    clauses: &Clauses,
+) -> Vec<String> {
+    let mut out: Vec<String> = red.map_or_else(Vec::new, |r| not_green(r, clauses));
+    for id in clauses.failed() {
+        let (file, clause) = id.split_once('#').unwrap_or((&id, ""));
+        if targets.iter().any(|t| is_target(t, file, clause)) && !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    out
+}
+
 // ---- green ----
 
 fn judge_green(
@@ -290,12 +323,7 @@ fn judge_green(
     clauses: Option<&Clauses>,
     record: &mut CheckRecord,
 ) -> Result<Option<String>, String> {
-    let red = evidence
-        .checks
-        .iter()
-        .rev()
-        .find(|c| c.status == "passed" && c.red.is_some())
-        .and_then(|c| c.red.as_ref());
+    let red = red_of(evidence);
     let Some(clauses) = clauses else {
         return match red {
             Some(red) if name == GREEN_CHECK && !red.violated.is_empty() => Err(format!(

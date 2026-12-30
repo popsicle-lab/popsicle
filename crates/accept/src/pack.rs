@@ -112,6 +112,7 @@ impl World {
         self.pack_command(PackAction::Use {
             pack: Some(format!("{}@{version}", self.pack)),
             issue: None,
+            topic: None,
         })
     }
 
@@ -119,6 +120,7 @@ impl World {
         let action = PackAction::Use {
             pack: None,
             issue: None,
+            topic: None,
         };
         self.pack_command(action).expect("built-in");
     }

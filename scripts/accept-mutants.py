@@ -4,7 +4,7 @@
 Copies the repository, plants one mistake at a time and runs the acceptance
 of the requirements it breaks. Each has to fail on the clause named here.
 
-    scripts/accept-mutants.py [<name of one mistake>]
+    scripts/accept-mutants.py [<name of a mistake, or of a binding>...]
 """
 
 import json
@@ -80,6 +80,54 @@ MUTANTS = {
         "state == Some(&ClauseState::Failed)",
         "quality", "ConfirmGreen/all_green",
     ),
+    "a longer circle of dependencies is not seen": (
+        f"{CLI}/topics.rs",
+        "open.push([path.clone(), vec![next]].concat());",
+        "let _ = next;",
+        "topic", "AddDependency/acyclic",
+    ),
+    "an issue starts before its dependencies": (
+        f"{CLI}/workspace.rs",
+        "        let unmet = crate::topics::unmet(self, key)?;\n        if unmet.is_empty() {",
+        "        let unmet = crate::topics::unmet(self, key)?;\n        if true {",
+        "topic", "StartIssue/satisfied",
+    ),
+    "next offers what has to wait": (
+        f"{CLI}/next.rs",
+        "        if !unmet.is_empty() {",
+        "        if false {",
+        "topic", "OfferNext/satisfied",
+    ),
+    "two issues write in one directory": (
+        f"{STORAGE}/worktrees.rs",
+        "Some(h) if !may_replace(&h) => return Ok(Some(Err(h))),",
+        "Some(h) if !may_replace(&h) => {}",
+        "topic", "TakeDirectory/free",
+    ),
+    "the former holder still delivers": (
+        f"{CLI}/workspace.rs",
+        "        self.hold_directories(run_id)?;\n        let done = self.complete_stage_inner(",
+        "        let done = self.complete_stage_inner(",
+        "topic", "DeliverFromDirectory/current",
+    ),
+    "a topic is verified before all are ready": (
+        f"{CLI}/topics.rs",
+        "    if !missing.is_empty() {\n        return refuse(format!(\n            \"{id} cannot",
+        "    if false {\n        return refuse(format!(\n            \"{id} cannot",
+        "topic", "VerifyTopic/complete",
+    ),
+    "one failure does not hold the others back": (
+        f"{CLI}/topics.rs",
+        "out.passed = verified && failures.is_empty();",
+        "out.passed = true;",
+        "topic", "CompleteMember/all_hold",
+    ),
+    "an old joint result lets new work pass": (
+        f"{CLI}/topics.rs",
+        "                    && c.commit.as_deref() == Some(&*head)\n",
+        "",
+        "topic", "CompleteMember/same_commit",
+    ),
 }
 
 
@@ -100,7 +148,8 @@ def accept(tree: Path, only: str):
 
 
 def main() -> int:
-    chosen = {k: v for k, v in MUTANTS.items() if len(sys.argv) < 2 or k == sys.argv[1]}
+    asked = sys.argv[1:]
+    chosen = {k: v for k, v in MUTANTS.items() if not asked or k in asked or v[3] in asked}
     if not chosen:
         print("one of:", *MUTANTS, sep="\n  ")
         return 2

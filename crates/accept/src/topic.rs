@@ -199,7 +199,7 @@ pub fn offer(w: &mut Work) -> Outcome {
     let (world, key) = work(w)?;
     let start = format!("popsicle issue start {key}");
     match next(&world.store, None, None)? {
-        Next::Do(o) if o.issue.as_deref() == Some(&*key) && o.command.starts_with(&start) => {
+        Next::Do { offer, .. } if offer.command == start => {
             w.offered = true;
             Ok(())
         }
@@ -344,4 +344,52 @@ pub fn complete(m: &mut Member) -> Outcome {
     m.completed = last.status == "passed";
     m.evidence_named = last.reused_from.iter().any(|r| r.run_id == id);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn waiting_for(dependencies: i64, satisfied: i64) -> Work {
+        Work {
+            dependencies,
+            satisfied,
+            started: false,
+            offered: false,
+            directory_free: true,
+        }
+    }
+
+    #[test]
+    fn an_issue_does_not_start_while_a_dependency_is_open() {
+        for (dependencies, satisfied) in [(1, 0), (2, 1), (3, 0)] {
+            let mut w = waiting_for(dependencies, satisfied);
+            assert!(start(&mut w).is_err() && !w.started, "{w:?}");
+        }
+        assert!(start(&mut waiting_for(2, 2)).is_ok());
+    }
+
+    #[test]
+    fn an_issue_is_not_offered_while_a_dependency_is_open() {
+        for (dependencies, satisfied) in [(1, 0), (2, 1), (3, 0)] {
+            let mut w = waiting_for(dependencies, satisfied);
+            assert!(offer(&mut w).is_err() && !w.offered, "{w:?}");
+        }
+        assert!(offer(&mut waiting_for(2, 2)).is_ok());
+    }
+
+    #[test]
+    fn a_topic_is_not_verified_while_a_member_is_not_ready() {
+        for (members, waiting) in [(2, 1), (3, 2), (1, 0)] {
+            let mut j = Joint {
+                members,
+                waiting,
+                clean: true,
+                executions: 0,
+                verified: false,
+            };
+            assert!(verify(&mut j).is_err() && !j.verified, "{j:?}");
+            assert_eq!(j.executions, 0);
+        }
+    }
 }

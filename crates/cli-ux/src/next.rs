@@ -1,29 +1,222 @@
 //! `popsicle next`: what to do now, whom to wait for, or that nothing is left
-//! (PDR-023).
+//! (PDR-023). It looks at issues, runs and directories, never at sessions
+//! beyond who claimed a stage, and answers at once.
+
+use std::path::Path;
 
 use serde::Serialize;
+use storage::machines::Registry;
 use storage::WorkspaceError;
 
-use crate::workspace::LocalWorkspace;
+use crate::topics::{self, Topic};
+use crate::workspace::{current_session_id, LocalWorkspace};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Offer {
     pub issue: Option<String>,
+    pub topic: Option<String>,
+    pub title: String,
+    pub run_id: Option<String>,
+    pub stage: Option<String>,
+    /// Where to do it, when not here.
+    pub directory: Option<String>,
     pub command: String,
+    pub why: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Waiting {
+    pub issue: String,
+    pub title: String,
+    pub priority: String,
+    pub why: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "answer", rename_all = "snake_case")]
 pub enum Next {
-    Do(Offer),
-    Wait,
+    /// Do the first one; `others` can be done as well.
+    Do {
+        offer: Box<Offer>,
+        others: Vec<Offer>,
+        waiting: Vec<Waiting>,
+    },
+    Wait {
+        waiting: Vec<Waiting>,
+    },
     None,
 }
 
+/// What stands in the way of an issue, or how to go on with it.
+enum Finding {
+    Offer(Rank, Offer),
+    Waiting(String),
+}
+
+/// Under way first, then a topic ready to be verified, then new work by
+/// priority; within one, by age.
+type Rank = (u8, u8);
+
+fn priority_rank(priority: &str) -> u8 {
+    ["critical", "high", "medium", "low"]
+        .iter()
+        .position(|p| *p == priority)
+        .unwrap_or(2) as u8
+}
+
+/// Who writes in `path` now, other than `issue`.
+fn writer(
+    store: &LocalWorkspace,
+    path: &str,
+    issue: &str,
+) -> Result<Option<String>, WorkspaceError> {
+    let home = crate::global_config::global_home()?;
+    let Some(registry) = Registry::open_existing(&home)? else {
+        return Ok(None);
+    };
+    let path = std::fs::canonicalize(path)
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| path.to_string());
+    let holder = registry.worktree(&path)?.and_then(|t| t.holder);
+    Ok(holder
+        .filter(|h| h.issue_key != issue && store.run_is_open(&h.run_id).unwrap_or(true))
+        .map(|h| h.issue_key))
+}
+
+fn look_at(
+    store: &LocalWorkspace,
+    issue: &storage::IssueRow,
+    topic: Option<&Topic>,
+) -> Result<Finding, WorkspaceError> {
+    let key = &issue.key;
+    let place = topic.and_then(|t| t.place.as_ref()).map(|p| p.path.clone());
+    let offer = |command: String, why: String| Offer {
+        issue: Some(key.clone()),
+        topic: topic.map(|t| t.id.clone()),
+        title: issue.title.clone(),
+        run_id: None,
+        stage: None,
+        directory: None,
+        command,
+        why,
+    };
+    let Some(run) = store.active_run_id(key)? else {
+        if !store.run_ids_for_issue(key).is_empty() {
+            let command = format!("popsicle issue close {key}");
+            let why = "every stage is completed".to_string();
+            return Ok(Finding::Offer((0, 0), offer(command, why)));
+        }
+        let unmet = topics::unmet(store, key)?;
+        if !unmet.is_empty() {
+            return Ok(Finding::Waiting(topics::describe_unmet(&unmet)));
+        }
+        if let Some(path) = &place {
+            if let Some(other) = writer(store, path, key)? {
+                return Ok(Finding::Waiting(format!("{other} is writing in {path}")));
+            }
+        }
+        let rank = (2, priority_rank(&issue.priority));
+        let command = format!("popsicle issue start {key}");
+        return Ok(Finding::Offer(
+            rank,
+            offer(command, "ready to start".into()),
+        ));
+    };
+    let stage = store.current_stage(&run)?;
+    let row = store.run_row(&run)?;
+    let directory = row.and_then(|r| r.worktree_path);
+    let member = topic.and_then(|t| t.member(key));
+    if let (Some(t), Some(_)) = (topic, member.and_then(|m| m.awaiting.as_ref())) {
+        let missing = topics::missing(store, t)?;
+        if !missing.is_empty() {
+            let why = format!(
+                "ready for joint acceptance of {}; still to come: {}",
+                t.id,
+                topics::describe_unmet(&missing)
+            );
+            return Ok(Finding::Waiting(why));
+        }
+        let command = format!("popsicle topic verify {}", t.id);
+        let mut o = offer(command, "every member is ready".into());
+        // It is the topic's, whichever member led here.
+        o.issue = None;
+        o.title.clone_from(&t.title);
+        o.directory = directory;
+        return Ok(Finding::Offer((1, 0), o));
+    }
+    if let Some((claim, label)) = store.stage_claim(&run, &stage)? {
+        if current_session_id().as_deref() != Some(&*claim.session_id) {
+            let who = if label.is_empty() {
+                claim.session_id
+            } else {
+                label
+            };
+            return Ok(Finding::Waiting(format!("`{stage}` is claimed by {who}")));
+        }
+    }
+    if let Some(path) = &directory {
+        if let Some(other) = writer(store, path, key)? {
+            return Ok(Finding::Waiting(format!("{other} is writing in {path}")));
+        }
+    }
+    let returned = member.map(|m| m.returned.as_slice()).unwrap_or_default();
+    let why = if returned.is_empty() {
+        format!("under way, stage `{stage}`")
+    } else {
+        format!("sent back by joint acceptance: {}", returned.join(", "))
+    };
+    let mut o = offer(format!("popsicle pipeline next --run {run}"), why);
+    o.run_id = Some(run);
+    o.stage = Some(stage);
+    o.directory = directory.filter(|d| Path::new(d) != store.workspace.root);
+    Ok(Finding::Offer((0, 1), o))
+}
+
 pub fn next(
-    _store: &LocalWorkspace,
-    _topic: Option<&str>,
-    _product: Option<&str>,
+    store: &LocalWorkspace,
+    topic: Option<&str>,
+    product: Option<&str>,
 ) -> Result<Next, WorkspaceError> {
-    Err(WorkspaceError::InvalidState("topic:not there yet".into()))
+    let topics = topics::list(&store.workspace)?;
+    if let Some(id) = topic {
+        topics::get(&store.workspace, id)?;
+    }
+    let mut offers: Vec<(Rank, Offer)> = Vec::new();
+    let mut waiting = Vec::new();
+    for issue in store.list_issues_oldest_first()? {
+        let of = topics
+            .iter()
+            .find(|t| !t.closed && t.member(&issue.key).is_some());
+        let wanted = topic.is_none_or(|id| of.is_some_and(|t| t.id == id))
+            && product.is_none_or(|p| issue.product_id == p);
+        if issue.status == "done" || !wanted {
+            continue;
+        }
+        match look_at(store, &issue, of)? {
+            Finding::Offer(rank, offer) => {
+                if !offers.iter().any(|(_, o)| o.command == offer.command) {
+                    offers.push((rank, offer));
+                }
+            }
+            Finding::Waiting(why) => waiting.push(Waiting {
+                issue: issue.key,
+                title: issue.title,
+                priority: issue.priority,
+                why,
+            }),
+        }
+    }
+    // Stable: the oldest issue first within a rank.
+    offers.sort_by_key(|(rank, _)| *rank);
+    waiting.sort_by_key(|w| priority_rank(&w.priority));
+    let mut offers = offers.into_iter().map(|(_, o)| o);
+    Ok(match (offers.next(), waiting.is_empty()) {
+        (Some(offer), _) => Next::Do {
+            offer: Box::new(offer),
+            others: offers.collect(),
+            waiting,
+        },
+        (None, false) => Next::Wait { waiting },
+        (None, true) => Next::None,
+    })
 }

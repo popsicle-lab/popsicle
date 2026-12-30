@@ -307,6 +307,9 @@ impl LocalWorkspace {
             return Ok(out);
         };
         let root = &self.workspace.root;
+        if self.waiting_topic(run_id)?.is_none() {
+            self.hold_directories(run_id)?;
+        }
         let run_docs = self.run_documents(run_id)?;
         if let Promotion::RebaseRequired { pinned } = self.promotion_state(&session, idx, run_id)? {
             out.insert("rebase_required".into(), "true".into());
@@ -477,7 +480,7 @@ impl LocalWorkspace {
     }
 
     /// Intents the run's issue is about: the `related_intents` of its tasks.
-    fn target_intents(
+    pub(crate) fn target_intents(
         &self,
         run_id: &str,
     ) -> Result<Vec<crate::intent_cli::IntentRef>, WorkspaceError> {
@@ -677,6 +680,12 @@ impl LocalWorkspace {
                 .filter(|d| d.doc_type == skill)
                 .map(|d| d.id.clone())
                 .collect();
+            // After joint acceptance one document serves the whole topic.
+            let docs = if docs.is_empty() && self.is_past_joint_checks(run_id)? {
+                self.topic_documents(run_id, skill)?
+            } else {
+                docs
+            };
             if docs.is_empty() {
                 return Err(WorkspaceError::InvalidState(format!(
                     "doc-required:{stage}:{skill}:create and fill the stage document first — `popsicle doc create {skill} --title \"…\" --run {run_id}`, then `popsicle doc check <doc_id>`"
@@ -697,6 +706,31 @@ impl LocalWorkspace {
             }
         }
         Ok(())
+    }
+
+    /// Documents of `skill` that other members of the run's topic wrote after
+    /// joint acceptance.
+    fn topic_documents(&self, run_id: &str, skill: &str) -> Result<Vec<String>, WorkspaceError> {
+        let Some(issue) = self.issue_key_for_run(run_id) else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::new();
+        for m in crate::topics::of_issue(&self.workspace, &issue)?
+            .map(|t| t.members)
+            .unwrap_or_default()
+        {
+            for run in self.run_ids_for_issue(&m.issue) {
+                if run != run_id && self.is_past_joint_checks(&run)? {
+                    let docs = self.run_documents(&run)?;
+                    out.extend(
+                        docs.into_iter()
+                            .filter(|d| d.doc_type == skill)
+                            .map(|d| d.id),
+                    );
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// PDR-014: every artifact a stage's skills declare `lands_at` for needs
@@ -1199,6 +1233,7 @@ impl WorkspaceStore for LocalWorkspace {
         // it into the line-oriented YAML frontmatter prematurely closes the
         // frontmatter and makes `doc check` report frontmatter_complete:false.
         let agent_context = crate::project_config::agent_prompt_context(&self.workspace.root);
+        self.hold_directories(run_id)?;
         let pack = packs::of_run(&self.workspace, run_id)?;
         let body = format!("# {title}\n{}", self.template_body(&pack, skill)?);
         let workspace = self.workspace.clone();
@@ -1365,6 +1400,11 @@ impl WorkspaceStore for LocalWorkspace {
         } else {
             String::new()
         };
+        if let Some(topic) = self.waiting_topic(run_id)? {
+            return Ok(format!(
+                "popsicle topic verify {topic}  # `{stage}` waits for the topic's joint acceptance"
+            ));
+        }
         if current.status == StageStatus::StageInProgress {
             if let Promotion::RebaseRequired { pinned } =
                 self.promotion_state(&session, idx, run_id)?
@@ -1412,6 +1452,227 @@ impl LocalWorkspace {
     /// attempt evaluated. `no_reuse` runs every check (PDR-015); `wait` stays
     /// until background checks are finished (PDR-020).
     pub fn complete_stage_with(
+        &mut self,
+        stage: &str,
+        run_id: &str,
+        confirm: bool,
+        no_reuse: bool,
+        wait: bool,
+    ) -> Result<(StageCompleteRow, Vec<crate::gate::CheckRecord>), WorkspaceError> {
+        self.hold_directories(run_id)?;
+        let done = self.complete_stage_inner(stage, run_id, confirm, no_reuse, wait)?;
+        self.release_when_ended(run_id)?;
+        Ok(done)
+    }
+
+    /// Complete a member's stage with the topic's evidence. The members share
+    /// one directory, so none of them has to be the one that writes there.
+    pub(crate) fn complete_jointly(
+        &mut self,
+        stage: &str,
+        run_id: &str,
+    ) -> Result<(), WorkspaceError> {
+        self.complete_stage_inner(stage, run_id, false, false, false)?;
+        self.release_when_ended(run_id)
+    }
+
+    fn release_when_ended(&mut self, run_id: &str) -> Result<(), WorkspaceError> {
+        if !self.run_is_open(run_id)? {
+            crate::topics::release(self, run_id)?;
+        }
+        Ok(())
+    }
+
+    /// The run works where the store is and, when it has one, in its
+    /// worktree; in directories popsicle made, only while no other run does.
+    fn hold_directories(&self, run_id: &str) -> Result<(), WorkspaceError> {
+        let Some(run) = self.run_row(run_id)? else {
+            return Ok(());
+        };
+        let own = run.worktree_path.map(PathBuf::from).filter(|p| p.is_dir());
+        for path in std::iter::once(self.workspace.root.clone()).chain(own) {
+            crate::topics::hold(self, &path, &run.issue_key, run_id, false)?;
+        }
+        Ok(())
+    }
+
+    /// The topic whose joint acceptance the run waits for.
+    fn waiting_topic(&self, run_id: &str) -> Result<Option<String>, WorkspaceError> {
+        let Some(issue) = self.issue_key_for_run(run_id) else {
+            return Ok(None);
+        };
+        Ok(crate::topics::of_issue(&self.workspace, &issue)?
+            .filter(|t| {
+                let awaiting = t.member(&issue).and_then(|m| m.awaiting.as_ref());
+                awaiting.is_some_and(|a| a.run_id == run_id)
+            })
+            .map(|t| t.id))
+    }
+
+    /// Checks of these gates that a topic runs once for all its members.
+    fn joint_names(
+        gates: &[skill_runtime::GateSpec],
+        checks: &BTreeMap<String, crate::project_config::CheckBinding>,
+    ) -> Vec<String> {
+        gates
+            .iter()
+            .filter_map(|g| g.check_name())
+            .filter(|name| {
+                checks.get(*name).is_some_and(|b| {
+                    b.skip.is_none() && b.joint.unwrap_or(*name == crate::quality::GREEN_CHECK)
+                })
+            })
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Whether every stage of the run with a joint check is completed.
+    pub(crate) fn is_past_joint_checks(&self, run_id: &str) -> Result<bool, WorkspaceError> {
+        if !self.run_is_open(run_id)? {
+            return Ok(true);
+        }
+        let config = load_project_config(&self.workspace.root).unwrap_or_default();
+        let session = self.session(run_id)?;
+        let last = session
+            .pipeline
+            .stages
+            .iter()
+            .rposition(|s| !Self::joint_names(&s.gate, &config.checks).is_empty());
+        let current = session.run.current_stage_index as usize;
+        Ok(last.is_some_and(|last| current > last))
+    }
+
+    /// The topic that verifies this run's joint checks, unless the run has to
+    /// be verified on its own: marked so, or changing paths the project lists.
+    fn joint_topic(
+        &self,
+        run: &RunRow,
+        config: &crate::project_config::ProjectConfig,
+    ) -> Result<Option<crate::topics::Topic>, WorkspaceError> {
+        let Some(topic) = crate::topics::of_issue(&self.workspace, &run.issue_key)? else {
+            return Ok(None);
+        };
+        // A child worktree is another branch: its commit is not the topic's.
+        let elsewhere = run.branch.as_deref().is_some_and(|b| b != topic.branch);
+        if elsewhere || topic.member(&run.issue_key).is_some_and(|m| m.alone) {
+            return Ok(None);
+        }
+        let risky = &config.workflow.verify_alone;
+        if !risky.is_empty() && !run.base_sha.is_empty() {
+            let integrated = self.integrated_by_other_runs(&run.run_id)?;
+            let changed = crate::gate::changed_by_run(
+                &self.workspace.root,
+                &run.base_sha,
+                &run.run_id,
+                &integrated,
+            );
+            let hits = |f: &String| risky.iter().any(|p| crate::gate::glob_match(p, f));
+            if changed.unwrap_or_default().iter().any(hits) {
+                return Ok(None);
+            }
+        }
+        Ok(Some(topic))
+    }
+
+    /// Run the topic's joint checks for one product, unless this commit has a
+    /// passed result: `(records, whether they ran)`.
+    pub(crate) fn joint_checks(
+        &mut self,
+        topic: &crate::topics::Topic,
+        product: &str,
+        wait: bool,
+    ) -> Result<(Vec<crate::gate::CheckRecord>, bool), WorkspaceError> {
+        let config = load_project_config(&self.workspace.root).unwrap_or_default();
+        let mut names: Vec<String> = Vec::new();
+        for m in &topic.members {
+            if let Some(run) = self.run_ids_for_issue(&m.issue).pop() {
+                for stage in &self.session(&run)?.pipeline.stages {
+                    names.extend(Self::joint_names(&stage.gate, &config.checks));
+                }
+            }
+        }
+        names.sort();
+        names.dedup();
+        if names.is_empty() {
+            return Err(WorkspaceError::InvalidState(format!(
+                "topic:{} has no joint checks: bind `checks.accept`, or mark a check `joint: true`",
+                topic.id
+            )));
+        }
+        let commit = crate::gate::head_commit(&self.workspace.root).0;
+        let workspace_id = storage::remote::config::workspace_id_of(&self.workspace.state);
+        let mut ctx = self.joint_context(topic, product, &config);
+        if let Some(records) = crate::topics::results(&ctx, &topic.id, &names) {
+            return Ok((records, false));
+        }
+        ctx.finished = match commit.filter(|_| config.checks.values().any(|c| c.background)) {
+            Some(commit) => crate::queue::finished_records(&workspace_id, &commit)?,
+            None => Vec::new(),
+        };
+        let gates: Vec<_> = names
+            .iter()
+            .map(|n| skill_runtime::GateSpec::Check(n.clone()))
+            .collect();
+        let project = crate::machine::project_name(&self.workspace.root);
+        let requester = crate::queue::Requester {
+            workspace_id: &workspace_id,
+            project: &project,
+            issue_key: &topic.id,
+        };
+        let (mut settled, pending) = crate::queue::settle(&ctx, &gates, &requester, wait)?;
+        if !pending.is_empty() {
+            return Err(WorkspaceError::InvalidState(format!(
+                "check-pending:{JOINT_STAGE}:{}:{}",
+                topic.id,
+                crate::queue::describe(&pending)
+            )));
+        }
+        let mut evidence = load_evidence(&self.workspace, &topic.id);
+        let mut records = Vec::new();
+        for (name, gate) in names.iter().zip(&gates) {
+            let report = settled
+                .remove(name)
+                .unwrap_or_else(|| crate::gate::evaluate_one(&ctx, gate));
+            let report = crate::quality::judge(&ctx, &[], &evidence, report);
+            records.extend(report.record);
+        }
+        evidence.checks.extend(
+            records
+                .iter()
+                .filter(|r| r.job.is_none() || !evidence.checks.iter().any(|c| c.job == r.job))
+                .cloned()
+                .collect::<Vec<_>>(),
+        );
+        save_evidence(&self.workspace, &evidence)?;
+        for record in &records {
+            crate::telemetry_bridge::check_span(&self.workspace.root, &topic.id, None, record);
+        }
+        Ok((records, true))
+    }
+
+    fn joint_context<'a>(
+        &'a self,
+        topic: &'a crate::topics::Topic,
+        product: &'a str,
+        config: &'a crate::project_config::ProjectConfig,
+    ) -> crate::gate::GateContext<'a> {
+        crate::gate::GateContext {
+            root: &self.workspace.root,
+            state_dir: &self.workspace.state,
+            product,
+            run_id: &topic.id,
+            stage: JOINT_STAGE,
+            base_sha: &topic.base_sha,
+            checks: &config.checks,
+            machine: crate::global_config::global_home()
+                .and_then(|home| storage::machines::check_origin(&home))
+                .ok(),
+            finished: Vec::new(),
+            no_reuse: false,
+        }
+    }
+
+    fn complete_stage_inner(
         &mut self,
         stage: &str,
         run_id: &str,
@@ -1500,6 +1761,20 @@ impl LocalWorkspace {
                 no_reuse,
             };
             let targets = self.target_intents(run_id)?;
+            // A member of a topic does not run the joint checks: it takes the
+            // topic's result for this commit, or waits for one.
+            let joint = Self::joint_names(&gates, &config.checks);
+            let topic = match (joint.is_empty(), self.run_row(run_id)?) {
+                (false, Some(run)) => self.joint_topic(&run, &config)?,
+                _ => None,
+            };
+            let taken = topic.as_ref().and_then(|t| {
+                let ctx = self.joint_context(t, &product, &config);
+                crate::topics::results(&ctx, &t.id, &joint)
+            });
+            let (waits, gates): (Vec<_>, Vec<_>) = gates.iter().cloned().partition(|g| {
+                topic.is_some() && g.check_name().is_some_and(|n| joint.iter().any(|j| j == n))
+            });
             // Background checks first: while one has no result, running the
             // others here would only be repeated later.
             let project = crate::machine::project_name(&self.workspace.root);
@@ -1515,6 +1790,12 @@ impl LocalWorkspace {
                     crate::queue::describe(&pending)
                 )));
             }
+            let adopted = topic.iter().flat_map(|t| {
+                let records = taken.clone().unwrap_or_default();
+                records
+                    .into_iter()
+                    .map(|r| crate::gate::adopt(r, stage, &t.id))
+            });
             let reports: Vec<_> = gates
                 .iter()
                 .map(|g| {
@@ -1522,6 +1803,7 @@ impl LocalWorkspace {
                         .and_then(|name| settled.remove(name))
                         .unwrap_or_else(|| crate::gate::evaluate_one(&ctx, g))
                 })
+                .chain(adopted)
                 .map(|r| crate::quality::judge(&ctx, &targets, &evidence, r))
                 .collect();
             // A background result is in the evidence once, however often the
@@ -1546,6 +1828,17 @@ impl LocalWorkspace {
                 return Err(WorkspaceError::InvalidState(format!(
                     "gate:{stage}:{} — {}",
                     failed.name, failed.detail
+                )));
+            }
+            if let (Some(topic), None, false) = (&topic, &taken, waits.is_empty()) {
+                let issue = self.issue_key_for_run(run_id).unwrap_or_default();
+                crate::topics::wait(self, &topic.id, &issue, run_id, stage)?;
+                let topic = crate::topics::get(&self.workspace, &topic.id)?;
+                let missing = crate::topics::missing(self, &topic)?;
+                return Err(WorkspaceError::InvalidState(format!(
+                    "joint-wait:{stage}:{}:{}",
+                    topic.id,
+                    crate::topics::describe_unmet(&missing)
                 )));
             }
         }
@@ -2429,21 +2722,14 @@ impl LocalWorkspace {
         })
     }
 
-    /// `issue start --worktree [--path]`: create a git worktree on branch
-    /// `idd/<KEY>` (default `../<repo>.wt/<KEY>`) and start the run there.
-    pub fn start_run_in_worktree(
-        &mut self,
-        key: &str,
-        spec_id: &str,
-        pipeline: &str,
+    /// Create a git worktree on a new branch, by default beside the checkout
+    /// in `<repo>.wt/<name>`.
+    pub(crate) fn add_worktree(
+        &self,
+        name: &str,
+        branch: &str,
         path: Option<&str>,
-    ) -> Result<(RunStartRow, WorktreeSpec), WorkspaceError> {
-        let _ = self.get_issue(key)?;
-        if let Some(active) = self.active_run_id(key)? {
-            return Err(WorkspaceError::InvalidState(format!(
-                "active-run:{active}:complete or cancel the active run before starting another"
-            )));
-        }
+    ) -> Result<WorktreeSpec, WorkspaceError> {
         let root = &self.workspace.root.clone();
         let committed = ProcessCommand::new("git")
             .args(["diff", "--quiet", "HEAD", "--", ".popsicle/project.yaml"])
@@ -2469,11 +2755,11 @@ impl LocalWorkspace {
                 .parent()
                 .unwrap_or(root)
                 .join(format!("{repo}.wt"))
-                .join(key),
+                .join(name),
         };
         let spec = WorktreeSpec {
             path: target,
-            branch: format!("idd/{key}"),
+            branch: branch.into(),
         };
         if let Some(parent) = spec.path.parent() {
             fs::create_dir_all(parent).map_err(io_err)?;
@@ -2500,19 +2786,41 @@ impl LocalWorkspace {
             path: fs::canonicalize(&spec.path).unwrap_or(spec.path),
             branch: spec.branch,
         };
+        register_root(
+            &self.workspace,
+            RootEntry {
+                path: spec.path.display().to_string(),
+                name: repo,
+                kind: "worktree".into(),
+            },
+        )?;
+        Ok(spec)
+    }
+
+    /// `issue start --worktree [--path]`: create a git worktree on branch
+    /// `idd/<KEY>` (default `../<repo>.wt/<KEY>`) and start the run there.
+    pub fn start_run_in_worktree(
+        &mut self,
+        key: &str,
+        spec_id: &str,
+        pipeline: &str,
+        path: Option<&str>,
+    ) -> Result<(RunStartRow, WorktreeSpec), WorkspaceError> {
+        let _ = self.get_issue(key)?;
+        if let Some(active) = self.active_run_id(key)? {
+            return Err(WorkspaceError::InvalidState(format!(
+                "active-run:{active}:complete or cancel the active run before starting another"
+            )));
+        }
+        self.can_start(key)?;
+        let root = &self.workspace.root.clone();
+        let spec = self.add_worktree(key, &format!("idd/{key}"), path)?;
+        let base = crate::gate::head_commit(&spec.path).0.unwrap_or_default();
+        crate::topics::record_worktree(&self.workspace, &spec, &base, None)?;
         match self.start_run(key, spec_id, pipeline, Some(&spec)) {
-            Ok(run) => {
-                register_root(
-                    &self.workspace,
-                    RootEntry {
-                        path: spec.path.display().to_string(),
-                        name: repo,
-                        kind: "worktree".into(),
-                    },
-                )?;
-                Ok((run, spec))
-            }
+            Ok(run) => Ok((run, spec)),
             Err(e) => {
+                crate::topics::forget_worktree(&spec.path);
                 let _ = ProcessCommand::new("git")
                     .arg("worktree")
                     .arg("remove")
@@ -2540,6 +2848,64 @@ pub struct WorktreeSpec {
 impl LocalWorkspace {
     /// Start a run of `key`; with `worktree`, the run works in that git
     /// worktree and branch (`issue start --worktree`, ADR-035).
+    /// Refuse to start an issue that has to wait for others (PDR-023).
+    pub(crate) fn can_start(&self, key: &str) -> Result<(), WorkspaceError> {
+        let unmet = crate::topics::unmet(self, key)?;
+        if unmet.is_empty() {
+            return Ok(());
+        }
+        Err(WorkspaceError::InvalidState(format!(
+            "topic:{key} waits for {}",
+            crate::topics::describe_unmet(&unmet)
+        )))
+    }
+
+    /// Checkouts made by hand are not guarded, only pointed out.
+    fn shared_checkout_warning(&self, key: &str) -> Result<Option<String>, WorkspaceError> {
+        let mut others = Vec::new();
+        for issue in self.list_issues()? {
+            if issue.key == key || issue.status != "in_progress" {
+                continue;
+            }
+            if let Some(run) = self.active_run_id(&issue.key)? {
+                if self
+                    .run_row(&run)?
+                    .is_some_and(|r| r.worktree_path.is_none())
+                {
+                    others.push(issue.key);
+                }
+            }
+        }
+        Ok((!others.is_empty()).then(|| {
+            format!(
+                "shared-checkout:{} may be writing in this checkout, too; `issue start --worktree` gives a run its own",
+                others.join(", ")
+            )
+        }))
+    }
+
+    pub(crate) fn get_issue_row(&self, key: &str) -> Result<IssueRow, WorkspaceError> {
+        self.get_issue(key)
+    }
+
+    /// Issues by number.
+    pub(crate) fn list_issues_oldest_first(&self) -> Result<Vec<IssueRow>, WorkspaceError> {
+        let mut issues = self.list_issues()?;
+        let number = |key: &str| key.rsplit('-').next().and_then(|n| n.parse::<u64>().ok());
+        issues.sort_by_key(|i| number(&i.key));
+        Ok(issues)
+    }
+
+    pub(crate) fn run_is_open(&self, run_id: &str) -> Result<bool, WorkspaceError> {
+        self.read(|db| run_is_open(db, run_id))
+    }
+
+    pub(crate) fn current_stage(&self, run_id: &str) -> Result<String, WorkspaceError> {
+        let session = self.session(run_id)?;
+        let stage = session.snapshot().current_stage_name().map(str::to_string);
+        Ok(stage.unwrap_or_default())
+    }
+
     /// The pipeline a run of `issue` gets: asked for, the issue's, the pack's
     /// default for the issue type.
     fn pipeline_for(
@@ -2576,6 +2942,7 @@ impl LocalWorkspace {
                 "active-run:{active}:complete or cancel the active run before starting another"
             )));
         }
+        self.can_start(key)?;
         let lock_key = issue.product_id.clone();
         if !spec_id.is_empty() && spec_id != lock_key {
             return Err(WorkspaceError::InvalidState(format!(
@@ -2599,7 +2966,7 @@ impl LocalWorkspace {
         }
         let (run_lock, pipeline_def) = load_pipeline_def(&self.workspace, &pack, &pipeline_name)?;
         pack.require_skills_of(&pipeline_def)?;
-        let warnings = self.overlap_warnings(&issue)?;
+        let mut warnings = self.overlap_warnings(&issue)?;
         let reject = load_project_config(&self.workspace.root)
             .map(|c| c.workflow.scope_conflict == "reject")
             .unwrap_or(false);
@@ -2609,11 +2976,17 @@ impl LocalWorkspace {
                 warnings.join("; ")
             )));
         }
+        if worktree.is_none() {
+            warnings.extend(self.shared_checkout_warning(key)?);
+        }
+        let run_id = ulid::Ulid::generate().to_string();
+        let place = worktree.map_or(self.workspace.root.clone(), |w| w.path.clone());
+        let holds = crate::topics::hold(self, &place, key, &run_id, false)?;
         let workspace = self.workspace.clone();
         let spans = crate::telemetry_bridge::DeferredSpans::new(
             crate::telemetry_bridge::session_span_sink(&workspace.root, key),
         );
-        let run_id = self.write(|tx| {
+        let started = self.write(|tx| {
             // Re-checked under the write lock: two concurrent `issue start`
             // calls serialize here, so at most one run becomes active (I1).
             if let Some(active) = active_run(tx, key)? {
@@ -2624,7 +2997,6 @@ impl LocalWorkspace {
             let mut issue = tx
                 .get_issue(key)?
                 .ok_or_else(|| WorkspaceError::NotFound(key.into()))?;
-            let run_id = ulid::Ulid::generate().to_string();
             let mut session =
                 PipelineSession::new_pending(&run_id, pipeline_def).with_span_sink(spans.clone());
             session.start().map_err(|e| {
@@ -2650,8 +3022,14 @@ impl LocalWorkspace {
             issue.status = "in_progress".into();
             issue.spec_id = resolved_spec;
             tx.put_issue(&issue)?;
-            Ok(run_id)
-        })?;
+            Ok(())
+        });
+        if let Err(e) = started {
+            if holds {
+                let _ = crate::topics::release(self, &run_id);
+            }
+            return Err(e);
+        }
         spans.flush();
         Ok(RunStartRow {
             run_id,
@@ -3131,6 +3509,9 @@ fn save_evidence(workspace: &Workspace, evidence: &RunEvidence) -> Result<(), Wo
     fs::write(evidence_path(workspace, &evidence.run_id), json).map_err(io_err)
 }
 
+/// Stage name of a topic's own evidence.
+const JOINT_STAGE: &str = "joint";
+
 /// What a stage completion records besides the status change.
 struct StageCompletion {
     index: usize,
@@ -3362,6 +3743,32 @@ pub(crate) fn ws_err(e: storage::WorkspaceError) -> crate::CliError {
             ),
         );
     }
+    if let Some(rest) = msg.strip_prefix("invalid state: joint-wait:") {
+        let mut parts = rest.splitn(3, ':');
+        let (stage, topic) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        let missing = parts.next().unwrap_or("");
+        return crate::CliError::actionable(
+            "pending",
+            stage,
+            if missing.is_empty() {
+                format!("popsicle topic verify {topic}")
+            } else {
+                "popsicle next".to_string()
+            },
+            if missing.is_empty() {
+                format!("this issue is ready; all of {topic} is, so it can be verified once now")
+            } else {
+                format!("this issue is ready and waits for joint acceptance of {topic}; still to come: {missing}")
+            },
+        );
+    }
+    if let Some(message) = msg.strip_prefix("invalid state: topic:") {
+        return crate::CliError::actionable("topic", "topic", "popsicle next", message);
+    }
+    if let Some(rest) = msg.strip_prefix("invalid state: directory:") {
+        let (path, message) = rest.split_once(':').unwrap_or((rest, ""));
+        return crate::CliError::actionable("directory", path, "popsicle next", message);
+    }
     if let Some(message) = msg.strip_prefix("invalid state: pack:") {
         return crate::CliError::actionable("pack", "pack", "popsicle pack list", message);
     }
@@ -3527,6 +3934,10 @@ impl WorkspaceDomain {
             .map(|c| c.agent.language)
             .unwrap_or_else(|_| crate::project_config::detect_default_language())
     }
+}
+
+fn not_a_worktree(key: &str) -> crate::CliError {
+    ws_err(WorkspaceError::Io(format!("{key} got no worktree")))
 }
 
 impl crate::CliDomain for WorkspaceDomain {
@@ -3754,10 +4165,16 @@ impl crate::CliDomain for WorkspaceDomain {
         spec_id: &str,
         pipeline: &str,
     ) -> Result<crate::IssueStartResult, crate::CliError> {
-        let run = self
-            .store
-            .start_issue(key, spec_id, pipeline)
-            .map_err(ws_err)?;
+        let in_topic = crate::topics::of_issue(&self.store.workspace, key).map_err(ws_err)?;
+        let run = match in_topic {
+            Some(_) => crate::topics::start(&mut self.store, key, pipeline, None),
+            None => {
+                let run = self.store.start_issue(key, spec_id, pipeline);
+                run.map(|r| (r, None))
+            }
+        }
+        .map_err(ws_err)?;
+        let (run, place) = run;
         let agent_context = crate::project_config::agent_prompt_context(&self.store.workspace.root);
         Ok(crate::IssueStartResult {
             run_created: true,
@@ -3766,6 +4183,7 @@ impl crate::CliDomain for WorkspaceDomain {
             run_id: run.run_id,
             agent_context,
             warnings: run.warnings.clone(),
+            place: place.map(|p| (p.path.display().to_string(), p.branch)),
         })
     }
 
@@ -3797,6 +4215,13 @@ impl crate::CliDomain for WorkspaceDomain {
         self.store
             .read_step(run_id, skill, doc, section)
             .map_err(ws_err)
+    }
+
+    fn topic_command(
+        &mut self,
+        action: &crate::topic_cli::TopicAction,
+    ) -> Result<crate::CommandResponse, crate::CliError> {
+        crate::topic_cli::run(&mut self.store, action).map_err(ws_err)
     }
 
     fn pack_command(
@@ -3861,10 +4286,9 @@ impl crate::CliDomain for WorkspaceDomain {
         pipeline: &str,
         path: &str,
     ) -> Result<(crate::IssueStartResult, BTreeMap<String, String>), crate::CliError> {
-        let (run, spec) = self
-            .store
-            .start_run_in_worktree(key, "", pipeline, (!path.is_empty()).then_some(path))
-            .map_err(ws_err)?;
+        let (run, spec) =
+            crate::topics::start(&mut self.store, key, pipeline, Some(path)).map_err(ws_err)?;
+        let spec = spec.ok_or_else(|| not_a_worktree(key))?;
         let agent_context = crate::project_config::agent_prompt_context(&self.store.workspace.root);
         let fields = BTreeMap::from([
             ("worktree_path".into(), spec.path.display().to_string()),
@@ -3878,6 +4302,7 @@ impl crate::CliDomain for WorkspaceDomain {
                 run_id: run.run_id,
                 agent_context,
                 warnings: run.warnings.clone(),
+                place: None,
             },
             fields,
         ))

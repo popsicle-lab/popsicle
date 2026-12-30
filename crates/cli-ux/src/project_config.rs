@@ -243,6 +243,13 @@ pub struct WorkflowConfig {
     /// (ADR-036): `warn` (default) or `reject`.
     #[serde(default = "default_scope_conflict")]
     pub scope_conflict: String,
+    /// Changes to these paths (globs) are verified on their own before the
+    /// topic is: protocols, database schemas, security decisions (PDR-023).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub verify_alone: Vec<String>,
+    /// `topic close` only after the pull request is merged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub close_after_merge: bool,
 }
 
 fn default_scope_conflict() -> String {
@@ -310,6 +317,10 @@ pub struct CheckBinding {
     /// hold any more (PDR-022): `report` (default) or `no-loss`.
     #[serde(default, skip_serializing_if = "is_default")]
     pub coverage: crate::quality::CoveragePolicy,
+    /// Run once for a topic instead of for each of its issues (PDR-023);
+    /// default: only `accept`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joint: Option<bool>,
     /// Run it from the local queue instead of inside `stage complete`
     /// (PDR-020).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -439,6 +450,8 @@ impl Default for WorkflowConfig {
             pipeline_overrides: Vec::new(),
             claim_ttl_minutes: default_claim_ttl_minutes(),
             scope_conflict: default_scope_conflict(),
+            verify_alone: Vec::new(),
+            close_after_merge: false,
         }
     }
 }

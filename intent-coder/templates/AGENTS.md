@@ -6,7 +6,7 @@ Popsicle maintains this block (`popsicle init`, project settings); write your ow
 
 ## Before any change
 
-1. `popsicle issue list --format json` — find the issue; one with an `active_run_id` already has a run.
+1. `popsicle next` — what to do now, or whom to wait for; `popsicle issue list --format json` lists every issue.
 2. No issue yet: choose the pipeline with `popsicle guide pipelines` (it names the guide to read first), then
    `popsicle issue create --type <t> --title "…" --product <p> --pipeline <name> [--tasks T-…] [--scope 'dir/**'] --format json`.
 3. `popsicle issue start <KEY> [--worktree]` — the only way to create a pipeline run.

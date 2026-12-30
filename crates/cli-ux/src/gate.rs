@@ -455,6 +455,43 @@ pub(crate) fn take_over(
     })
 }
 
+/// A topic's joint result as the result of a member's stage: nothing ran, and
+/// the record names the topic as its source.
+pub(crate) fn adopt(result: CheckRecord, stage: &str, topic: &str) -> GateReport {
+    let detail = format!(
+        "joint acceptance of {topic} on commit {}",
+        result.commit.as_deref().unwrap_or_default()
+    );
+    let source = check_reuse::ReusedResult {
+        run_id: topic.into(),
+        stage: result.stage.clone(),
+        started_at: result.started_at,
+        finished_at: result.finished_at,
+        evidence: result.evidence.clone(),
+        acceptance: result.acceptance.clone(),
+        clauses: result.clauses.clone(),
+    };
+    let at = now();
+    GateReport {
+        name: format!("check:{}", result.check),
+        passed: true,
+        detail: detail.clone(),
+        record: Some(CheckRecord {
+            stage: stage.into(),
+            command: None,
+            log: None,
+            job: None,
+            clauses: None,
+            coverage: None,
+            reused_from: vec![source],
+            detail,
+            started_at: at,
+            finished_at: at,
+            ..result
+        }),
+    }
+}
+
 pub(crate) fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
     let mut record = new_record(ctx, name);
     let done = |mut record: CheckRecord, status: &str, detail: String| {
