@@ -7,7 +7,7 @@ audience: ["maintainer", "ai-coding-agent"]
 task_type: 管理指南
 decision_ref: PDR-016
 last_updated: 2026-12-31
-last_verified: ~
+last_verified: 2026-12-31
 intent_kind: operate
 involved_features: ["machine", "project"]
 prerequisites:
