@@ -1,0 +1,59 @@
+# Bindings of products/cli-ux/intents/acceptance.intent; the functions are in src/reuse.rs.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/acceptance.intent"
+adapter = "rust-cargo"
+target = "."
+name = "reuse"
+
+[types.CheckReuse]
+construct = "accept::reuse::CheckReuse { enabled: {enabled}, red_check: {redCheck}, forced_rerun: {forcedRerun}, both_clean: {bothClean}, same_commit: {sameCommit}, same_fingerprint: {sameFingerprint}, same_environment: {sameEnvironment}, source_executed: {sourceExecuted}, latest_passed: {latestPassed}, evidence_intact: {evidenceIntact}, units: {units}, covered: {covered}, passed: {passed}, command_runs: {commandRuns}, source_named: {sourceNamed} }"
+
+[state."CheckReuse.enabled"]
+read = "{self}.enabled"
+
+[state."CheckReuse.redCheck"]
+read = "{self}.red_check"
+
+[state."CheckReuse.forcedRerun"]
+read = "{self}.forced_rerun"
+
+[state."CheckReuse.bothClean"]
+read = "{self}.both_clean"
+
+[state."CheckReuse.sameCommit"]
+read = "{self}.same_commit"
+
+[state."CheckReuse.sameFingerprint"]
+read = "{self}.same_fingerprint"
+
+[state."CheckReuse.sameEnvironment"]
+read = "{self}.same_environment"
+
+[state."CheckReuse.sourceExecuted"]
+read = "{self}.source_executed"
+
+[state."CheckReuse.latestPassed"]
+read = "{self}.latest_passed"
+
+[state."CheckReuse.evidenceIntact"]
+read = "{self}.evidence_intact"
+
+[state."CheckReuse.units"]
+read = "{self}.units"
+
+[state."CheckReuse.covered"]
+read = "{self}.covered"
+
+[state."CheckReuse.passed"]
+read = "{self}.passed"
+
+[state."CheckReuse.commandRuns"]
+read = "{self}.command_runs"
+
+[state."CheckReuse.sourceNamed"]
+read = "{self}.source_named"
+
+[ops.ReuseCheckResultOnSameCommit]
+call = "accept::reuse::reuse(&mut {c})"
+reject_signal = "err:accept::Rejected"

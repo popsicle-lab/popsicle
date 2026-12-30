@@ -1,0 +1,83 @@
+# Bindings of products/cli-ux/intents/quality.intent; the functions are in src/quality.rs.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/quality.intent"
+adapter = "rust-cargo"
+target = "."
+name = "quality"
+
+[types.RedProof]
+construct = "accept::quality::RedProof { reports: {reports}, targets: {targets}, targets_reported: {targetsReported}, violated: {violated}, manual_only: {manualOnly}, proven: {proven} }"
+
+[state."RedProof.reports"]
+read = "{self}.reports"
+
+[state."RedProof.targets"]
+read = "{self}.targets"
+
+[state."RedProof.targetsReported"]
+read = "{self}.targets_reported"
+
+[state."RedProof.violated"]
+read = "{self}.violated"
+
+[state."RedProof.manualOnly"]
+read = "{self}.manual_only"
+
+[state."RedProof.proven"]
+read = "{self}.proven"
+
+[types.GreenProof]
+construct = "accept::quality::GreenProof { red_clauses: {redClauses}, now_passing: {nowPassing}, accepted: {accepted} }"
+
+[state."GreenProof.redClauses"]
+read = "{self}.red_clauses"
+
+[state."GreenProof.nowPassing"]
+read = "{self}.now_passing"
+
+[state."GreenProof.accepted"]
+read = "{self}.accepted"
+
+[types.CoverageChange]
+construct = "accept::quality::CoverageChange { has_baseline: {hasBaseline}, clauses: {clauses}, lost: {lost}, new_unproven: {newUnproven}, lost_shown: {lostShown}, new_unproven_shown: {newUnprovenShown}, blocks_loss: {blocksLoss}, accepted: {accepted} }"
+
+[state."CoverageChange.hasBaseline"]
+read = "{self}.has_baseline"
+
+[state."CoverageChange.clauses"]
+read = "{self}.clauses"
+
+[state."CoverageChange.lost"]
+read = "{self}.lost"
+
+[state."CoverageChange.newUnproven"]
+read = "{self}.new_unproven"
+
+[state."CoverageChange.lostShown"]
+read = "{self}.lost_shown"
+
+[state."CoverageChange.newUnprovenShown"]
+read = "{self}.new_unproven_shown"
+
+[state."CoverageChange.blocksLoss"]
+read = "{self}.blocks_loss"
+
+[state."CoverageChange.accepted"]
+read = "{self}.accepted"
+
+[ops.ProveRed]
+call = "accept::quality::prove_red(&mut {r})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ConfirmGreen]
+call = "accept::quality::confirm_green(&mut {g})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ReportCoverageChange]
+call = "accept::quality::report_change(&mut {c})"
+reject_signal = "err:accept::Rejected"
+
+[ops.AcceptCoverage]
+call = "accept::quality::accept_coverage(&mut {c})"
+reject_signal = "err:accept::Rejected"

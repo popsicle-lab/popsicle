@@ -239,9 +239,7 @@ checks:
   unit:     {run: "make test"}
   accept:   {run: "<acceptance command>", evidence: "{evidence_dir}/report.json",
              assert: {field: gate.verdict, op: "!=", value: fail}}
-  accept-red: {run: "<acceptance command with intent accept run --expect fail>",
-               evidence: "{evidence_dir}/red-report.json",
-               assert: {field: gate.verdict, op: "==", value: pass}}
+  accept-red: {run: "<acceptance command with intent accept run --expect fail, reports in {evidence_dir}>"}
   contract: {skip: "<reason this project has no concept layer yet>"}
 ```
 
@@ -251,11 +249,17 @@ schema versions, tools and own gate verdict (`policy`). `status` is the check's 
 unproven clauses, and `detail` then says how many. `null` means the reports do not tell (version 1 has no word on exercised
 conditions). A report version popsicle does not know fails the check.
 
-`accept-red` gates the last stage of the spec pipelines (`feature-spec`, `feature-arch-spec`,
-`product-greenfield-spec`, `migration-slice-spec`): the acceptance tests generated before the
-implementation must all fail now (`intent accept run --expect fail`, intent-lang 0.4 or later; a
-test that already passes checks nothing new). `migration-preserve`, `doc-retro-spec` and
-`migration-bootstrap` do not gate on it: there the behavior already exists.
+`accept-red` gates the first stage, `red`, of `feature-delivery`, `fix-regression` and `migration-slice-delivery` (PDR-022): bindings are written,
+the behaviour is not. The engine judges it by clause, not by exit code, `assert` or totals. The wanted intents are the `related_intents` of the issue's
+tasks (all reported ones when there are none). It is red when every wanted intent is in the reports and at least one of its clauses is violated, or all of
+them are left to a person. No report (it did not compile, a tool is missing), clauses that were never exercised or are blocked, and failures of other
+intents are not red. The record's `red` lists the violated clauses and those that hold already. When `accept` passes later in the run, each clause
+that was red has to pass too. Projects without acceptance `skip` both checks.
+
+`accept` is also compared with what earlier runs verified: per requirement file, with the last passed result on an ancestor commit. `coverage` in the
+record gives the denominator (`clauses`), `lost` (held before, not shown now: including clauses the report no longer has, and files whose bindings
+were deleted), `new_unproven`, `not_checked` (requirement files this run did not look at, with the commit they were last verified on) and
+`first_time`. Losses are reported; `coverage: no-loss` on the check makes them fail it.
 
 A check can take over an earlier result instead of running (PDR-015, PDR-017). It is off unless the check declares it:
 

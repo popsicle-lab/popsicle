@@ -1,0 +1,99 @@
+# Bindings of products/cli-ux/intents/pack.intent; the functions are in src/pack.rs.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/pack.intent"
+adapter = "rust-cargo"
+target = "."
+name = "pack"
+
+[types.PackLock]
+construct = "accept::pack::PackLock { run_started: {runStarted}, locked: {locked}, selected: {selected}, installed: {installed}, content_matches: {contentMatches}, complete: {complete}, used: {used} }"
+
+[state."PackLock.runStarted"]
+read = "{self}.run_started"
+
+[state."PackLock.locked"]
+read = "{self}.locked"
+
+[state."PackLock.selected"]
+read = "{self}.selected"
+
+[state."PackLock.installed"]
+read = "{self}.installed"
+
+[state."PackLock.contentMatches"]
+read = "{self}.content_matches"
+
+[state."PackLock.complete"]
+read = "{self}.complete"
+
+[state."PackLock.used"]
+read = "{self}.used"
+
+[types.PackUse]
+construct = "accept::pack::PackUse { locked_by_open_run: {lockedByOpenRun}, is_default: {isDefault}, installed: {installed} }"
+
+[state."PackUse.lockedByOpenRun"]
+read = "{self}.locked_by_open_run"
+
+[state."PackUse.isDefault"]
+read = "{self}.is_default"
+
+[state."PackUse.installed"]
+read = "{self}.installed"
+
+[types.WorkOrder]
+construct = "accept::pack::WorkOrder { has_step: {hasStep}, text_given: {textGiven}, goal_given: {goalGiven}, bounds_given: {boundsGiven}, version_recorded: {versionRecorded} }"
+
+[state."WorkOrder.hasStep"]
+read = "{self}.has_step"
+
+[state."WorkOrder.textGiven"]
+read = "{self}.text_given"
+
+[state."WorkOrder.goalGiven"]
+read = "{self}.goal_given"
+
+[state."WorkOrder.boundsGiven"]
+read = "{self}.bounds_given"
+
+[state."WorkOrder.versionRecorded"]
+read = "{self}.version_recorded"
+
+[types.IssueText]
+construct = "accept::pack::IssueText { present: {present}, description: {description}, key: {key}, linked_tasks: {linkedTasks}, runs: {runs} }"
+
+[state."IssueText.present"]
+read = "{self}.present"
+
+[state."IssueText.description"]
+read = "{self}.description"
+
+[state."IssueText.key"]
+read = "{self}.key"
+
+[state."IssueText.linkedTasks"]
+read = "{self}.linked_tasks"
+
+[state."IssueText.runs"]
+read = "{self}.runs"
+
+[ops.LockPack]
+call = "accept::pack::lock(&mut {p})"
+reject_signal = "err:accept::Rejected"
+
+[ops.OpenLockedPack]
+call = "accept::pack::open_locked(&mut {p})"
+reject_signal = "err:accept::Rejected"
+
+[ops.RemovePack]
+call = "accept::pack::remove(&mut {u})"
+reject_signal = "err:accept::Rejected"
+
+[ops.DeliverStep]
+call = "accept::pack::deliver(&mut {w})"
+reject_signal = "err:accept::Rejected"
+
+[ops.EditIssue]
+call = "accept::pack::edit(&mut {i}, {newDescription})"
+reject_signal = "err:accept::Rejected"

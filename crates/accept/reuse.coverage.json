@@ -1,0 +1,5 @@
+{
+  "reuse::tests::a_unit_without_a_result_makes_the_check_run": [
+    "ReuseCheckResultOnSameCommit/covered"
+  ]
+}

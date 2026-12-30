@@ -18,12 +18,21 @@ keywords:
 boundary: delivery
 
 stages:
+  - name: red
+    guide: acceptance-verifier
+    description: >-
+      先红：为本次要实现的 intent 写好或更新验收绑定，以及让它能编译的空实现，还不改行为。
+      引擎执行 accept-red，按子句确认目标行为此刻确实不符合；编译失败、环境错误、空测试都不算。
+    depends_on: []
+    gate:
+      - check: accept-red
+
   - name: implement
     skill: shadow-implementer
     description: >-
       读 products/<slice>/intents/* + ADR § File Manifest + 已有 crates/<slice>/，
       实现/补齐 in-shadow 代码与 intent_properties 覆盖表。可多轮迭代。
-    depends_on: []
+    depends_on: [red]
 
   - name: equivalence
     skill: equivalence-baseline
@@ -34,6 +43,8 @@ stages:
     gate:
       # 机验轴（P4/H6）：realized_by 目标追溯必须可解析，auto 也不可绕。
       - check: spec
+      # 红灯阶段里被违反的子句此时必须转绿（PDR-022）。
+      - check: accept
 
   - name: cutover
     promotes: true

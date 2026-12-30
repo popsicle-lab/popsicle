@@ -60,6 +60,15 @@ pub struct CheckRecord {
     /// the check's verdict; this is how much was proven.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acceptance: Option<Acceptance>,
+    /// The same clause by clause (PDR-022).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clauses: Option<EvidenceFile>,
+    /// A red step: what it showed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub red: Option<crate::quality::RedProof>,
+    /// Compared with what earlier runs verified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<crate::quality::CoverageChange>,
     /// Configuration and product the result holds for (PDR-015).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<String>,
@@ -370,6 +379,9 @@ pub(crate) fn new_record(ctx: &GateContext, name: &str) -> CheckRecord {
         log: None,
         evidence: None,
         acceptance: None,
+        clauses: None,
+        red: None,
+        coverage: None,
         fingerprint: None,
         scope: Vec::new(),
         environment: None,
@@ -429,6 +441,7 @@ pub(crate) fn take_over(
     if let [only] = sources.as_slice() {
         record.evidence = only.evidence.clone();
         record.acceptance = only.acceptance.clone();
+        // `clauses` stays with the run that has the file (`quality`).
     }
     record.reused_from = sources;
     record.status = "passed".into();
@@ -521,8 +534,17 @@ pub(crate) fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
     record.log = Some(log_rel.clone());
     record.exit_code = output.status.code();
     let acceptance = acceptance_in(&evidence_dir, &reports_before);
-    if let Ok(acceptance) = &acceptance {
-        record.acceptance = acceptance.clone();
+    if let Ok(Some((summary, clauses))) = &acceptance {
+        record.acceptance = Some(summary.clone());
+        let rel = format!("{}/{name}.clauses.json", ctx.evidence_dir());
+        let path = ctx.root.join(&rel);
+        let written = serde_json::to_vec(clauses)
+            .map_err(|e| e.to_string())
+            .and_then(|json| std::fs::write(&path, json).map_err(|e| e.to_string()));
+        if let Err(e) = written {
+            return done(record, "failed", format!("cannot write {rel}: {e}"));
+        }
+        record.clauses = sha256_file(&path).map(|sha256| EvidenceFile { path: rel, sha256 });
     }
 
     if !output.status.success() {
@@ -580,7 +602,7 @@ pub(crate) fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
         }
     }
     let acceptance = match acceptance {
-        Ok(a) => a,
+        Ok(a) => a.map(|(summary, _)| summary),
         Err(e) => return done(record, "failed", format!("exit 0 but {e}")),
     };
     let mut detail = match not_reusable.filter(|_| reuse) {

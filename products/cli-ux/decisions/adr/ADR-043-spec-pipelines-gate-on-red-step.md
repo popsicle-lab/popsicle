@@ -1,6 +1,7 @@
 # ADR-043 · 规约流水线以红灯一步 `accept-red` 为门禁
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: PDR-022（红灯移到交付流水线，由引擎按子句判定）
 > **Date**: 2026-12-07
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-1（platform-refactor run 01M967367GM3RH2RWFBWM092PJ）

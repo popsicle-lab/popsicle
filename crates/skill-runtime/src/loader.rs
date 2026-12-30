@@ -219,9 +219,20 @@ pub struct PipelineStageDef {
     /// the pinned commit must rebase first.
     #[serde(default)]
     pub promotes: bool,
+    /// A skill whose instructions the stage follows without producing its
+    /// document.
+    #[serde(default)]
+    pub guide: Option<String>,
 }
 
 impl PipelineStageDef {
+    /// Skills whose instructions the stage needs.
+    pub fn instruction_skills(&self) -> Vec<&str> {
+        let mut out = self.skill_names();
+        out.extend(self.guide.as_deref().filter(|g| !out.contains(g)));
+        out
+    }
+
     /// Skill names for this stage (normalizes `skill` vs `skills`).
     pub fn skill_names(&self) -> Vec<&str> {
         if !self.skills.is_empty() {

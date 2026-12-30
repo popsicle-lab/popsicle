@@ -1,0 +1,90 @@
+# Bindings of products/cli-ux/intents/machine.intent; the functions are in src/machine.rs.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/machine.intent"
+adapter = "rust-cargo"
+target = "."
+name = "machine"
+
+[enums.Acceptance]
+variant = "accept::machine::State::{variant}"
+
+[types.Machine]
+construct = "accept::machine::Machine { records: {records}, name: {name}, acceptance: {acceptance}, linked_projects: {linkedProjects}, running_tasks: {runningTasks}, online: {online} }"
+
+[state."Machine.records"]
+read = "{self}.records"
+
+[state."Machine.name"]
+read = "{self}.name"
+
+[state."Machine.acceptance"]
+read = "{self}.acceptance"
+
+[state."Machine.linkedProjects"]
+read = "{self}.linked_projects"
+
+[state."Machine.runningTasks"]
+read = "{self}.running_tasks"
+
+[state."Machine.online"]
+read = "{self}.online"
+
+[types.Offer]
+construct = "accept::machine::Offer { linked: {linked}, granted: {granted} }"
+
+[state."Offer.linked"]
+read = "{self}.linked"
+
+[state."Offer.granted"]
+read = "{self}.granted"
+
+[types.Budget]
+construct = "accept::machine::Budget { slots: {slots}, used: {used}, exclusive_free: {exclusiveFree}, compatible: {compatible}, reservations: {reservations} }"
+
+[state."Budget.slots"]
+read = "{self}.slots"
+
+[state."Budget.used"]
+read = "{self}.used"
+
+[state."Budget.exclusiveFree"]
+read = "{self}.exclusive_free"
+
+[state."Budget.compatible"]
+read = "{self}.compatible"
+
+[state."Budget.reservations"]
+read = "{self}.reservations"
+
+[ops.RegisterMachine]
+call = "accept::machine::register(&mut {m})"
+reject_signal = "err:accept::Rejected"
+
+[ops.RenameMachine]
+call = "accept::machine::rename(&mut {m}, {newName})"
+reject_signal = "err:accept::Rejected"
+
+[ops.PauseMachine]
+call = "accept::machine::pause(&mut {m})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ResumeMachine]
+call = "accept::machine::resume(&mut {m})"
+reject_signal = "err:accept::Rejected"
+
+[ops.RetireMachine]
+call = "accept::machine::retire(&mut {m})"
+reject_signal = "err:accept::Rejected"
+
+[ops.OfferMachineToProject]
+call = "accept::machine::offer(&mut {m}, &mut {o})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ReserveMachine]
+call = "accept::machine::reserve(&{m}, &{o}, &mut {b}, {cost})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ReleaseReservation]
+call = "accept::machine::release(&mut {b}, {cost}, {held})"
+reject_signal = "err:accept::Rejected"

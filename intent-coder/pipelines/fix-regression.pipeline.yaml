@@ -13,12 +13,21 @@ keywords:
 boundary: delivery
 
 stages:
+  - name: red
+    guide: acceptance-verifier
+    description: >-
+      先红：为本次要实现的 intent 写好或更新验收绑定，以及让它能编译的空实现，还不改行为。
+      引擎执行 accept-red，按子句确认目标行为此刻确实不符合；编译失败、环境错误、空测试都不算。
+    depends_on: []
+    gate:
+      - check: accept-red
+
   - name: implement
     skill: shadow-implementer
     description: >-
       Reproduce the bug, implement the fix, and add a regression test that
       fails before the fix and passes after.
-    depends_on: []
+    depends_on: [red]
     requires_approval: false
     gate:
       - check: unit
