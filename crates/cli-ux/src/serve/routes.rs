@@ -9,6 +9,9 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 
+use storage::machines::Acceptance;
+
+use crate::machine::MachineAction;
 use crate::{AdminCommand, CliError, Command, OutputFormat};
 
 /// Every route: `(method, path template)`; `openapi.yaml` must list exactly these.
@@ -20,6 +23,13 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/projects"),
     ("DELETE", "/v1/projects/{name}"),
     ("POST", "/v1/projects/default"),
+    ("GET", "/v1/machines"),
+    ("POST", "/v1/machines"),
+    ("GET", "/v1/machines/{id}"),
+    ("POST", "/v1/machines/{id}/name"),
+    ("POST", "/v1/machines/{id}/acceptance"),
+    ("POST", "/v1/machines/{id}/project"),
+    ("DELETE", "/v1/machines/{id}/project"),
     ("GET", "/v1/issues"),
     ("POST", "/v1/issues"),
     ("GET", "/v1/issues/{key}"),
@@ -267,6 +277,35 @@ pub fn resolve(
             name: name.to_string(),
             purge: q("purge").as_deref() == Some("true"),
         }),
+        ("GET", ["v1", "machines"]) => C(Command::Machine(MachineAction::List)),
+        ("POST", ["v1", "machines"]) => C(Command::Machine(MachineAction::Register {
+            name: s(body, "name"),
+        })),
+        ("GET", ["v1", "machines", id]) => C(Command::Machine(MachineAction::Show {
+            machine: Some(id.to_string()),
+        })),
+        ("POST", ["v1", "machines", id, "name"]) => C(Command::Machine(MachineAction::Rename {
+            machine: Some(id.to_string()),
+            name: req(body, "name")?,
+        })),
+        ("POST", ["v1", "machines", id, "acceptance"]) => {
+            let state = req(body, "state")?;
+            C(Command::Machine(MachineAction::SetAcceptance {
+                machine: Some(id.to_string()),
+                acceptance: Acceptance::parse(&state).ok_or_else(|| {
+                    bad_request("state", "`state` is accepting, paused or retired")
+                })?,
+                reason: s(body, "reason"),
+            }))
+        }
+        ("POST", ["v1", "machines", id, "project"]) => C(Command::Machine(MachineAction::Link {
+            machine: Some(id.to_string()),
+        })),
+        ("DELETE", ["v1", "machines", id, "project"]) => {
+            C(Command::Machine(MachineAction::Unlink {
+                machine: Some(id.to_string()),
+            }))
+        }
         ("GET", ["v1", "issues"]) => C(Command::IssueList),
         ("POST", ["v1", "issues"]) => C(Command::IssueCreate {
             issue_type: req(body, "type")?,
@@ -492,6 +531,36 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
             },
             Value::Null,
         ),
+        Command::Machine(action) => {
+            let at = |machine: &Option<String>, rest: &str| {
+                let id = machine.as_deref().unwrap_or(crate::machine::LOCAL);
+                format!("/v1/machines/{}{rest}", enc(id))
+            };
+            let (method, path, body) = match action {
+                MachineAction::List => ("GET", "/v1/machines".into(), Value::Null),
+                MachineAction::Register { name } => {
+                    ("POST", "/v1/machines".into(), json!({ "name": name }))
+                }
+                MachineAction::Show { machine } => ("GET", at(machine, ""), Value::Null),
+                MachineAction::Rename { machine, name } => {
+                    ("POST", at(machine, "/name"), json!({ "name": name }))
+                }
+                MachineAction::Link { machine } => ("POST", at(machine, "/project"), Value::Null),
+                MachineAction::Unlink { machine } => {
+                    ("DELETE", at(machine, "/project"), Value::Null)
+                }
+                MachineAction::SetAcceptance {
+                    machine,
+                    acceptance,
+                    reason,
+                } => (
+                    "POST",
+                    at(machine, "/acceptance"),
+                    json!({ "state": acceptance, "reason": reason }),
+                ),
+            };
+            (method, path, none(), body)
+        }
         Command::IssueList => ("GET", "/v1/issues".into(), none(), Value::Null),
         Command::IssueCreate {
             issue_type,
@@ -730,6 +799,6 @@ pub fn capabilities() -> Value {
         "edition": "personal",
         "api_version": "v1",
         "cli_version": env!("CARGO_PKG_VERSION"),
-        "features": ["issues", "runs", "claims", "sessions", "docs", "context", "notes", "products", "graph", "telemetry", "ws"],
+        "features": ["issues", "runs", "claims", "sessions", "docs", "context", "notes", "products", "graph", "telemetry", "ws", "machines"],
     })
 }

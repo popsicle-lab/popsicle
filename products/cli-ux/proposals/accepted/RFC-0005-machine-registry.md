@@ -32,7 +32,7 @@ flowchart LR
   M --> H["本机：系统标识、资源"]
 ```
 
-1. **登记库** `$POPSICLE_HOME/machines.db`（SQLite，WAL，写操作 `BEGIN IMMEDIATE`），两张表：
+1. **登记库** `$POPSICLE_HOME/machines.db`（SQLite，默认日志模式，写操作 `BEGIN IMMEDIATE`；不用 WAL，多个进程同时把新库切到 WAL 会直接报锁），两张表：
    `machines`（`id`、`host_key` 唯一、显示名、静态信息、管理状态与原因和时间、最近在线、观测值与观测时间）、
    `machine_projects`（`machine_id` + `workspace_id` 主键、项目名、关联时间）。
 2. **身份**：`host_key` 是系统机器标识加固定前缀后的 SHA-256——macOS `IOPlatformUUID`、Linux `/etc/machine-id`（或 `/var/lib/dbus/machine-id`）、

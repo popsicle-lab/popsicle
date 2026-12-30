@@ -21,6 +21,7 @@ pub fn needs_workspace(command: &Command) -> bool {
             | Command::Serve { .. }
             | Command::Guide { .. }
             | Command::Team(_)
+            | Command::Machine(_)
     )
 }
 
@@ -41,6 +42,9 @@ pub fn execute(command: Command, project: Option<&str>) -> Result<CommandRespons
     }
     if let Command::Team(action) = &command {
         return crate::team::execute(action, project);
+    }
+    if let Command::Machine(action) = &command {
+        return crate::machine::execute(action, project);
     }
     if !needs_workspace(&command) {
         return run_command_stateless(command);

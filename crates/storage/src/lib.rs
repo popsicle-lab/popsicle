@@ -1,10 +1,11 @@
 //! # storage
 //!
 //! Persistence: the SQLite state db (row-level transactions, ADR-033), workspace
-//! state-directory resolution (ADR-034), and row types shared with
+//! state-directory resolution (ADR-034), the machine registry (ADR-044), and row types shared with
 //! `artifact-system` / `skill-runtime`.
 
 mod document_row;
+pub mod machines;
 mod memory_store;
 pub mod ops;
 pub mod remote;

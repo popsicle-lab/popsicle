@@ -9,6 +9,7 @@ pub mod i18n;
 pub mod intent_cli;
 mod intent_coder_bundle;
 pub mod intent_coder_resolve;
+pub mod machine;
 mod pipeline_gate;
 mod pipeline_taxonomy;
 pub mod progress;
@@ -40,7 +41,7 @@ use storage::{DocumentRow, MemoryDocumentStore};
 /// PDR-001). Help must only advertise commands that `parse_args` accepts.
 pub const TOP_LEVEL_COMMANDS: &[&str] = &[
     "init", "doctor", "issue", "pipeline", "doc", "run", "session", "product", "context", "tool",
-    "admin", "project", "ui", "serve", "guide", "team",
+    "admin", "project", "ui", "serve", "guide", "team", "machine",
 ];
 
 /// Legacy commands PDR-001 marked "preserve" but that are not part of the
@@ -110,6 +111,8 @@ pub enum Command {
     },
     /// `team connect|status|sync|resolve|disconnect` (ADR-042).
     Team(crate::team::TeamAction),
+    /// `machine register|list|show|rename|link|unlink|pause|resume|retire` (ADR-044).
+    Machine(crate::machine::MachineAction),
     SessionList,
     SessionEnd {
         session: Option<String>,
@@ -679,6 +682,7 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
             })
         }
         "team" => parse_team(args),
+        "machine" => crate::machine::parse(args).map(Command::Machine),
         "session" if args.get(1).map(String::as_str) == Some("start") => {
             Ok(Command::SessionStart {
                 label: flag_value_or(args, "--label", ""),
@@ -924,6 +928,7 @@ fn project_remove_response(name: &str, purge: bool) -> Result<CommandResponse, C
     let mut fields = BTreeMap::from([("removed".into(), name.to_string())]);
     if purge {
         let state = global_config::purge_state_dir(&entry).map_err(global_err)?;
+        machine::forget_project(&storage::remote::config::workspace_id_of(&state))?;
         fields.insert("purged_state_dir".into(), state.display().to_string());
     }
     Ok(CommandResponse {
@@ -957,6 +962,10 @@ fn run_command_inner<D: CliDomain>(
         Command::Team(action) => {
             let root = domain.workspace_root()?.display().to_string();
             crate::team::execute(&action, Some(&root))
+        }
+        Command::Machine(action) => {
+            let root = domain.workspace_root()?.display().to_string();
+            crate::machine::execute(&action, Some(&root))
         }
         Command::Doctor { format } => domain.doctor(format),
         Command::Init { new_id } => {
@@ -1582,6 +1591,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "context [--product <p>] [--format md|json]",
     "serve [--port <p>] [--open]",
     "team connect <url> [--token <t>] | status | sync | resolve <path> --keep mine|theirs | disconnect",
+    "machine register [--name <n>] | list | show | rename <new-name> | link | unlink | pause [--reason <r>] | resume | retire [--reason <r>]",
     "run note --run <run_id> <text>",
     "pipeline release --run <run_id> --stage <stage>",
     "project list",
