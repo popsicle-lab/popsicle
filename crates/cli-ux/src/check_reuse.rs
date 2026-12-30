@@ -14,7 +14,7 @@ use crate::project_config::CheckBinding;
 use crate::workspace::{artifacts_rel, RunEvidence, RUNS_DIR};
 
 /// The red step of the spec pipelines: expected to fail, executed every time.
-const RED_CHECK: &str = "accept-red";
+pub(crate) const RED_CHECK: &str = "accept-red";
 
 /// An executed result a check took over.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -27,6 +27,8 @@ pub struct ReusedResult {
     pub evidence: Option<EvidenceFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acceptance: Option<crate::intent_artifacts::Acceptance>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clauses: Option<EvidenceFile>,
 }
 
 pub(crate) fn enabled(name: &str, binding: &CheckBinding) -> bool {
@@ -228,12 +230,13 @@ fn intact(
         finished_at: record.finished_at,
         evidence,
         acceptance: record.acceptance.clone(),
+        clauses: record.clauses.clone(),
     })
 }
 
 /// Records hold absolute paths of the machine that ran the check; evidence
 /// under the run's artifacts is looked up in this machine's state directory.
-fn evidence_path(ctx: &GateContext, run_id: &str, recorded: &str) -> PathBuf {
+pub(crate) fn evidence_path(ctx: &GateContext, run_id: &str, recorded: &str) -> PathBuf {
     let artifacts = artifacts_rel(run_id);
     match recorded.split_once(&format!("/{artifacts}")) {
         Some((_, rest)) => ctx.state_dir.join(artifacts).join(rest),

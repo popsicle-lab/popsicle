@@ -168,7 +168,7 @@ impl Pack {
     /// Every skill `pipeline` names has to be there: what a missing one
     /// declares would otherwise not be checked.
     pub fn require_skills_of(&self, pipeline: &PipelineDef) -> Result<(), WorkspaceError> {
-        for name in pipeline.stages.iter().flat_map(|s| s.skill_names()) {
+        for name in pipeline.stages.iter().flat_map(|s| s.instruction_skills()) {
             self.skill(name)?;
         }
         Ok(())

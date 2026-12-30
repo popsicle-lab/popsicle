@@ -1,0 +1,61 @@
+# Bindings of products/cli-ux/intents/artifacts.intent; the functions are in src/artifacts.rs.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/artifacts.intent"
+adapter = "rust-cargo"
+target = "."
+name = "artifacts"
+
+[types.AcceptanceEvidence]
+construct = "accept::artifacts::Evidence { reports: {reports}, supported: {supported}, command_passed: {commandPassed}, unproven: {unproven}, check_passed: {checkPassed}, unproven_shown: {unprovenShown} }"
+
+[state."AcceptanceEvidence.reports"]
+read = "{self}.reports"
+
+[state."AcceptanceEvidence.supported"]
+read = "{self}.supported"
+
+[state."AcceptanceEvidence.commandPassed"]
+read = "{self}.command_passed"
+
+[state."AcceptanceEvidence.unproven"]
+read = "{self}.unproven"
+
+[state."AcceptanceEvidence.checkPassed"]
+read = "{self}.check_passed"
+
+[state."AcceptanceEvidence.unprovenShown"]
+read = "{self}.unproven_shown"
+
+[types.SpecComparison]
+construct = "accept::artifacts::Comparison { tool_supported: {toolSupported}, tightened: {tightened}, undetermined: {undetermined}, tightened_listed: {tightenedListed}, undetermined_listed: {undeterminedListed}, described: {described} }"
+
+[state."SpecComparison.toolSupported"]
+read = "{self}.tool_supported"
+
+[state."SpecComparison.tightened"]
+read = "{self}.tightened"
+
+[state."SpecComparison.undetermined"]
+read = "{self}.undetermined"
+
+[state."SpecComparison.tightenedListed"]
+read = "{self}.tightened_listed"
+
+[state."SpecComparison.undeterminedListed"]
+read = "{self}.undetermined_listed"
+
+[state."SpecComparison.described"]
+read = "{self}.described"
+
+[ops.AcceptCheckNeedsKnownReport]
+call = "accept::artifacts::accept_check(&mut {e})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ReportUnprovenClauses]
+call = "accept::artifacts::report_unproven(&mut {e})"
+reject_signal = "err:accept::Rejected"
+
+[ops.DescribeSpecChanges]
+call = "accept::artifacts::describe_changes(&mut {c})"
+reject_signal = "err:accept::Rejected"

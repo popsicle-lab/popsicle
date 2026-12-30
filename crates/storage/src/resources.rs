@@ -91,7 +91,8 @@ pub struct Reservation {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Needs {
-    /// Slots it takes while it runs.
+    /// Slots it takes while it runs, at least one.
+    #[serde(deserialize_with = "at_least_one")]
     pub slots: u32,
     /// Names of things only one task on a machine may use at a time.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -109,6 +110,13 @@ pub struct Needs {
     /// Free disk space it needs before it starts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub disk_gb: Option<u64>,
+}
+
+fn at_least_one<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    match u32::deserialize(d)? {
+        0 => Err(serde::de::Error::custom("`slots` is a number from 1")),
+        n => Ok(n),
+    }
 }
 
 impl Default for Needs {
@@ -262,8 +270,7 @@ pub fn denials(machine: &Machine, needs: &Needs, workspace_id: &str, now: i64) -
     if machine.executor().is_none() {
         out.push(Denial::NoExecutor);
     }
-    // A task takes at least one slot; zero would run beside anything.
-    let cost = needs.slots.max(1);
+    let cost = needs.slots;
     if cost > machine.slots {
         out.push(Denial::TooLarge {
             needs: cost,
@@ -372,6 +379,12 @@ pub(crate) fn reserve_in(
     request: &Request,
     now: i64,
 ) -> Result<Result<Reservation, Denied>, WorkspaceError> {
+    if request.needs.slots == 0 {
+        // It would run beside anything without being counted.
+        return Err(WorkspaceError::InvalidState(
+            "a task takes at least one slot".into(),
+        ));
+    }
     let (mut fitting, denied): (Vec<_>, Denied) = load(tx)?
         .into_iter()
         .map(|m| {
@@ -394,7 +407,7 @@ pub(crate) fn reserve_in(
         pool: request.needs.pool.clone(),
         workspace_id: request.workspace_id.to_string(),
         holder: request.holder.to_string(),
-        slots: request.needs.slots.max(1),
+        slots: request.needs.slots,
         exclusive: request.needs.exclusive.clone(),
         acquired_at: now,
     };
@@ -707,11 +720,17 @@ mod tests {
     }
 
     #[test]
-    fn needs_with_unknown_keys_are_refused_and_zero_counts_as_one() {
+    fn needs_that_would_not_be_counted_are_refused() {
         assert!(serde_json::from_str::<Needs>(r#"{"slot": 3}"#).is_err());
-        let n: Needs = serde_json::from_str(r#"{"slots": 0}"#).unwrap();
+        assert!(serde_json::from_str::<Needs>(r#"{"slots": 0}"#).is_err());
         let (_home, mut r) = shared(1);
-        take(&mut r, "R1", "WA", &n).unwrap();
-        assert!(take(&mut r, "R2", "WA", &n).is_err());
+        let needs = need(0);
+        let request = Request {
+            id: "R1",
+            workspace_id: "WA",
+            holder: "a",
+            needs: &needs,
+        };
+        assert!(r.reserve(&request, NOW).is_err());
     }
 }

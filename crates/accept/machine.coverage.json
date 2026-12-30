@@ -1,0 +1,6 @@
+{
+  "machine::tests::slots_in_use_are_not_handed_out_again": [
+    "ReserveMachine/fits",
+    "ReserveMachine/within_budget"
+  ]
+}

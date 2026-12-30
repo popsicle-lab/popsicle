@@ -20,8 +20,11 @@ checks:
     reuse: same-commit
     environment: uname -sm && rustc --version && intent --version
   accept:
-    skip: 本仓库的需求还没有验收绑定
+    run: scripts/accept.sh {evidence_dir}
+    reuse: same-commit
+    environment: uname -sm && rustc --version && intent --version
+    coverage: no-loss
   accept-red:
-    skip: 本仓库的需求还没有验收绑定
+    run: scripts/accept.sh {evidence_dir} --expect fail
   contract:
     skip: 本仓库没有概念层

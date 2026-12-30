@@ -1,0 +1,8 @@
+{
+  "quality::tests::a_target_the_reports_do_not_have_is_not_red": [
+    "ProveRed/complete"
+  ],
+  "quality::tests::one_clause_that_stays_red_is_enough_to_refuse": [
+    "ConfirmGreen/all_green"
+  ]
+}

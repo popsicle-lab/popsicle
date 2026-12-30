@@ -1,5 +1,5 @@
 # CI (migrated from legacy/popsicle ci.yml, ADR-014).
-# `check`: fmt, clippy and the full cargo test suite (with the prebuilt intent-lang);
+# `check`: fmt, clippy, the full cargo test suite and the acceptance (with the prebuilt intent-lang);
 # `ui`: builds the web UI and embeds it into the CLI. The shell golden chain runs
 # locally via `make golden` / `make intent` (see Makefile).
 
@@ -51,6 +51,9 @@ jobs:
         env:
           # Tests that need `intent` must not skip silently in CI.
           POPSICLE_REQUIRE_INTENT: "1"
+
+      - name: Acceptance of our own requirements
+        run: make accept
 
   ui:
     name: Web UI

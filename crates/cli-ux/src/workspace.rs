@@ -377,7 +377,7 @@ impl LocalWorkspace {
             def.requires_approval.to_string(),
         );
         let mut skills = Vec::new();
-        for skill in def.skill_names() {
+        for skill in def.instruction_skills() {
             let loaded = pack.skill(skill)?;
             let dir = &loaded.source_dir;
             let text = packs::instructions(&pack, skill)?;
@@ -406,6 +406,7 @@ impl LocalWorkspace {
                     .collect::<Vec<_>>(),
                 "guards": loaded.guards,
                 "documents": docs,
+                "document_required": def.skill_names().contains(&skill),
             }));
         }
         out.insert(
@@ -435,7 +436,7 @@ impl LocalWorkspace {
             .map(|g| match g {
                 skill_runtime::GateSpec::Check(name) => match config.checks.get(name) {
                     Some(b) if b.skip.is_some() => serde_json::json!({"check": name, "skip": b.skip}),
-                    Some(b) => serde_json::json!({"check": name, "run": b.run, "evidence": b.evidence, "reuse": b.reuse, "scope": b.scope, "environment": b.environment, "background": b.background, "resources": b.resources}),
+                    Some(b) => serde_json::json!({"check": name, "run": b.run, "evidence": b.evidence, "reuse": b.reuse, "scope": b.scope, "environment": b.environment, "background": b.background, "coverage": b.coverage, "resources": b.resources}),
                     None => serde_json::json!({"check": name, "unbound": true}),
                 },
                 skill_runtime::GateSpec::Assert(a) => {
@@ -454,7 +455,7 @@ impl LocalWorkspace {
             "deliver".into(),
             serde_json::to_string(&delivery_steps(def, run_id)).unwrap_or_default(),
         );
-        for skill in def.skill_names() {
+        for skill in def.instruction_skills() {
             crate::telemetry_bridge::orchestration_span(
                 root,
                 run_id,
@@ -471,6 +472,40 @@ impl LocalWorkspace {
                     ),
                 ],
             );
+        }
+        Ok(out)
+    }
+
+    /// Intents the run's issue is about: the `related_intents` of its tasks.
+    fn target_intents(
+        &self,
+        run_id: &str,
+    ) -> Result<Vec<crate::intent_cli::IntentRef>, WorkspaceError> {
+        let Some(key) = self.issue_key_for_run(run_id) else {
+            return Ok(Vec::new());
+        };
+        let product = self.get_issue(&key)?.product_id;
+        let mut out = Vec::new();
+        for id in self
+            .list_issue_tasks(&key)?
+            .into_iter()
+            .filter_map(|l| l.task_id)
+        {
+            let task =
+                crate::workspace_readers::read_task(&self.workspace.root, &id, Some(&product))?;
+            let related: Vec<String> = task
+                .frontmatter
+                .get("related_intents")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            for r in related
+                .iter()
+                .filter_map(|r| crate::intent_cli::IntentRef::parse(r))
+            {
+                if !out.contains(&r) {
+                    out.push(r);
+                }
+            }
         }
         Ok(out)
     }
@@ -516,8 +551,12 @@ impl LocalWorkspace {
         let session = self.session(run_id)?;
         let idx = session.snapshot().current_stage_index as usize;
         let stage = session.pipeline.stages.get(idx);
-        let of_stage = stage.map(|s| s.skill_names()).unwrap_or_default();
-        let known = session.pipeline.stages.iter().flat_map(|s| s.skill_names());
+        let of_stage = stage.map(|s| s.instruction_skills()).unwrap_or_default();
+        let known = session
+            .pipeline
+            .stages
+            .iter()
+            .flat_map(|s| s.instruction_skills());
         let skill = match skill {
             Some(asked) => known.into_iter().find(|s| *s == asked).ok_or_else(|| {
                 WorkspaceError::NotFound(format!("skill {asked} in this run's pipeline"))
@@ -1336,7 +1375,7 @@ impl WorkspaceStore for LocalWorkspace {
             }
             if is_gate_only {
                 return Ok(format!(
-                    "run gate: `popsicle pipeline stage complete {stage} --run {run_id}`（本 stage 仅机验 gate，无 artifact）{gate_hint}"
+                    "run gate: `popsicle pipeline stage complete {stage} --run {run_id}`（本 stage 只有机验 gate，不需要文档）{gate_hint}"
                 ));
             }
             let approval_mode = load_project_config(&self.workspace.root)
@@ -1460,6 +1499,7 @@ impl LocalWorkspace {
                 finished,
                 no_reuse,
             };
+            let targets = self.target_intents(run_id)?;
             // Background checks first: while one has no result, running the
             // others here would only be repeated later.
             let project = crate::machine::project_name(&self.workspace.root);
@@ -1482,6 +1522,7 @@ impl LocalWorkspace {
                         .and_then(|name| settled.remove(name))
                         .unwrap_or_else(|| crate::gate::evaluate_one(&ctx, g))
                 })
+                .map(|r| crate::quality::judge(&ctx, &targets, &evidence, r))
                 .collect();
             // A background result is in the evidence once, however often the
             // stage is tried.

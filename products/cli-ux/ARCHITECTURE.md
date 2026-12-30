@@ -64,6 +64,8 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/queue.rs` · `process.rs` | 提交、调度进程、执行进程、专用检出、对账；`popsicle queue …` 与 `/v1/queue` | implemented（PDR-020）|
 | `crates/cli-ux/src/packs.rs` | 技能包仓库 `$POPSICLE_HOME/packs/`：安装、选择、run 锁、内容核对、团队同步、按节读取 | implemented（PDR-021）|
 | `crates/cli-ux/src/work_order.rs` | `pipeline next` 的文字形式；列表的逐行输出 | implemented（PDR-021）|
+| `crates/cli-ux/src/quality.rs` | 按子句判红、判绿、与祖先提交上的结果对比覆盖 | implemented（PDR-022）|
+| `crates/accept/` | popsicle 自己的验收：绑定与装配代码；`scripts/accept.sh` 执行，`scripts/accept-mutants.py` 植入错误 | implemented（PDR-022）|
 | `crates/cli-ux/src/check_reuse.rs` · `crates/cli-ux/src/gate.rs` `eval_check` | 门禁结果按提交复用：检查指纹、`scope` 单位、在全部 `runs/*.evidence.json` 里找可沿用的结果、按状态目录定位证据；执行前后核对 `HEAD` 与工作区；`environment` 输出或执行机器相同才沿用 | implemented（PDR-015、PDR-017）|
 | `crates/storage/src/machines.rs` | 机器登记库 `$POPSICLE_HOME/machines.db`：身份、资源观察、管理状态、项目关联；`refusals` 是唯一的可用判定 | implemented（ADR-044）|
 | `crates/cli-ux/src/machine.rs` | `popsicle machine …` 与 `/v1/machines` 的共同实现、JSON 与文字展示 | implemented（ADR-044）|

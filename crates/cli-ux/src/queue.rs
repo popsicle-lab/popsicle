@@ -204,6 +204,12 @@ pub fn finished_records(
         .collect())
 }
 
+/// Why a check cannot be a job: a job is tied to a commit.
+pub fn needs_commit(record: &CheckRecord) -> Option<&'static str> {
+    (record.dirty || record.commit.is_none())
+        .then_some("a background check runs on a commit: commit (or remove) your changes first")
+}
+
 fn work_for(
     ctx: &GateContext,
     name: &str,
@@ -300,10 +306,9 @@ pub fn settle(
     let mut registry = registry(&home)?;
     for (name, binding) in background {
         let mut record = gate::new_record(ctx, name);
-        if record.dirty || record.commit.is_none() {
+        if let Some(why) = needs_commit(&record) {
             record.status = "failed".into();
-            record.detail =
-                "a background check runs on a commit: commit (or remove) your changes first".into();
+            record.detail = why.into();
             reports.insert(
                 name.to_string(),
                 GateReport {
@@ -439,7 +444,7 @@ fn end_attempt(attempt: &Attempt) {
 /// Settle the attempts on this machine that ended without a word, ran out of
 /// time, or are to be canceled. Slots are only returned here once the
 /// attempt's processes are gone.
-fn reconcile(registry: &mut Registry, machine_id: &str) -> Result<(), WorkspaceError> {
+pub fn reconcile(registry: &mut Registry, machine_id: &str) -> Result<(), WorkspaceError> {
     for job in registry.open_jobs()? {
         let Some(attempt) = job
             .latest()

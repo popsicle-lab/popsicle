@@ -1,0 +1,85 @@
+# Bindings of products/cli-ux/intents/queue.intent; the functions are in src/queue.rs.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/queue.intent"
+adapter = "rust-cargo"
+target = "."
+name = "queue"
+
+[enums.AttemptState]
+variant = "accept::queue::State::{variant}"
+
+[types.Job]
+construct = "accept::queue::Job { records: {records}, attempts: {attempts}, state: {state}, canceled: {canceled}, slots_held: {slotsHeld}, cost: {cost} }"
+
+[state."Job.records"]
+read = "{self}.records"
+
+[state."Job.attempts"]
+read = "{self}.attempts"
+
+[state."Job.state"]
+read = "{self}.state"
+
+[state."Job.canceled"]
+read = "{self}.canceled"
+
+[state."Job.slotsHeld"]
+read = "{self}.slots_held"
+
+[state."Job.cost"]
+read = "{self}.cost"
+
+[types.Attempt]
+construct = "accept::queue::Attempt { is_latest: {isLatest}, has_outcome: {hasOutcome}, process_alive: {processAlive} }"
+
+[state."Attempt.isLatest"]
+read = "{self}.is_latest"
+
+[state."Attempt.hasOutcome"]
+read = "{self}.has_outcome"
+
+[state."Attempt.processAlive"]
+read = "{self}.process_alive"
+
+[types.Proof]
+construct = "accept::queue::Proof { job_passed: {jobPassed}, same_commit: {sameCommit}, same_configuration: {sameConfiguration}, worktree_clean: {worktreeClean}, accepted: {accepted} }"
+
+[state."Proof.jobPassed"]
+read = "{self}.job_passed"
+
+[state."Proof.sameCommit"]
+read = "{self}.same_commit"
+
+[state."Proof.sameConfiguration"]
+read = "{self}.same_configuration"
+
+[state."Proof.worktreeClean"]
+read = "{self}.worktree_clean"
+
+[state."Proof.accepted"]
+read = "{self}.accepted"
+
+[ops.SubmitCheck]
+call = "accept::queue::submit(&mut {j}, &{p})"
+reject_signal = "err:accept::Rejected"
+
+[ops.StartAttempt]
+call = "accept::queue::start(&mut {j})"
+reject_signal = "err:accept::Rejected"
+
+[ops.FinishAttempt]
+call = "accept::queue::finish(&mut {j}, &mut {a}, {passed})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ReconcileAttempt]
+call = "accept::queue::reconcile(&mut {j}, &mut {a})"
+reject_signal = "err:accept::Rejected"
+
+[ops.CancelJob]
+call = "accept::queue::cancel(&mut {j})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ProveWithJobResult]
+call = "accept::queue::prove(&mut {p})"
+reject_signal = "err:accept::Rejected"

@@ -142,7 +142,7 @@ fn workspace_workflow_smoke_passes() {
     // The bug pipeline gates on `unit` and `accept`; bind them for this workspace.
     let config = ws.join(".popsicle/project.yaml");
     let mut yaml = std::fs::read_to_string(&config).expect("project.yaml");
-    yaml.push_str("checks:\n  unit: {run: \"true\"}\n  accept: {skip: \"smoke workspace has no system under test\"}\n");
+    yaml.push_str("checks:\n  unit: {run: \"true\"}\n  accept: {skip: \"smoke workspace has no system under test\"}\n  accept-red: {skip: \"smoke workspace has no system under test\"}\n");
     std::fs::write(&config, yaml).expect("write project.yaml");
 
     let doctor = ok_in(&ws, &home, &["doctor", "--format", "json"]);
@@ -193,6 +193,11 @@ fn workspace_workflow_smoke_passes() {
     let next = ok_in(&ws, &home, &["pipeline", "next", "--run", &run_id]);
     assert!(next.contains("next:"));
 
+    ok_in(
+        &ws,
+        &home,
+        &["pipeline", "stage", "complete", "red", "--run", &run_id],
+    );
     let doc = ok_in(
         &ws,
         &home,

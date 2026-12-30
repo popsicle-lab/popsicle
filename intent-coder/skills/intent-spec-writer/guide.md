@@ -18,12 +18,11 @@ task 的 `related_intents`、决策文档的影响清单、验收行都用这个
 
 规约类流水线声明了 `boundary: spec`：本 run 改了任何 `*.intent.bind.toml`，阶段完成会被引擎拒绝。验收绑定由交付 run 的 `acceptance-verifier` 写。
 
-## 红灯一步
+## 红灯在交付阶段
 
-`intent-check` 阶段除 `spec`、`contract` 外还执行命名检查 `accept-red`：项目把它绑定到
-`intent accept run … --expect fail`，对已有绑定的 intent 生成验收测试并确认它们此刻全部失败。
-有测试已经通过时（报告的 `gate.unexpected_passes`），要么功能其实已存在、该走 `doc-retro-spec`，
-要么新写的子句没有约束到任何新行为，回到 `intent-spec` 收紧子句。
+规约 run 不能写绑定，所以红灯不在这里做：交付流水线的第一个阶段 `red` 先写绑定，再由引擎按子句确认新行为此刻确实不符合。
+写子句时就想好它要能被违反：如果现有实现已经满足，红灯会列出它“已经成立”，要么功能已存在、该走 `doc-retro-spec`，
+要么子句没有约束到新行为，需要收紧。
 
 ## 改写已有的 intent
 

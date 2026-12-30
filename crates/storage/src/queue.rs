@@ -286,7 +286,7 @@ pub fn plan(jobs: &[Job], machines: &[Machine], now: i64) -> Vec<(String, Vec<Wa
                 pool: None,
                 workspace_id: job.work.workspace_id.clone(),
                 holder: job.holder(),
-                slots: job.work.needs.slots.max(1),
+                slots: job.work.needs.slots,
                 exclusive: job.work.needs.exclusive.clone(),
                 acquired_at: now,
             });
@@ -670,15 +670,15 @@ impl Registry {
     pub fn request_cancel(&mut self, id: &str, now: i64) -> Result<Job, WorkspaceError> {
         let tx = self.queue_tx()?;
         let job = one(&tx, id)?;
-        if job.state == JobState::Done {
+        if job.outcome == Some(Outcome::Passed) {
             return Err(WorkspaceError::InvalidState(format!(
-                "job {id} is already finished"
+                "job {id} has passed already"
             )));
         }
         tx.execute(
             "UPDATE jobs SET cancel = 1,
-                 state = CASE state WHEN 'queued' THEN 'canceled' ELSE state END,
-                 outcome = CASE state WHEN 'queued' THEN 'canceled' ELSE outcome END,
+                 state = CASE state WHEN 'running' THEN state ELSE 'canceled' END,
+                 outcome = CASE state WHEN 'running' THEN outcome ELSE 'canceled' END,
                  finished_at = CASE state WHEN 'queued' THEN ?2 ELSE finished_at END
              WHERE id = ?1",
             params![id, now],

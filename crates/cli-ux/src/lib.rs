@@ -18,6 +18,7 @@ pub mod process;
 pub mod progress;
 pub mod project_config;
 pub mod project_context;
+pub mod quality;
 pub mod queue;
 pub mod serve;
 pub mod spec_changes;
@@ -1837,6 +1838,7 @@ fn one_stage_pipeline(name: &str) -> PipelineDef {
             requires_approval: false,
             gate: vec![],
             promotes: false,
+            guide: None,
         }],
         keywords: vec![],
         scale: None,
@@ -1858,6 +1860,7 @@ fn two_stage_pipeline() -> PipelineDef {
                 requires_approval: true,
                 gate: vec![],
                 promotes: false,
+                guide: None,
             },
             PipelineStageDef {
                 name: "next".into(),
@@ -1868,6 +1871,7 @@ fn two_stage_pipeline() -> PipelineDef {
                 requires_approval: false,
                 gate: vec![],
                 promotes: false,
+                guide: None,
             },
         ],
         keywords: vec![],

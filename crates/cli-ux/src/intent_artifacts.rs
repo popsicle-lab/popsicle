@@ -63,6 +63,94 @@ pub fn tool_of(artifact: &Value) -> String {
     )
 }
 
+/// What is known about one clause after a check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClauseState {
+    Passed,
+    Failed,
+    Unexercised,
+    Manual,
+    NoEvidence,
+    Unknown,
+    Blocked,
+    Skipped,
+}
+
+impl ClauseState {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Passed => "passed",
+            Self::Failed => "failed",
+            Self::Unexercised => "unexercised",
+            Self::Manual => "manual",
+            Self::NoEvidence => "no_evidence",
+            Self::Unknown => "unknown",
+            Self::Blocked => "blocked",
+            Self::Skipped => "skipped",
+        }
+    }
+
+    /// The state and, when it is not `passed`, the gap of a reported clause.
+    fn of(clause: &Value, version: u64) -> Option<Self> {
+        let gap = clause["gap"].as_str();
+        Some(match clause["status"].as_str()? {
+            "passed" if gap == Some("condition-unknown") => Self::Unknown,
+            "passed" => Self::Passed,
+            "failed" => Self::Failed,
+            "unexercised" => Self::Unexercised,
+            "manual-pending" if version == 1 || gap == Some("manual-by-decision") => Self::Manual,
+            "manual-pending" => Self::NoEvidence,
+            "blocked" => Self::Blocked,
+            "skipped" => Self::Skipped,
+            _ => return None,
+        })
+    }
+}
+
+/// One requirement file as a check found it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileClauses {
+    /// Binding files the results come from.
+    pub bindings: Vec<String>,
+    pub clauses: BTreeMap<String, ClauseState>,
+}
+
+/// Every clause a check reported, by requirement file (`<check>.clauses.json`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Clauses {
+    pub files: BTreeMap<String, FileClauses>,
+}
+
+impl Clauses {
+    pub fn merge(&mut self, other: Self) {
+        for (file, clauses) in other.files {
+            self.merge_file(file, clauses);
+        }
+    }
+
+    /// Several reports on one file: a failure anywhere counts, then a pass.
+    pub fn merge_file(&mut self, file: String, other: FileClauses) {
+        let mine = self.files.entry(file).or_default();
+        for binding in other.bindings {
+            if !mine.bindings.contains(&binding) {
+                mine.bindings.push(binding);
+            }
+        }
+        let rank = |s: ClauseState| match s {
+            ClauseState::Failed => 2,
+            ClauseState::Passed => 1,
+            _ => 0,
+        };
+        for (id, state) in other.clauses {
+            let known = mine.clauses.entry(id).or_insert(state);
+            if rank(state) > rank(*known) {
+                *known = state;
+            }
+        }
+    }
+}
+
 /// What a check's acceptance reports say, clause by clause. `None` is
 /// something the reports do not tell, which is not the same as zero.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -132,7 +220,7 @@ impl Acceptance {
         text
     }
 
-    fn add(&mut self, report: &Value) -> Result<(), String> {
+    fn add(&mut self, report: &Value) -> Result<FileClauses, String> {
         let version = version_of(report, ACCEPTANCE)?;
         let clauses = report["clauses"]
             .as_array()
@@ -170,6 +258,16 @@ impl Acceptance {
                 *total = Some(0);
             }
         }
+        let mut found = FileClauses {
+            bindings: report["sources"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|s| s["kind"] == "binding")
+                .filter_map(|s| Some(s["file"].as_str()?.to_string()))
+                .collect(),
+            ..Default::default()
+        };
         for clause in clauses {
             let gap = clause["gap"].as_str();
             if let Some(gap) = gap {
@@ -180,26 +278,28 @@ impl Acceptance {
                     *n += 1;
                 }
             };
-            match clause["status"].as_str().unwrap_or_default() {
-                "passed" if gap == Some("condition-unknown") => count(&mut self.unknown),
-                "passed" => self.passed += 1,
-                "failed" => self.failed += 1,
-                "unexercised" => count(&mut self.unexercised),
-                "manual-pending" if version == 1 || gap == Some("manual-by-decision") => {
-                    self.manual += 1
-                }
-                "manual-pending" => count(&mut self.no_evidence),
-                "blocked" => self.blocked += 1,
-                "skipped" => self.skipped += 1,
-                other => {
-                    return Err(format!(
-                        "clause {} has the unknown status `{other}`",
-                        clause["id"]
-                    ))
-                }
+            let state = ClauseState::of(clause, version).ok_or_else(|| {
+                format!(
+                    "clause {} has the unknown status `{}`",
+                    clause["id"],
+                    clause["status"].as_str().unwrap_or_default()
+                )
+            })?;
+            match state {
+                ClauseState::Passed => self.passed += 1,
+                ClauseState::Failed => self.failed += 1,
+                ClauseState::Unexercised => count(&mut self.unexercised),
+                ClauseState::Manual => self.manual += 1,
+                ClauseState::NoEvidence => count(&mut self.no_evidence),
+                ClauseState::Unknown => count(&mut self.unknown),
+                ClauseState::Blocked => self.blocked += 1,
+                ClauseState::Skipped => self.skipped += 1,
+            }
+            if let Some(id) = clause["id"].as_str() {
+                found.clauses.insert(id.to_string(), state);
             }
         }
-        Ok(())
+        Ok(found)
     }
 }
 
@@ -252,8 +352,11 @@ fn changed_at(meta: &std::fs::Metadata) -> i128 {
 
 /// The acceptance reports a check wrote into `dir` since `before`; `None`
 /// when it wrote none, an error when one cannot be understood.
-pub fn acceptance_in(dir: &Path, before: &Snapshot) -> Result<Option<Acceptance>, String> {
-    let mut total = Acceptance::default();
+pub fn acceptance_in(
+    dir: &Path,
+    before: &Snapshot,
+) -> Result<Option<(Acceptance, Clauses)>, String> {
+    let (mut total, mut clauses) = (Acceptance::default(), Clauses::default());
     for path in Snapshot::of(dir).written_since(before) {
         let report: Option<Value> = std::fs::read(&path)
             .ok()
@@ -261,11 +364,13 @@ pub fn acceptance_in(dir: &Path, before: &Snapshot) -> Result<Option<Acceptance>
         let Some(report) = report.filter(|r| r["kind"] == ACCEPTANCE) else {
             continue;
         };
-        total
+        let found = total
             .add(&report)
             .map_err(|e| format!("{}: {e}", path.display()))?;
+        let file = report["file"].as_str().unwrap_or("?").to_string();
+        clauses.merge_file(file, found);
     }
-    Ok((total.reports > 0).then_some(total))
+    Ok((total.reports > 0).then_some((total, clauses)))
 }
 
 #[cfg(test)]
@@ -388,8 +493,9 @@ mod tests {
             .unwrap()
             .set_modified(std::time::UNIX_EPOCH)
             .unwrap();
-        let a = acceptance_in(&d, &before).unwrap().unwrap();
+        let (a, clauses) = acceptance_in(&d, &before).unwrap().unwrap();
         assert_eq!((a.reports, a.failed), (2, 0));
+        assert!(clauses.files.values().all(|f| !f.bindings.is_empty()));
         let _ = std::fs::remove_dir_all(d);
     }
 }

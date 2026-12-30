@@ -4,7 +4,7 @@
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
 > **Last-Updated**: 2026-12-31
-> **Last-Decision-Ref**: PDR-021（PROJ-23 技能包全局管理、版本锁定与按步下发）
+> **Last-Decision-Ref**: PDR-022（PROJ-25 红灯位置、同一规则转绿与覆盖变化）
 
 ## 一行用途
 
@@ -35,7 +35,7 @@
 > 5 个旅程阶段的入口（v0.2 任务图）。具体 task 文件由 prd-writer 写到 `tasks/<stage>/` 下。
 
 - [Onboarding](tasks/onboarding/) — 初始化、从 Release 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（6 task）
-- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**（19 task）
+- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**（21 task）
 - [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（2 task）
 - [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**（5 task）
 - [Lifecycle](tasks/lifecycle/) — 旧命令裁剪与迁出确认、自举 provenance、大增量 pipeline（3 task）
@@ -52,6 +52,7 @@
 - [`intents/artifacts.intent`](intents/artifacts.intent) — 读取 intent-lang 工件：验收结论与规格变更（PDR-018）
 - [`intents/queue.intent`](intents/queue.intent) — 后台检查任务、尝试与结果（PDR-020）
 - [`intents/pack.intent`](intents/pack.intent) — 技能包锁定、工作单下发、issue 更正（PDR-021）
+- [`intents/quality.intent`](intents/quality.intent) — 红灯、转绿与覆盖变化（PDR-022）
 
 ## Committed Roadmap
 
@@ -80,6 +81,7 @@
 - PDR-019：构建资源——机器声明角色、工具与名额，检查声明需求与成本；执行器是通道，资源池只选机器；同一台机器一份预算，在一个事务里分配，不满足时给出全部原因（PROJ-19）。
 - PDR-020：后台检查与本机队列——检查写 `background: true` 后按固定提交在专用检出里执行，先来先跑、共用一份名额；断开会话不停，调度进程重启先对账，结果只写一次、只证明它跑过的提交；不接管 GitHub 工作流（PROJ-21）。
 - PDR-021：技能包与工作单——包在 `$POPSICLE_HOME/packs/` 统一安装、多版本保存，issue / 项目选择，run 开始时锁定版本与摘要；缺包或内容不符报错；`pipeline next` 直接给当前步骤正文；`issue edit` 更正描述，列表输出数组（PROJ-23）。
+- PDR-022：质量门禁——交付流水线先过 `red` 阶段，引擎按子句判定红灯，验收时核对当初红的子句已转绿；覆盖按需求文件与祖先提交上的基线逐条对比，`coverage: no-loss` 时变差即拦下；popsicle 自己的关键规则有真实验收（PROJ-25）。
 
 ## Open Questions
 - `sync` 不进 IDD 主路径；是否 hibernate 或独立 product 另开 PDR。

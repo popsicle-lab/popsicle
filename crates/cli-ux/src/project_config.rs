@@ -253,6 +253,10 @@ fn default_claim_ttl_minutes() -> u32 {
     30
 }
 
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+
 /// How a named check (`gate: - check: <name>`) runs in this project.
 ///
 /// ```yaml
@@ -302,6 +306,10 @@ pub struct CheckBinding {
     /// What it needs from a machine and how much of it (PDR-019).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resources: Option<storage::resources::Needs>,
+    /// What to do when clauses that earlier runs verified are not shown to
+    /// hold any more (PDR-022): `report` (default) or `no-loss`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub coverage: crate::quality::CoveragePolicy,
     /// Run it from the local queue instead of inside `stage complete`
     /// (PDR-020).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

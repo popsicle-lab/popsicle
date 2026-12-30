@@ -100,7 +100,7 @@ introduced it. Keep the behavior, the decision behind it, and the way to test it
 | Question | How Popsicle helps |
 |---|---|
 | Do the requirements conflict? | The spec workflow turns a user task into a decision record and a checkable `.intent` rule. [intent-lang](https://github.com/popsicle-lab/intent-lang) uses Z3 to look for contradictions in the modeled rules. |
-| Would a test catch the bug? | For new behavior, bind `accept-red` to check that the new acceptance tests fail **before** implementation. A test that already passes deserves a second look. |
+| Would a test catch the bug? | Delivery starts with a `red` stage: with `accept-red` bound, popsicle checks clause by clause that the new behavior is missing **before** implementation, and later that the same clauses pass. |
 | Does the implementation work? | The delivery workflow runs the project's `unit` and `accept` checks. For the CSV, test the actual header and the absence of data rows, not just the exit code. |
 | Can a reviewer verify the result? | `pipeline status` shows the recorded checks, commands, exit codes, and commits. Human approval is separate: even `auto` cannot turn a failed check into a pass. |
 

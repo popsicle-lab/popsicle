@@ -1,6 +1,6 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 新增 T-CU-0035 / T-CU-0036 / T-CU-0037（PDR-021，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
+> **Status**: 新增 T-CU-0038 / T-CU-0039（PDR-022，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
 > **Last-Updated**: 2026-12-31
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。
@@ -8,7 +8,7 @@
 | 旅程阶段 | 任务数 | 已实施 | 健康度 |
 |---|---|---|---|
 | `onboarding/` | 6 | 6 | 🟡 T-CU-0020 spec-ready |
-| `daily-ops/` | 19 | 7 | 🟡 T-CU-0019/0021 spec-ready |
+| `daily-ops/` | 21 | 7 | 🟡 T-CU-0019/0021 spec-ready |
 | `troubleshooting/` | 2 | 1 | 🟢 implemented |
 | `admin/` | 5 | 3 | 🟢 implemented |
 | `lifecycle/` | 3 | 3 | 🟢 implemented |
@@ -52,6 +52,8 @@
 | T-CU-0035 | admin | 统一安装、选择和升级技能包 | LockPack / OpenLockedPack / RemovePack（pack.intent） |
 | T-CU-0036 | daily-ops | 照工作单做完当前这一步 | DeliverStep（pack.intent） |
 | T-CU-0037 | daily-ops | 更正一个 issue 写错的内容 | EditIssue（pack.intent） |
+| T-CU-0038 | daily-ops | 先看到验收变红，再看到同一条规则变绿 | ProveRed / ConfirmGreen（quality.intent） |
+| T-CU-0039 | daily-ops | 看出这次改动让哪些规则不再被验证 | ReportCoverageChange / AcceptCoverage（quality.intent） |
 
 ## 命名约定
 
