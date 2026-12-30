@@ -1,0 +1,310 @@
+{
+  "kind": "intent.impact",
+  "schema_version": 2,
+  "tool": {
+    "name": "intent",
+    "version": "0.5.0",
+    "commit": "40a4c63"
+  },
+  "mode": "program",
+  "old": "crates/intent-lang-cli/tests/fixtures/protocol/diff-old",
+  "new": "crates/intent-lang-cli/tests/fixtures/protocol/diff-new",
+  "diff": {
+    "goals": [
+      {
+        "id": null,
+        "name": "余额不透支",
+        "kind": "guardrail",
+        "group": "资金安全",
+        "change": "modified",
+        "operations": [
+          "Upgrade",
+          "Withdraw"
+        ]
+      }
+    ],
+    "unclaimed_operations": [
+      "Freeze",
+      "Unfreeze"
+    ],
+    "changes": [
+      {
+        "kind": "removed",
+        "decl_kind": "intent",
+        "name": "Freeze",
+        "file": "accounts.intent",
+        "potentially_breaking": true,
+        "details": [
+          "- ensure: (a.frozen' == true)"
+        ],
+        "goals": []
+      },
+      {
+        "kind": "added",
+        "decl_kind": "intent",
+        "name": "Unfreeze",
+        "file": "accounts.intent",
+        "potentially_breaking": false,
+        "details": [
+          "+ ensure: (a.frozen' == false)"
+        ],
+        "goals": []
+      },
+      {
+        "kind": "modified",
+        "decl_kind": "intent",
+        "name": "Upgrade",
+        "file": "tiers.intent",
+        "potentially_breaking": true,
+        "details": [
+          "- require: (a.score >= 10)",
+          "- ensure: (a.tier' == Gold)",
+          "+ require: (a.points >= 10)",
+          "+ ensure: (a.tier' == GoldTier)"
+        ],
+        "goals": [
+          "余额不透支"
+        ],
+        "precondition": {
+          "direction": "undetermined",
+          "reason": {
+            "code": "fields-changed",
+            "message": "the old clauses use `a.score`, which the new version does not have; new there: `a.points`"
+          }
+        },
+        "postcondition": {
+          "direction": "equivalent"
+        },
+        "clauses": [
+          {
+            "change": "removed",
+            "id": "Upgrade/earned",
+            "clause_kind": "require",
+            "text": "(a.score >= 10)",
+            "else_reject": false,
+            "effect": "undetermined"
+          },
+          {
+            "change": "removed",
+            "id": "Upgrade/ensure[0]",
+            "clause_kind": "ensure",
+            "text": "(a.tier' == Gold)",
+            "else_reject": false,
+            "effect": "implied"
+          },
+          {
+            "change": "added",
+            "id": "Upgrade/earned",
+            "clause_kind": "require",
+            "text": "(a.points >= 10)",
+            "else_reject": false,
+            "effect": "undetermined"
+          },
+          {
+            "change": "added",
+            "id": "Upgrade/ensure[0]",
+            "clause_kind": "ensure",
+            "text": "(a.tier' == GoldTier)",
+            "else_reject": false,
+            "effect": "implied"
+          }
+        ],
+        "reject": {
+          "added": [],
+          "removed": []
+        },
+        "frame": {
+          "added": [],
+          "removed": [],
+          "unconstrained": []
+        }
+      },
+      {
+        "kind": "modified",
+        "decl_kind": "intent",
+        "name": "Withdraw",
+        "file": "accounts.intent",
+        "potentially_breaking": false,
+        "details": [
+          "- require: (a.balance >= amount) else reject",
+          "+ require: ((a.balance >= amount) && (amount > 0)) else reject",
+          "+ require: ((a.frozen == false) || (amount < 0)) else reject"
+        ],
+        "goals": [
+          "余额不透支"
+        ],
+        "precondition": {
+          "direction": "tighter",
+          "excluded": [
+            {
+              "path": "a.balance",
+              "pre": "-1",
+              "post": null
+            },
+            {
+              "path": "a.frozen",
+              "pre": "true",
+              "post": null
+            },
+            {
+              "path": "amount",
+              "pre": "-1",
+              "post": null
+            }
+          ]
+        },
+        "postcondition": {
+          "direction": "unchanged"
+        },
+        "clauses": [
+          {
+            "change": "removed",
+            "id": "Withdraw/funds",
+            "clause_kind": "require",
+            "text": "(a.balance >= amount)",
+            "else_reject": true,
+            "effect": "implied"
+          },
+          {
+            "change": "added",
+            "id": "Withdraw/funds",
+            "clause_kind": "require",
+            "text": "((a.balance >= amount) && (amount > 0))",
+            "else_reject": true,
+            "effect": "changes-behavior",
+            "example": [
+              {
+                "path": "a.balance",
+                "pre": "0",
+                "post": null
+              },
+              {
+                "path": "amount",
+                "pre": "0",
+                "post": null
+              }
+            ]
+          },
+          {
+            "change": "added",
+            "id": "Withdraw/open",
+            "clause_kind": "require",
+            "text": "((a.frozen == false) || (amount < 0))",
+            "else_reject": true,
+            "effect": "changes-behavior",
+            "example": [
+              {
+                "path": "a.frozen",
+                "pre": "true",
+                "post": null
+              },
+              {
+                "path": "amount",
+                "pre": "0",
+                "post": null
+              }
+            ]
+          }
+        ],
+        "reject": {
+          "added": [],
+          "removed": []
+        },
+        "frame": {
+          "added": [],
+          "removed": [],
+          "unconstrained": []
+        }
+      },
+      {
+        "kind": "modified",
+        "decl_kind": "goal",
+        "name": "余额不透支",
+        "file": "goals.intent",
+        "potentially_breaking": false,
+        "details": [
+          "+ realized_by: Upgrade"
+        ]
+      },
+      {
+        "kind": "modified",
+        "decl_kind": "type",
+        "name": "Account",
+        "file": "accounts.intent",
+        "potentially_breaking": false,
+        "details": [
+          "- field: score: Int",
+          "+ field: points: Int"
+        ]
+      },
+      {
+        "kind": "modified",
+        "decl_kind": "enum",
+        "name": "Tier",
+        "file": "accounts.intent",
+        "potentially_breaking": false,
+        "details": [
+          "- variant: Gold",
+          "+ variant: GoldTier"
+        ]
+      }
+    ],
+    "moved": [
+      {
+        "decl_kind": "intent",
+        "name": "Audit",
+        "from": "accounts.intent",
+        "to": "tiers.intent"
+      }
+    ],
+    "assumed_renames": [
+      {
+        "enum": "Tier",
+        "from": "Gold",
+        "to": "GoldTier"
+      }
+    ],
+    "summary": {
+      "added": 1,
+      "removed": 1,
+      "modified": 5,
+      "moved": 1,
+      "potentially_breaking": 2,
+      "operations": {
+        "compared": 2,
+        "equivalent": 0,
+        "undetermined": 1,
+        "undetermined_reasons": {
+          "fields-changed": 1
+        },
+        "precondition": {
+          "unchanged": 0,
+          "equivalent": 0,
+          "tighter": 1,
+          "looser": 0,
+          "stronger": 0,
+          "weaker": 0,
+          "mixed": 0,
+          "undetermined": 1
+        },
+        "postcondition": {
+          "unchanged": 1,
+          "equivalent": 1,
+          "tighter": 0,
+          "looser": 0,
+          "stronger": 0,
+          "weaker": 0,
+          "mixed": 0,
+          "undetermined": 0
+        },
+        "reject_added": 0,
+        "reject_removed": 0
+      },
+      "solver_queries": 10
+    }
+  },
+  "affected_goals": [
+    "余额不透支"
+  ],
+  "affected_coverages": []
+}

@@ -78,6 +78,13 @@ Without `--machine` the command acts on this machine. Records stay on the machin
   reports `rebase_required` and the promoting stage cannot complete until you rebase; after the rebase the engine
   reruns the `spec` check before completing it.
 
+- `popsicle product changes <product> [--base <commit>] [--head <commit>] [--run <run_id>] [--lang en|zh-cn]` — what the
+  product's requirements promise differently, as Markdown for a pull request: calls that may now be refused, promises that
+  got weaker, changes whose direction could not be determined and why, then what is accepted or promised in addition.
+  Default base: where the run started, else where the branch left the remote default branch; default head: the working tree.
+  `--format json` adds the `intent.impact` artifact; with `--run` it is kept among the run's evidence. Needs an intent-lang
+  that writes `intent.impact` version 2.
+
 ### Progress（ADR-037）
 
 - `popsicle context [--product <p>] [--format md|json]` — progress generated from the state db: active runs (stage,
@@ -158,6 +165,12 @@ checks:
                assert: {field: gate.verdict, op: "==", value: pass}}
   contract: {skip: "<reason this project has no concept layer yet>"}
 ```
+
+A check that writes `intent.acceptance_report` files into `{evidence_dir}` gets `acceptance` in its record: how many clauses
+hold, failed, were never exercised, are left to a person, have no evidence, are blocked or skipped, with the reports'
+schema versions, tools and own gate verdict (`policy`). `status` is the check's verdict; a lenient gate can pass with
+unproven clauses, and `detail` then says how many. `null` means the reports do not tell (version 1 has no word on exercised
+conditions). A report version popsicle does not know fails the check.
 
 `accept-red` gates the last stage of the spec pipelines (`feature-spec`, `feature-arch-spec`,
 `product-greenfield-spec`, `migration-slice-spec`): the acceptance tests generated before the

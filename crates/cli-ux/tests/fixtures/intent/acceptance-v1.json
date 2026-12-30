@@ -1,0 +1,70 @@
+{
+  "kind": "intent.acceptance_report",
+  "schema_version": 1,
+  "tool": {
+    "name": "intent",
+    "version": "0.4.0",
+    "commit": "0000000"
+  },
+  "file": "examples/acceptance/transfer.intent",
+  "sources": [
+    {
+      "kind": "binding",
+      "name": "python",
+      "file": "examples/acceptance/transfer.intent.bind.toml",
+      "adapter": "python-pytest",
+      "tests_run": 9,
+      "machine_clauses": 9,
+      "manual_items": 0
+    },
+    {
+      "kind": "external",
+      "name": "e2e",
+      "file": "crates/intent-lang-cli/tests/fixtures/protocol/coverage.json",
+      "format": "json",
+      "results": 1,
+      "untagged": 0
+    }
+  ],
+  "clauses": [
+    {
+      "id": "TransferSafe/active",
+      "status": "passed",
+      "scenarios": 2,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "scenarios": 2
+        }
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "name": "转账绝不能凭空创造或销毁资金",
+      "machine": {
+        "passed": 6,
+        "failed": 0,
+        "total": 6
+      },
+      "manual": {
+        "confirmed": 0,
+        "pending": 0
+      }
+    }
+  ],
+  "summary": {
+    "passed": 9,
+    "failed": 0,
+    "blocked": 0,
+    "skipped": 0,
+    "manual_pending": 0,
+    "tests_run": 9
+  },
+  "gate": {
+    "mode": "strict",
+    "expect": "pass",
+    "verdict": "pass"
+  }
+}

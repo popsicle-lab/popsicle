@@ -452,6 +452,20 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
+  /v1/products/{id}/changes:
+    get:
+      summary: "product changes：两个提交之间的规格变更（markdown 与 intent.impact 工件）"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: base, in: query, required: false, schema: {type: string}}
+        - {name: head, in: query, required: false, schema: {type: string}}
+        - {name: run, in: query, required: false, schema: {type: string}}
+        - {name: lang, in: query, required: false, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
   /v1/project/config:
     get:
       summary: "项目配置（PUT 为合并补丁）"

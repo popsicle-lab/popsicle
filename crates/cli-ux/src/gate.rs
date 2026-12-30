@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 use skill_runtime::{AssertGate, GateSpec, ManifestRecomputesGate};
 
 use crate::check_reuse::{self, ReusedResult};
+use crate::intent_artifacts::{acceptance_in, Acceptance, Snapshot};
 use crate::project_config::CheckBinding;
 
 /// One gate's verdict. `detail` carries recomputed evidence for the failure.
@@ -55,6 +56,10 @@ pub struct CheckRecord {
     pub log: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<EvidenceFile>,
+    /// What the acceptance reports the check wrote say (PDR-018). `status` is
+    /// the check's verdict; this is how much was proven.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acceptance: Option<Acceptance>,
     /// Configuration and product the result holds for (PDR-015).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<String>,
@@ -148,7 +153,7 @@ fn now() -> u64 {
         .unwrap_or(0)
 }
 
-fn git(root: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn git(root: &Path, args: &[&str]) -> Option<String> {
     Command::new("git")
         .args(args)
         .current_dir(root)
@@ -348,6 +353,7 @@ fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
         dirty,
         log: None,
         evidence: None,
+        acceptance: None,
         fingerprint: None,
         scope: Vec::new(),
         environment: None,
@@ -422,6 +428,7 @@ fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
             );
             if let [only] = sources.as_slice() {
                 record.evidence = only.evidence.clone();
+                record.acceptance = only.acceptance.clone();
             }
             record.reused_from = sources;
             return done(record, "passed", detail);
@@ -438,6 +445,7 @@ fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
             format!("cannot create {}: {e}", evidence_dir.display()),
         );
     }
+    let reports_before = Snapshot::of(&evidence_dir);
     let output = Command::new("sh")
         .arg("-c")
         .arg(&command)
@@ -458,6 +466,10 @@ fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
     let _ = std::fs::write(ctx.root.join(&log_rel), &log);
     record.log = Some(log_rel.clone());
     record.exit_code = output.status.code();
+    let acceptance = acceptance_in(&evidence_dir, &reports_before);
+    if let Ok(acceptance) = &acceptance {
+        record.acceptance = acceptance.clone();
+    }
 
     if !output.status.success() {
         let code = output.status.code().unwrap_or(-1);
@@ -513,10 +525,17 @@ fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
             }
         }
     }
-    let detail = match not_reusable.filter(|_| reuse) {
-        Some(why) => format!("exit 0; later runs cannot reuse this result: {why}"),
-        None => "exit 0".into(),
+    let acceptance = match acceptance {
+        Ok(a) => a,
+        Err(e) => return done(record, "failed", format!("exit 0 but {e}")),
     };
+    let mut detail = match not_reusable.filter(|_| reuse) {
+        Some(why) => format!("exit 0; later runs cannot reuse this result: {why}"),
+        None => "exit 0".to_string(),
+    };
+    if let Some(a) = acceptance.filter(|a| !a.expects_failure && a.unproven() > 0) {
+        detail.push_str(&format!("; {}", a.summary()));
+    }
     done(record, "passed", detail)
 }
 
@@ -907,6 +926,43 @@ mod tests {
         assert!(!r.passed);
         assert!(r.detail.contains("does not satisfy"), "{}", r.detail);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// `cli-ux/artifacts`: what the reports in the evidence directory say goes
+    /// into the record; a report that cannot be understood fails the check.
+    #[test]
+    fn acceptance_reports_are_read_from_the_evidence_directory() {
+        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/intent");
+        let run = |command: String| {
+            let root = tmp();
+            let binding = CheckBinding {
+                run: Some(command),
+                ..Default::default()
+            };
+            let checks = BTreeMap::from([("accept".to_string(), binding)]);
+            let report = eval_check(&ctx(&root, &checks), "accept");
+            let _ = std::fs::remove_dir_all(root);
+            report
+        };
+        let ok = run(format!(
+            "cp {fixtures}/conditions-lenient.json {{evidence_dir}}/orders.json"
+        ));
+        assert!(ok.passed, "{}", ok.detail);
+        assert!(ok.detail.contains("never exercised"), "{}", ok.detail);
+        let acceptance = ok.record.unwrap().acceptance.unwrap();
+        assert_eq!(acceptance.schema_versions, [2]);
+
+        let newer = run(format!(
+            "sed 's/\"schema_version\": 2/\"schema_version\": 9/' {fixtures}/pass.json > {{evidence_dir}}/orders.json"
+        ));
+        assert!(!newer.passed);
+        assert!(newer.detail.contains("version 9"), "{}", newer.detail);
+
+        let failed = run(format!(
+            "cp {fixtures}/fail.json {{evidence_dir}}/orders.json; exit 1"
+        ));
+        assert!(!failed.passed);
+        assert!(failed.record.unwrap().acceptance.unwrap().failed > 0);
     }
 
     #[test]

@@ -1,0 +1,212 @@
+{
+  "kind": "intent.acceptance_report",
+  "schema_version": 2,
+  "tool": {
+    "name": "intent",
+    "version": "0.5.0",
+    "commit": "4442fa2"
+  },
+  "file": "examples/acceptance/retention/retention.intent",
+  "sources": [
+    {
+      "kind": "binding",
+      "name": "python",
+      "file": "examples/acceptance/retention/retention.intent.bind.toml",
+      "adapter": "python-pytest",
+      "tests_run": 4,
+      "machine_clauses": 6,
+      "manual_items": 0
+    }
+  ],
+  "clauses": [
+    {
+      "id": "Reclaim/due",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 2,
+      "exercised": 1,
+      "condition": {
+        "branches": [
+          {
+            "condition": "((b.expired && (b.pinned == false)) && (b.failed == false))",
+            "status": "exercised",
+            "exercised": 1
+          }
+        ]
+      },
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 2,
+          "exercised": 1
+        }
+      ]
+    },
+    {
+      "id": "Reclaim/example[0]",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 1,
+          "exercised": 1
+        }
+      ]
+    },
+    {
+      "id": "Reclaim/failed_kept",
+      "status": "failed",
+      "detail": "clause Reclaim/failed_kept violated: (b.failed ==> (b.deleted' == false))",
+      "scenario": "exercises Reclaim/failed_kept",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 1,
+      "condition": {
+        "branches": [
+          {
+            "condition": "b.failed",
+            "status": "exercised",
+            "exercised": 1
+          }
+        ]
+      },
+      "sources": [
+        {
+          "source": "python",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 1,
+          "detail": "clause Reclaim/failed_kept violated: (b.failed ==> (b.deleted' == false))",
+          "scenario": "exercises Reclaim/failed_kept"
+        }
+      ]
+    },
+    {
+      "id": "Reclaim/frame",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 2,
+          "exercised": 2
+        }
+      ]
+    },
+    {
+      "id": "Reclaim/kept",
+      "status": "failed",
+      "detail": "clause Reclaim/kept violated: ((((b.expired == false) || b.pinned)) ==> (b.deleted' == false))",
+      "scenario": "exercises Reclaim/kept case 2",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 2,
+      "condition": {
+        "branches": [
+          {
+            "condition": "(b.expired == false)",
+            "status": "exercised",
+            "exercised": 1
+          },
+          {
+            "condition": "b.pinned",
+            "status": "exercised",
+            "exercised": 1
+          }
+        ]
+      },
+      "sources": [
+        {
+          "source": "python",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 2,
+          "detail": "clause Reclaim/kept violated: ((((b.expired == false) || b.pinned)) ==> (b.deleted' == false))",
+          "scenario": "exercises Reclaim/kept case 2"
+        }
+      ]
+    },
+    {
+      "id": "Reclaim/only_expired",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 2,
+      "exercised": 1,
+      "condition": {
+        "branches": [
+          {
+            "condition": "b.deleted'",
+            "status": "exercised",
+            "exercised": 1
+          }
+        ]
+      },
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 2,
+          "exercised": 1
+        }
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "name": "到期的备份要清理，被钉住或校验失败的绝不能删",
+      "machine": {
+        "passed": 2,
+        "failed": 2,
+        "total": 4
+      },
+      "manual": {
+        "confirmed": 0,
+        "pending": 0
+      }
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 2,
+    "unexercised": 0,
+    "blocked": 0,
+    "skipped": 0,
+    "manual_pending": 0,
+    "tests_run": 4,
+    "conditions": {
+      "clauses": 4,
+      "clauses_unexercised": 0,
+      "clauses_undetermined": 0,
+      "branches": 5,
+      "branches_exercised": 5,
+      "branches_unexercised": 0,
+      "branches_unreachable": 0,
+      "branches_contradictory": 0,
+      "branches_undetermined": 0,
+      "tests_added": 2
+    },
+    "gaps": {
+      "violated": 2
+    },
+    "intents_without_example": []
+  },
+  "gate": {
+    "mode": "strict",
+    "expect": "pass",
+    "verdict": "fail"
+  }
+}

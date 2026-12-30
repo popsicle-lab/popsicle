@@ -59,6 +59,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/products"),
     ("GET", "/v1/products/{id}/health"),
     ("POST", "/v1/products/{id}/pin"),
+    ("GET", "/v1/products/{id}/changes"),
     ("GET", "/v1/project/config"),
     ("PUT", "/v1/project/config"),
     ("GET", "/v1/project/context"),
@@ -417,6 +418,13 @@ pub fn resolve(
             product: id.to_string(),
             sha: s(body, "sha"),
         }),
+        ("GET", ["v1", "products", id, "changes"]) => C(Command::ProductChanges {
+            product: id.to_string(),
+            base: q("base"),
+            head: q("head"),
+            run_id: q("run"),
+            language: q("lang"),
+        }),
         ("GET", ["v1", "project", "config"]) => R(Read::ProjectConfig),
         ("PUT", ["v1", "project", "config"]) => R(Read::SaveProjectConfig {
             patch: body.clone(),
@@ -718,6 +726,26 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
             format!("/v1/products/{}/pin", enc(product)),
             none(),
             json!({ "sha": sha }),
+        ),
+        Command::ProductChanges {
+            product,
+            base,
+            head,
+            run_id,
+            language,
+        } => (
+            "GET",
+            format!("/v1/products/{}/changes", enc(product)),
+            [
+                ("base", base),
+                ("head", head),
+                ("run", run_id),
+                ("lang", language),
+            ]
+            .into_iter()
+            .filter_map(|(k, v)| Some((k.to_string(), v.clone()?)))
+            .collect(),
+            Value::Null,
         ),
         Command::Context { product } => (
             "GET",

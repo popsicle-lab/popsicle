@@ -1,0 +1,240 @@
+{
+  "kind": "intent.acceptance_report",
+  "schema_version": 2,
+  "tool": {
+    "name": "intent",
+    "version": "0.5.0",
+    "commit": "4442fa2"
+  },
+  "file": "docs/protocol/samples/acceptance/conditions/orders.intent",
+  "sources": [
+    {
+      "kind": "binding",
+      "name": "python",
+      "file": "docs/protocol/samples/acceptance/conditions/orders.intent.bind.toml",
+      "adapter": "python-pytest",
+      "tests_run": 4,
+      "machine_clauses": 7,
+      "manual_items": 0
+    }
+  ],
+  "clauses": [
+    {
+      "id": "Cancel/afterwards",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 4,
+      "exercised": 3,
+      "condition": {
+        "branches": [
+          {
+            "condition": "o.cancelled'",
+            "status": "exercised",
+            "exercised": 3
+          }
+        ]
+      },
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 4,
+          "exercised": 3
+        }
+      ]
+    },
+    {
+      "id": "Cancel/disagree",
+      "status": "unexercised",
+      "reason": "the clauses ask for incompatible outcomes whenever the condition holds",
+      "gap": "condition-contradictory",
+      "scenarios": 4,
+      "exercised": 0,
+      "condition": {
+        "branches": [
+          {
+            "condition": "((o.paid && o.shipped) && o.vip)",
+            "status": "contradictory",
+            "exercised": 0,
+            "reason": "the clauses ask for incompatible outcomes whenever the condition holds"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "source": "python",
+          "status": "unexercised",
+          "gap": "condition-contradictory",
+          "scenarios": 4,
+          "exercised": 0,
+          "reason": "the clauses ask for incompatible outcomes whenever the condition holds"
+        }
+      ]
+    },
+    {
+      "id": "Cancel/frame",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 4,
+      "exercised": 4,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 4,
+          "exercised": 4
+        }
+      ]
+    },
+    {
+      "id": "Cancel/impossible",
+      "status": "unexercised",
+      "reason": "the condition can never hold when every require holds",
+      "gap": "condition-unreachable",
+      "scenarios": 4,
+      "exercised": 0,
+      "condition": {
+        "branches": [
+          {
+            "condition": "(o.items < 0)",
+            "status": "unreachable",
+            "exercised": 0,
+            "reason": "the condition can never hold when every require holds"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "source": "python",
+          "status": "unexercised",
+          "gap": "condition-unreachable",
+          "scenarios": 4,
+          "exercised": 0,
+          "reason": "the condition can never hold when every require holds"
+        }
+      ]
+    },
+    {
+      "id": "Cancel/kept",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 4,
+      "exercised": 1,
+      "condition": {
+        "branches": [
+          {
+            "condition": "(o.paid && o.shipped)",
+            "status": "exercised",
+            "exercised": 1
+          }
+        ]
+      },
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 4,
+          "exercised": 1
+        }
+      ]
+    },
+    {
+      "id": "Cancel/one_branch",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 4,
+      "exercised": 1,
+      "condition": {
+        "branches": [
+          {
+            "condition": "o.vip",
+            "status": "exercised",
+            "exercised": 1
+          },
+          {
+            "condition": "(o.items < 1)",
+            "status": "unreachable",
+            "exercised": 0,
+            "reason": "the condition can never hold when every require holds"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 4,
+          "exercised": 1
+        }
+      ]
+    },
+    {
+      "id": "Cancel/unshipped",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 4,
+      "exercised": 3,
+      "condition": {
+        "branches": [
+          {
+            "condition": "(o.paid == false)",
+            "status": "exercised",
+            "exercised": 1
+          },
+          {
+            "condition": "(o.shipped == false)",
+            "status": "exercised",
+            "exercised": 2
+          }
+        ]
+      },
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 4,
+          "exercised": 3
+        }
+      ]
+    }
+  ],
+  "goals": [],
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "unexercised": 2,
+    "blocked": 0,
+    "skipped": 0,
+    "manual_pending": 0,
+    "tests_run": 4,
+    "conditions": {
+      "clauses": 6,
+      "clauses_unexercised": 2,
+      "clauses_undetermined": 0,
+      "branches": 8,
+      "branches_exercised": 5,
+      "branches_unexercised": 0,
+      "branches_unreachable": 2,
+      "branches_contradictory": 1,
+      "branches_undetermined": 0,
+      "tests_added": 2
+    },
+    "gaps": {
+      "condition-unreachable": 1,
+      "condition-contradictory": 1
+    },
+    "intents_without_example": [
+      "Cancel"
+    ]
+  },
+  "gate": {
+    "mode": "lenient",
+    "expect": "pass",
+    "verdict": "pass-with-pending"
+  }
+}
