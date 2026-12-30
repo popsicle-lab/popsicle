@@ -12,6 +12,7 @@
 | `popsicle.stage.complete` | `pipeline stage complete` |
 | `popsicle.doc.create` | `doc create` |
 | `popsicle.doc.check` | `doc check` |
+| `popsicle.check` | `stage complete` 执行或沿用的每个门禁检查（cli-ux PDR-015）：`popsicle.check.name`、`.status`、`.outcome`（`executed` / `reused`）、`.duration_s`、`.saved_s`（沿用省下的原耗时） |
 
 公共属性：`popsicle.run_id`、`popsicle.trace_id`（= run_id）、`popsicle.issue_key`、`popsicle.pipeline`、`popsicle.skill`（stage/doc）、`popsicle.duration_ms`（相邻事件间隔）。
 

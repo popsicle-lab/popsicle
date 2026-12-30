@@ -1,6 +1,6 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 新增 T-CU-0027（PDR-015，规格已定、待交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
+> **Status**: 新增 T-CU-0027（PDR-015，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
 > **Last-Updated**: 2026-12-30
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。
@@ -8,7 +8,7 @@
 | 旅程阶段 | 任务数 | 已实施 | 健康度 |
 |---|---|---|---|
 | `onboarding/` | 6 | 6 | 🟡 T-CU-0020 spec-ready |
-| `daily-ops/` | 14 | 7 | 🟡 T-CU-0019/0021/0027 spec-ready |
+| `daily-ops/` | 14 | 7 | 🟡 T-CU-0019/0021 spec-ready |
 | `troubleshooting/` | 1 | 1 | 🟢 implemented |
 | `admin/` | 1 | 1 | 🟢 implemented |
 | `lifecycle/` | 3 | 3 | 🟢 implemented |

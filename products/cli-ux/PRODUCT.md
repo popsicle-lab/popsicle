@@ -13,7 +13,7 @@
 ## 用户视角的入口（实现面 = 宣传面，ADR-011）
 
 - `popsicle init` / `doctor`：准备 workspace 并校验二进制/工作区来源。
-- `popsicle issue` / `pipeline`：完整生命周期（create/list/show/start/**close** · status/next/stage complete）；issue 类型默认管线全部 bundled（含最小 `fix-regression` 模板，ADR-012）；`--tasks` 关联 task、`--scope` 声明写入范围（ADR-036）；`stage complete` 还核对技能声明的落盘产物（`lands_at`，PDR 写进 `decisions/pdr/`、RFC 写进 `proposals/`、ADR 写进 `decisions/adr/`，须由本 run 写入，PDR-014）。
+- `popsicle issue` / `pipeline`：完整生命周期（create/list/show/start/**close** · status/next/stage complete）；issue 类型默认管线全部 bundled（含最小 `fix-regression` 模板，ADR-012）；`--tasks` 关联 task、`--scope` 声明写入范围（ADR-036）；`stage complete` 还核对技能声明的落盘产物（`lands_at`，PDR 写进 `decisions/pdr/`、RFC 写进 `proposals/`、ADR 写进 `decisions/adr/`，须由本 run 写入，PDR-014）；检查声明 `reuse: same-commit` 时沿用同一提交上已通过的结果并写明来源，`--no-reuse` 强制重跑（PDR-015）。
 - **工作流画像**（`workflow.profile` in `project.yaml`）：`daily-dev` / `migration` / `pm-spec-only` / `opc-full` 切换默认 pipeline 与审批模式（ADR-022）。
 - **网页 UI**（`popsicle ui`，PDR-009 / ADR-041）：首页是 agent 控制台（待我处理：待审批、门禁失败、需要 rebase、认领过期；各会话实时动态）；Runs 阶段时间线；Issues 列表与侧边预览；规约（task / intent / 决策）；⌘K 命令面板；workspace 切换器自动列出本机全部 workspace。网页里监控与审批，审批与 CLI `--confirm` 同一命令。
 - `popsicle doc`：生产、召回与**校验** stage artifact（create/list/show/**check**——frontmatter/实文/占位符/checkbox）。
