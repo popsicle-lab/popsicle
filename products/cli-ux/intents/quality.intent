@@ -1,0 +1,92 @@
+// Product: cli-ux
+// Domain: quality（红灯、转绿与覆盖变化）
+// Source: PDR-022
+
+type RedProof {
+  reports: Int           // 本次写出的验收报告数
+  targets: Int           // 目标 intent 数
+  targetsReported: Int   // 出现在报告里的目标 intent 数
+  violated: Int          // 被违反的目标子句数
+  manualOnly: Bool       // 目标子句全部由绑定写明留给人工
+  proven: Bool
+}
+
+type GreenProof {
+  redClauses: Int        // 红灯时被违反的子句数
+  nowPassing: Int        // 其中现在已通过的
+  accepted: Bool
+}
+
+type CoverageChange {
+  hasBaseline: Bool
+  clauses: Int           // 分母：两边都有的需求文件里现在还存在的子句
+  lost: Int              // 基线时通过、现在不再成立的子句，含报告里消失的
+  newUnproven: Int       // 新增但没证明的子句
+  lostShown: Int
+  newUnprovenShown: Int
+  blocksLoss: Bool       // 项目策略是 no-loss
+  accepted: Bool
+}
+
+@capability("质量门禁")
+goal "看得到同一条规则先红后绿，覆盖变差时不能悄悄放行" {
+  rationale: "环境出错也会红，删掉绑定也会让失败变少；总数看不出哪条规则真的被实现、哪条不再被验证"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "没有写出报告的红灯不通过；当初红的子句没转绿时验收失败；删除绑定后，对应子句列为不再成立"
+  realized_by: [ProveRed, ConfirmGreen, ReportCoverageChange, AcceptCoverage]
+}
+
+@source("PDR-022", section: "Decision 3 / Decision 4")
+@tobe
+@doc("红灯要有报告、目标全部在报告里，并且至少一条目标子句被违反；全部留给人工的除外")
+intent ProveRed(r: RedProof) {
+  modifies r.proven
+  require ran: r.reports > 0 else reject
+  require complete: r.targets >= 0 && r.targetsReported == r.targets else reject
+  require shown: r.violated > 0 || r.manualOnly else reject
+  ensure proven: r.proven' == true
+}
+example ProveRed "两个目标 intent，其中三条子句被违反" {
+  given:  { r.reports: 1, r.targets: 2, r.targetsReported: 2, r.violated: 3, r.manualOnly: false, r.proven: false }
+  expect: { r.proven': true }
+}
+
+@source("PDR-022", section: "Decision 6")
+@tobe
+@doc("当初红的每条子句都通过，验收才算通过")
+intent ConfirmGreen(g: GreenProof) {
+  modifies g.accepted
+  require all_green: g.redClauses >= 0 && g.nowPassing == g.redClauses else reject
+  ensure accepted: g.accepted' == true
+}
+example ConfirmGreen "三条红的都转绿" {
+  given:  { g.redClauses: 3, g.nowPassing: 3, g.accepted: false }
+  expect: { g.accepted': true }
+}
+
+@source("PDR-022", section: "Decision 9")
+@tobe
+@doc("有基线时，不再成立的与新增未证明的子句全部列出")
+intent ReportCoverageChange(c: CoverageChange) {
+  modifies c.lostShown, c.newUnprovenShown
+  require baseline: c.hasBaseline else reject
+  ensure lost: c.lostShown' == c.lost
+  ensure new_unproven: c.newUnprovenShown' == c.newUnproven
+}
+example ReportCoverageChange "删掉一份绑定后两条子句不再被验证" {
+  given:  { c.hasBaseline: true, c.clauses: 40, c.lost: 2, c.newUnproven: 1, c.lostShown: 0, c.newUnprovenShown: 0, c.blocksLoss: false, c.accepted: false }
+  expect: { c.lostShown': 2, c.newUnprovenShown': 1 }
+}
+
+@source("PDR-022", section: "Decision 11")
+@tobe
+@doc("策略为 no-loss 时，有不再成立的子句就不通过")
+intent AcceptCoverage(c: CoverageChange) {
+  modifies c.accepted
+  require allowed: !c.blocksLoss || !c.hasBaseline || c.lost == 0 else reject
+  ensure accepted: c.accepted' == true
+}
+example AcceptCoverage "没有变差，按 no-loss 通过" {
+  given:  { c.hasBaseline: true, c.clauses: 40, c.lost: 0, c.newUnproven: 1, c.lostShown: 0, c.newUnprovenShown: 1, c.blocksLoss: true, c.accepted: false }
+  expect: { c.accepted': true }
+}
