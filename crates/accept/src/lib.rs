@@ -14,6 +14,7 @@ pub mod coordination;
 pub mod external;
 pub mod machine;
 pub mod map;
+pub mod metrics;
 pub mod pack;
 pub mod quality;
 pub mod queue;

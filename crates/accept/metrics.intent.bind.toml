@@ -1,0 +1,114 @@
+# Bindings of products/cli-ux/intents/metrics.intent; the functions are in src/metrics.rs.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/metrics.intent"
+adapter = "rust-cargo"
+target = "."
+name = "metrics"
+
+[types.Tally]
+construct = "accept::metrics::Tally { executed: {executed}, reused: {reused}, not_run: {notRun}, counted_runs: {countedRuns}, counted_hits: {countedHits} }"
+
+[state."Tally.executed"]
+read = "{self}.executed"
+
+[state."Tally.reused"]
+read = "{self}.reused"
+
+[state."Tally.notRun"]
+read = "{self}.not_run"
+
+[state."Tally.countedRuns"]
+read = "{self}.counted_runs"
+
+[state."Tally.countedHits"]
+read = "{self}.counted_hits"
+
+[types.FirstPass]
+construct = "accept::metrics::FirstPass { passed: {passed}, total: {total}, known: {known}, numerator: {numerator}, denominator: {denominator} }"
+
+[state."FirstPass.passed"]
+read = "{self}.passed"
+
+[state."FirstPass.total"]
+read = "{self}.total"
+
+[state."FirstPass.known"]
+read = "{self}.known"
+
+[state."FirstPass.numerator"]
+read = "{self}.numerator"
+
+[state."FirstPass.denominator"]
+read = "{self}.denominator"
+
+[types.Retry]
+construct = "accept::metrics::Retry { same_commit: {sameCommit}, clean: {clean}, rework: {rework}, unstable: {unstable} }"
+
+[state."Retry.sameCommit"]
+read = "{self}.same_commit"
+
+[state."Retry.clean"]
+read = "{self}.clean"
+
+[state."Retry.rework"]
+read = "{self}.rework"
+
+[state."Retry.unstable"]
+read = "{self}.unstable"
+
+[types.Comparison]
+construct = "accept::metrics::Comparison { same_kind: {sameKind}, versions_known: {versionsKnown}, older: {older}, newer: {newer}, compared: {compared} }"
+
+[state."Comparison.sameKind"]
+read = "{self}.same_kind"
+
+[state."Comparison.versionsKnown"]
+read = "{self}.versions_known"
+
+[state."Comparison.older"]
+read = "{self}.older"
+
+[state."Comparison.newer"]
+read = "{self}.newer"
+
+[state."Comparison.compared"]
+read = "{self}.compared"
+
+[types.Problem]
+construct = "accept::metrics::Problem { secrets: {secrets}, personal: {personal}, leaked: {leaked}, written: {written}, sent: {sent} }"
+
+[state."Problem.secrets"]
+read = "{self}.secrets"
+
+[state."Problem.personal"]
+read = "{self}.personal"
+
+[state."Problem.leaked"]
+read = "{self}.leaked"
+
+[state."Problem.written"]
+read = "{self}.written"
+
+[state."Problem.sent"]
+read = "{self}.sent"
+
+[ops.TallyChecks]
+call = "accept::metrics::tally(&mut {t})"
+reject_signal = "err:accept::Rejected"
+
+[ops.RateFirstPass]
+call = "accept::metrics::first_pass(&mut {f})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ClassifyRetry]
+call = "accept::metrics::retry(&mut {r})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ComparePacks]
+call = "accept::metrics::compare(&mut {c})"
+reject_signal = "err:accept::Rejected"
+
+[ops.PrepareProblem]
+call = "accept::metrics::prepare(&mut {p})"
+reject_signal = "err:accept::Rejected"
