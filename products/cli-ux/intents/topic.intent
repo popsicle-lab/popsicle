@@ -1,0 +1,150 @@
+// Product: cli-ux
+// Domain: topic（议题、依赖、工作目录单写与合验）
+// Source: PDR-023
+
+type Dependency {
+  wouldCycle: Bool       // 被依赖的 issue 已经直接或间接依赖它
+  known: Bool            // 两个 issue 都存在且不是同一个
+  recorded: Bool
+}
+
+type Work {
+  dependencies: Int      // 依赖的 issue 数
+  satisfied: Int         // 其中已关闭，或同议题且已待合验的
+  started: Bool
+  offered: Bool          // next 把它作为“做这个”给出
+  directoryFree: Bool    // 要写的目录空闲，或就在它自己手里
+}
+
+type Directory {
+  managed: Bool          // 引擎建的 worktree
+  heldBySelf: Bool       // 写入权在这个 run 手里
+  heldByOther: Bool
+  holders: Int           // 有写入权的 run 数
+}
+
+type Joint {
+  members: Int
+  waiting: Int           // 已待合验或已关闭的成员数
+  clean: Bool            // 工作区干净
+  executions: Int        // 合验检查执行的次数
+  verified: Bool         // 在当前提交上有结果
+}
+
+type Member {
+  allClausesHold: Bool   // 全部成员的目标子句都通过，且没有归不到成员的失败
+  sameCommit: Bool       // 合验的提交就是当前提交
+  completed: Bool
+  evidenceNamed: Bool    // 记录写明引用议题的哪次合验
+}
+
+@capability("议题交付")
+goal "几个 issue 合成一次交付：不提前做、不同时写、只合验一次、一个不过谁都不算完成" {
+  rationale: "先后只写在描述里时会提前动手；同一目录同时写会混在一起；逐个完整验收浪费机器，合验放过一个失败又等于没验"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "依赖没满足时 issue start 拒绝；同一目录第二个写入者被拒绝；三个成员只执行一次合验；其中一个不过时没有成员完成"
+  realized_by: [AddDependency, StartIssue, OfferNext, TakeDirectory, DeliverFromDirectory, VerifyTopic, CompleteMember]
+}
+
+@source("PDR-023", section: "Decision 2")
+@tobe
+@doc("会成环的依赖拒绝")
+intent AddDependency(d: Dependency) {
+  modifies d.recorded
+  require known: d.known else reject
+  require acyclic: !d.wouldCycle else reject
+  ensure recorded: d.recorded' == true
+}
+example AddDependency "B 依赖 A" {
+  given:  { d.wouldCycle: false, d.known: true, d.recorded: false }
+  expect: { d.recorded': true }
+}
+
+@source("PDR-023", section: "Decision 2 / Decision 8")
+@tobe
+@doc("依赖全部满足、目录可写时才能开始")
+intent StartIssue(w: Work) {
+  modifies w.started
+  require open: !w.started else reject
+  require satisfied: w.dependencies >= 0 && w.satisfied == w.dependencies else reject
+  require writable: w.directoryFree else reject
+  ensure started: w.started' == true
+}
+example StartIssue "两个依赖都满足" {
+  given:  { w.dependencies: 2, w.satisfied: 2, w.started: false, w.offered: true, w.directoryFree: true }
+  expect: { w.started': true }
+}
+
+@source("PDR-023", section: "Decision 6")
+@tobe
+@doc("next 只给现在能开始的 issue")
+intent OfferNext(w: Work) {
+  modifies w.offered
+  require open: !w.started else reject
+  require satisfied: w.dependencies >= 0 && w.satisfied == w.dependencies else reject
+  require writable: w.directoryFree else reject
+  ensure offered: w.offered' == true
+}
+example OfferNext "没有依赖、目录空闲" {
+  given:  { w.dependencies: 0, w.satisfied: 0, w.started: false, w.offered: false, w.directoryFree: true }
+  expect: { w.offered': true }
+}
+
+@source("PDR-023", section: "Decision 8 / Decision 9")
+@tobe
+@doc("目录空闲时取得写入权；被别人占用时，只有明确接手才转移；任何时候最多一个写入者")
+intent TakeDirectory(d: Directory, explicit: Bool) {
+  modifies d.heldBySelf, d.heldByOther, d.holders
+  require managed: d.managed else reject
+  require free: !d.heldByOther || explicit else reject
+  ensure held: d.heldBySelf' == true
+  ensure single: d.holders' == 1 && d.heldByOther' == false
+}
+example TakeDirectory "明确接手别人占用的目录" {
+  given:  { d.managed: true, d.heldBySelf: false, d.heldByOther: true, d.holders: 1, explicit: true }
+  expect: { d.heldBySelf': true, d.heldByOther': false, d.holders': 1 }
+}
+
+@source("PDR-023", section: "Decision 9")
+@tobe
+@doc("目录被别的 issue 接手后，旧工作单不能在这里交付")
+intent DeliverFromDirectory(d: Directory, m: Member) {
+  modifies m.completed
+  require current: !d.managed || !d.heldByOther else reject
+  ensure completed: m.completed' == true
+}
+example DeliverFromDirectory "写入权在自己手里" {
+  given:  { d.managed: true, d.heldBySelf: true, d.heldByOther: false, d.holders: 1, m.allClausesHold: true, m.sameCommit: true, m.completed: false, m.evidenceNamed: false }
+  expect: { m.completed': true }
+}
+
+@source("PDR-023", section: "Decision 13")
+@tobe
+@doc("成员都到了才合验，一次合验只执行一次")
+intent VerifyTopic(j: Joint) {
+  modifies j.executions, j.verified
+  require complete: j.members > 0 && j.waiting == j.members else reject
+  require clean: j.clean else reject
+  require needed: !j.verified else reject
+  ensure once: j.executions' == j.executions + 1
+  ensure verified: j.verified' == true
+}
+example VerifyTopic "三个成员合验一次" {
+  given:  { j.members: 3, j.waiting: 3, j.clean: true, j.executions: 0, j.verified: false }
+  expect: { j.executions': 1, j.verified': true }
+}
+
+@source("PDR-023", section: "Decision 14 / Decision 15")
+@tobe
+@doc("只有当前提交上全部通过，成员才完成，并写明引用的合验")
+intent CompleteMember(m: Member) {
+  modifies m.completed, m.evidenceNamed
+  require all_hold: m.allClausesHold else reject
+  require same_commit: m.sameCommit else reject
+  ensure completed: m.completed' == true
+  ensure named: m.evidenceNamed' == true
+}
+example CompleteMember "合验全部通过" {
+  given:  { m.allClausesHold: true, m.sameCommit: true, m.completed: false, m.evidenceNamed: false }
+  expect: { m.completed': true, m.evidenceNamed': true }
+}

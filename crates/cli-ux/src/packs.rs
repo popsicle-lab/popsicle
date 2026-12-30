@@ -26,7 +26,7 @@ use crate::intent_coder_bundle::{extract_embedded_intent_coder, EMBEDDED_INTENT_
 use crate::workspace::{artifacts_rel, Workspace};
 use crate::{CliError, CommandResponse};
 
-pub const USAGE: &str = "popsicle pack list | install <directory|git-url> [--ref <r>] | install --built-in | use <pack>[@<version|digest>] [--issue <KEY>] | use --built-in [--issue <KEY>] | update <pack> | remove <pack>@<version|digest>";
+pub const USAGE: &str = "popsicle pack list | install <directory|git-url> [--ref <r>] | install --built-in | use <pack>[@<version|digest>] [--issue <KEY> | --topic <id>] | use --built-in [--issue <KEY> | --topic <id>] | update <pack> | remove <pack>@<version|digest>";
 
 /// A pack kept in the repository itself (popsicle's own checkout).
 const LIVE_REL: &str = "intent-coder";
@@ -577,14 +577,30 @@ fn choice_path(ws: &Workspace, issue: Option<&str>) -> PathBuf {
     }
 }
 
-/// The pack new runs of `issue` get: the repository's own, the issue's, the
-/// project's, the one in the binary.
+fn topic_choice_path(ws: &Workspace, topic: &str) -> PathBuf {
+    ws.state
+        .join(SHARED_REL)
+        .join("topics")
+        .join(format!("{topic}.json"))
+}
+
+/// The pack new runs of `issue` get: the repository's own, the issue's, its
+/// topic's, the project's, the one in the binary.
 pub fn selected(ws: &Workspace, issue: Option<&str>) -> Result<Pack, WorkspaceError> {
     if let Some(pack) = live(&ws.root)? {
         return Ok(pack);
     }
     if let Some(key) = issue {
         if let Some(lock) = read_json::<Lock>(&choice_path(ws, Some(key)))? {
+            return open(ws, &lock);
+        }
+    }
+    if let Some(topic) = issue
+        .map(|key| crate::topics::of_issue(ws, key))
+        .transpose()?
+        .flatten()
+    {
+        if let Some(lock) = read_json::<Lock>(&topic_choice_path(ws, &topic.id))? {
             return open(ws, &lock);
         }
     }
@@ -641,6 +657,7 @@ pub enum PackAction {
         /// `None`: the pack in this binary.
         pack: Option<String>,
         issue: Option<String>,
+        topic: Option<String>,
     },
     Update {
         name: String,
@@ -657,7 +674,7 @@ pub fn parse(args: &[String]) -> Result<PackAction, CliError> {
     let sub = args.get(1).map(String::as_str).unwrap_or_default();
     let flags: &[&str] = match sub {
         "install" => &["--ref"],
-        "use" => &["--issue"],
+        "use" => &["--issue", "--topic"],
         _ => &[],
     };
     let (mut names, mut values, mut built_in) = (Vec::new(), BTreeMap::new(), false);
@@ -694,6 +711,7 @@ pub fn parse(args: &[String]) -> Result<PackAction, CliError> {
         "use" => PackAction::Use {
             pack: name,
             issue: values.remove("--issue"),
+            topic: values.remove("--topic"),
         },
         "update" => PackAction::Update {
             name: name.unwrap_or_default(),
@@ -964,14 +982,17 @@ pub fn run(action: &PackAction, ws: Option<&Workspace>) -> Result<CommandRespons
             );
             Ok(r)
         }
-        PackAction::Use { pack, issue } => {
+        PackAction::Use { pack, issue, topic } => {
             let ws = ws.ok_or_else(|| problem("run it inside a popsicle workspace"))?;
             if live(&ws.root)?.is_some() {
                 return Err(problem(format!(
                     "this repository has its own `{LIVE_REL}/`, which is always used"
                 )));
             }
-            let path = choice_path(ws, issue.as_deref());
+            let path = match topic {
+                Some(id) => topic_choice_path(ws, &crate::topics::get(ws, id)?.id),
+                None => choice_path(ws, issue.as_deref()),
+            };
             let chosen = match pack {
                 Some(spec) => {
                     let chosen = open(ws, &find(spec)?)?;
@@ -981,7 +1002,7 @@ pub fn run(action: &PackAction, ws: Option<&Workspace>) -> Result<CommandRespons
                 }
                 // For the project this is having no choice; an issue may want
                 // it although the project has another.
-                None if issue.is_some() => {
+                None if issue.is_some() || topic.is_some() => {
                     let chosen = built_in(false)?;
                     write_json(&path, &chosen.lock)?;
                     chosen
@@ -999,8 +1020,9 @@ pub fn run(action: &PackAction, ws: Option<&Workspace>) -> Result<CommandRespons
             let mut fields = BTreeMap::from([("pack".into(), describe(&chosen.lock).to_string())]);
             fields.insert(
                 "applies_to".into(),
-                issue
+                topic
                     .as_ref()
+                    .or(issue.as_ref())
                     .map_or("new runs of this project".into(), |k| {
                         format!("new runs of {k}")
                     }),
@@ -1262,7 +1284,8 @@ mod tests {
             parse(&args("pack use p@1 --issue A-1")).unwrap(),
             PackAction::Use {
                 pack: Some("p@1".into()),
-                issue: Some("A-1".into())
+                issue: Some("A-1".into()),
+                topic: None,
             }
         );
         assert_eq!(

@@ -148,7 +148,9 @@ fn overlapping_write_scopes_warn_by_default() {
         "{started}"
     );
     let started = ws.ok(&ws.root, &["issue", "start", &c]);
-    assert!(started.get("scope_warnings").is_none(), "{started}");
+    // Only the shared checkout is pointed out, no overlap.
+    let warn = started["scope_warnings"].as_str().unwrap_or_default();
+    assert!(!warn.contains("overlap"), "{started}");
 }
 
 #[test]

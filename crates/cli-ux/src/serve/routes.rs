@@ -15,6 +15,7 @@ use storage::resources::ExecutorKind;
 use crate::machine::MachineAction;
 use crate::packs::PackAction;
 use crate::queue::QueueAction;
+use crate::topic_cli::TopicAction;
 use crate::IssueEdit;
 use crate::{AdminCommand, CliError, Command, OutputFormat};
 
@@ -42,6 +43,17 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/checks/{name}/machines"),
     ("GET", "/v1/queue"),
     ("GET", "/v1/packs"),
+    ("GET", "/v1/next"),
+    ("GET", "/v1/topics"),
+    ("POST", "/v1/topics"),
+    ("GET", "/v1/topics/{id}"),
+    ("POST", "/v1/topics/{id}/close"),
+    ("POST", "/v1/topics/{id}/verify"),
+    ("POST", "/v1/topics/{id}/issues/{key}"),
+    ("DELETE", "/v1/topics/{id}/issues/{key}"),
+    ("POST", "/v1/issues/{key}/dependencies"),
+    ("GET", "/v1/worktrees"),
+    ("POST", "/v1/worktrees/holder"),
     ("POST", "/v1/packs"),
     ("DELETE", "/v1/packs/{id}"),
     ("POST", "/v1/packs/{id}/update"),
@@ -377,6 +389,44 @@ pub fn resolve(
                 pool: pool.to_string(),
             }))
         }
+        ("GET", ["v1", "next"]) => C(Command::Topic(TopicAction::Next {
+            topic: q("topic"),
+            product: q("product"),
+        })),
+        ("GET", ["v1", "topics"]) => C(Command::Topic(TopicAction::List)),
+        ("POST", ["v1", "topics"]) => C(Command::Topic(TopicAction::Create {
+            title: req(body, "title")?,
+            description: s(body, "description").unwrap_or_default(),
+            issues: list(body, "issues"),
+        })),
+        ("GET", ["v1", "topics", id]) => C(Command::Topic(TopicAction::Show {
+            topic: id.to_string(),
+        })),
+        ("POST", ["v1", "topics", id, "close"]) => C(Command::Topic(TopicAction::Close {
+            topic: id.to_string(),
+        })),
+        ("POST", ["v1", "topics", id, "verify"]) => C(Command::Topic(TopicAction::Verify {
+            topic: id.to_string(),
+            wait: b(body, "wait"),
+        })),
+        ("POST", ["v1", "topics", id, "issues", key]) => C(Command::Topic(TopicAction::Add {
+            topic: id.to_string(),
+            issue: key.to_string(),
+            alone: b(body, "alone"),
+        })),
+        ("DELETE", ["v1", "topics", id, "issues", key]) => C(Command::Topic(TopicAction::Remove {
+            topic: id.to_string(),
+            issue: key.to_string(),
+        })),
+        ("POST", ["v1", "issues", key, "dependencies"]) => C(Command::Topic(TopicAction::Depend {
+            issue: key.to_string(),
+            on: list(body, "on"),
+            remove: b(body, "remove"),
+        })),
+        ("GET", ["v1", "worktrees"]) => C(Command::Topic(TopicAction::Worktrees)),
+        ("POST", ["v1", "worktrees", "holder"]) => C(Command::Topic(TopicAction::Take {
+            run: req(body, "run")?,
+        })),
         ("GET", ["v1", "packs"]) => C(Command::Pack(PackAction::List)),
         ("POST", ["v1", "packs"]) => C(Command::Pack(PackAction::Install {
             source: s(body, "source"),
@@ -391,6 +441,7 @@ pub fn resolve(
         ("POST", ["v1", "pack-choice"]) => C(Command::Pack(PackAction::Use {
             pack: s(body, "pack"),
             issue: s(body, "issue"),
+            topic: s(body, "topic"),
         })),
         ("PATCH", ["v1", "issues", key]) => {
             let edit = IssueEdit {
@@ -742,6 +793,66 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
             };
             (method, path, none(), body)
         }
+        Command::Topic(action) => {
+            let at = |topic: &str, rest: &str| format!("/v1/topics/{}{rest}", enc(topic));
+            let member = |topic: &str, issue: &str| at(topic, &format!("/issues/{}", enc(issue)));
+            match action {
+                TopicAction::Create {
+                    title,
+                    description,
+                    issues,
+                } => (
+                    "POST",
+                    "/v1/topics".into(),
+                    none(),
+                    json!({ "title": title, "description": description, "issues": issues }),
+                ),
+                TopicAction::List => ("GET", "/v1/topics".into(), none(), Value::Null),
+                TopicAction::Show { topic } => ("GET", at(topic, ""), none(), Value::Null),
+                TopicAction::Close { topic } => ("POST", at(topic, "/close"), none(), Value::Null),
+                TopicAction::Verify { topic, wait } => (
+                    "POST",
+                    at(topic, "/verify"),
+                    none(),
+                    json!({ "wait": wait }),
+                ),
+                TopicAction::Add {
+                    topic,
+                    issue,
+                    alone,
+                } => (
+                    "POST",
+                    member(topic, issue),
+                    none(),
+                    json!({ "alone": alone }),
+                ),
+                TopicAction::Remove { topic, issue } => {
+                    ("DELETE", member(topic, issue), none(), Value::Null)
+                }
+                TopicAction::Depend { issue, on, remove } => (
+                    "POST",
+                    format!("/v1/issues/{}/dependencies", enc(issue)),
+                    none(),
+                    json!({ "on": on, "remove": remove }),
+                ),
+                TopicAction::Next { topic, product } => (
+                    "GET",
+                    "/v1/next".into(),
+                    [("topic", topic), ("product", product)]
+                        .into_iter()
+                        .filter_map(|(k, v)| Some((k.to_string(), v.clone()?)))
+                        .collect(),
+                    Value::Null,
+                ),
+                TopicAction::Worktrees => ("GET", "/v1/worktrees".into(), none(), Value::Null),
+                TopicAction::Take { run } => (
+                    "POST",
+                    "/v1/worktrees/holder".into(),
+                    none(),
+                    json!({ "run": run }),
+                ),
+            }
+        }
         Command::Pack(action) => match action {
             PackAction::List => ("GET", "/v1/packs".into(), none(), Value::Null),
             PackAction::Install { source, reference } => (
@@ -762,11 +873,11 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
                 none(),
                 Value::Null,
             ),
-            PackAction::Use { pack, issue } => (
+            PackAction::Use { pack, issue, topic } => (
                 "POST",
                 "/v1/pack-choice".into(),
                 none(),
-                json!({ "pack": pack, "issue": issue }),
+                json!({ "pack": pack, "issue": issue, "topic": topic }),
             ),
         },
         Command::IssueEdit { key, edit } => (

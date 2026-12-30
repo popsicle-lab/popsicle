@@ -17,6 +17,7 @@ fn print_response(response: CommandResponse, format: OutputFormat) {
         .or_else(|| cli_ux::queue::text(&response))
         .or_else(|| cli_ux::packs::text(&response))
         .or_else(|| cli_ux::work_order::text(&response))
+        .or_else(|| cli_ux::topic_cli::text(&response))
     {
         let _ = write!(buf, "{text}");
     } else {

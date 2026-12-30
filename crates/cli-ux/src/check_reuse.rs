@@ -4,7 +4,7 @@
 //! instead of running, when that result was really executed, passed, and
 //! nothing it depends on differs. Any doubt means the check runs.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
@@ -211,7 +211,7 @@ fn intact(
 ) -> Option<ReusedResult> {
     let evidence = match &record.evidence {
         Some(e) => {
-            let path = evidence_path(ctx, run_id, &e.path);
+            let path = evidence_path(ctx.root, ctx.state_dir, run_id, &e.path);
             if sha256_file(&path)? != e.sha256 {
                 return None;
             }
@@ -236,11 +236,16 @@ fn intact(
 
 /// Records hold absolute paths of the machine that ran the check; evidence
 /// under the run's artifacts is looked up in this machine's state directory.
-pub(crate) fn evidence_path(ctx: &GateContext, run_id: &str, recorded: &str) -> PathBuf {
+pub(crate) fn evidence_path(
+    root: &Path,
+    state_dir: &Path,
+    run_id: &str,
+    recorded: &str,
+) -> PathBuf {
     let artifacts = artifacts_rel(run_id);
     match recorded.split_once(&format!("/{artifacts}")) {
-        Some((_, rest)) => ctx.state_dir.join(artifacts).join(rest),
-        None => ctx.root.join(recorded),
+        Some((_, rest)) => state_dir.join(artifacts).join(rest),
+        None => root.join(recorded),
     }
 }
 
@@ -248,7 +253,6 @@ pub(crate) fn evidence_path(ctx: &GateContext, run_id: &str, recorded: &str) -> 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::path::Path;
 
     use skill_runtime::GateSpec;
 

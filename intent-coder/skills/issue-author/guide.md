@@ -201,6 +201,13 @@ popsicle issue create --type technical \
 4. 在相关 ADR 或 cutover 记 Divergence（若实现先于 spec）。
 5. 可选：建 Issue 仅追踪，**不启动 pipeline**；或交付完成后 `issue close`。
 
+## 先后与合并交付（PDR-023）
+
+- 有硬性先后就登记：`popsicle issue depend <KEY> --on <KEY>`，不要只写在描述里；只是想先做，用 `--priority`。
+- 几个 issue 会进同一个 PR、改同一批文件、或要一起验收才有意义时，用 `popsicle topic create "<标题>" --issues …`。
+  互不相干的不要凑成议题：一个不通过，全部都不能完成。
+- 协议、数据库结构、安全判定这类高风险改动，加入议题时写 `--alone`，先单独验一次。
+
 ## 技能包（PDR-021）
 
 技能与流水线来自技能包，装在 `$POPSICLE_HOME/packs/`，不进项目仓库。`popsicle pack list` 看当前用哪个版本，

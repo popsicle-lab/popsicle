@@ -123,6 +123,17 @@ pub struct Clauses {
 }
 
 impl Clauses {
+    /// `<file>#<clause>` of everything violated.
+    pub fn failed(&self) -> Vec<String> {
+        self.files
+            .iter()
+            .flat_map(|(file, f)| {
+                let failed = f.clauses.iter().filter(|(_, s)| **s == ClauseState::Failed);
+                failed.map(move |(id, _)| format!("{file}#{id}"))
+            })
+            .collect()
+    }
+
     pub fn merge(&mut self, other: Self) {
         for (file, clauses) in other.files {
             self.merge_file(file, clauses);

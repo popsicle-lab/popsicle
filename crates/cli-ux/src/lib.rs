@@ -11,6 +11,7 @@ pub mod intent_cli;
 mod intent_coder_bundle;
 pub mod intent_coder_resolve;
 pub mod machine;
+pub mod next;
 pub mod packs;
 mod pipeline_gate;
 mod pipeline_taxonomy;
@@ -26,6 +27,8 @@ pub mod team;
 mod telemetry_bridge;
 #[doc(hidden)]
 pub mod test_support;
+pub mod topic_cli;
+pub mod topics;
 pub mod work_order;
 pub mod workspace;
 pub mod workspace_readers;
@@ -47,7 +50,8 @@ use storage::{DocumentRow, MemoryDocumentStore};
 /// PDR-001). Help must only advertise commands that `parse_args` accepts.
 pub const TOP_LEVEL_COMMANDS: &[&str] = &[
     "init", "doctor", "issue", "pipeline", "doc", "run", "session", "product", "context", "tool",
-    "admin", "project", "ui", "serve", "guide", "team", "machine", "queue", "pack",
+    "admin", "project", "ui", "serve", "guide", "team", "machine", "queue", "pack", "topic",
+    "next", "worktree",
 ];
 
 /// Legacy commands PDR-001 marked "preserve" but that are not part of the
@@ -191,6 +195,8 @@ pub enum Command {
     },
     /// `pack …` (PDR-021).
     Pack(crate::packs::PackAction),
+    /// `topic …`, `issue depend`, `next`, `worktree …` (PDR-023).
+    Topic(crate::topic_cli::TopicAction),
     /// `issue edit`: correct what was written; links and runs stay.
     IssueEdit {
         key: String,
@@ -294,6 +300,8 @@ pub struct IssueStartResult {
     pub agent_context: String,
     /// Task / write-scope overlaps with other active runs (ADR-036).
     pub warnings: Vec<String>,
+    /// `(path, branch)` of the topic's worktree the run is in.
+    pub place: Option<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -420,6 +428,14 @@ pub trait CliDomain {
     ) -> Result<String, CliError> {
         let _ = (run_id, skill, doc, section);
         Err(not_workspace("pipeline read"))
+    }
+    /// `topic …`, `issue depend`, `next`, `worktree …` (PDR-023).
+    fn topic_command(
+        &mut self,
+        action: &crate::topic_cli::TopicAction,
+    ) -> Result<CommandResponse, CliError> {
+        let _ = action;
+        Err(not_workspace("topic"))
     }
     /// `pack …` (PDR-021).
     fn pack_command(
@@ -746,6 +762,10 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 replace: args.iter().any(|a| a == "--replace"),
                 drop_proposed: args.iter().any(|a| a == "--drop-proposed"),
             })
+        }
+        "topic" | "next" | "worktree" => crate::topic_cli::parse(args).map(Command::Topic),
+        "issue" if args.get(1).map(String::as_str) == Some("depend") => {
+            crate::topic_cli::parse(args).map(Command::Topic)
         }
         "issue" if args.get(1).map(String::as_str) == Some("edit") => {
             let key = args
@@ -1207,6 +1227,10 @@ fn run_command_inner<D: CliDomain>(
                     BTreeMap::new(),
                 ),
             };
+            if let Some((path, branch)) = result.place {
+                fields.insert("worktree_path".into(), path);
+                fields.insert("branch".into(), branch);
+            }
             fields.insert("key".into(), key);
             fields.insert("run_id".into(), result.run_id);
             fields.insert("run_created".into(), result.run_created.to_string());
@@ -1313,6 +1337,7 @@ fn run_command_inner<D: CliDomain>(
             fields: domain.pipeline_status(&run_id)?,
         }),
         Command::Pack(action) => domain.pack_command(&action),
+        Command::Topic(action) => domain.topic_command(&action),
         Command::IssueEdit { key, edit } => Ok(CommandResponse {
             status: "ok",
             next_step: Some(format!("popsicle issue show {key} --format json")),
@@ -1526,6 +1551,7 @@ pub fn start_issue_run(
         run_id: session.run.id,
         agent_context: String::new(),
         warnings: Vec::new(),
+        place: None,
     })
 }
 
@@ -1760,6 +1786,10 @@ pub const COMMAND_USAGE: &[&str] = &[
     "pack list | install <directory|git-url> [--ref <r>] | install --built-in | use <pack>[@<version>] [--issue <KEY>] | use --built-in | update <pack> | remove <pack>@<version>",
     "issue edit <KEY> [--title <t>] [--description <d>] [--priority <p>] [--scope <glob,...>]",
     "pipeline read --run <run_id> [--skill <s>] [--doc <file>] [--section <title>]",
+    "topic create <title> [--issues A,B] | list | show <topic> | add|remove <topic> --issue <KEY> | verify <topic> [--wait] | close <topic>",
+    "issue depend <KEY> --on A,B [--remove]",
+    "next [--topic <topic>] [--product <p>]",
+    "worktree list | take --run <run_id>",
     "queue list [--limit <n>] | show <job> | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>",
     "run note --run <run_id> <text>",
     "pipeline release --run <run_id> --stage <stage>",

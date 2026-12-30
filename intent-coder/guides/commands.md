@@ -81,7 +81,7 @@ restore it; popsicle never falls back to another version.
 
 - `popsicle pack list` — installed versions, which one new runs of this project get, and who uses each
 - `popsicle pack install <directory|git-url> [--ref <r>]` — `--built-in` restores the pack that comes with popsicle
-- `popsicle pack use <pack>[@<version|digest>] [--issue <KEY>]` — for new runs of the project, or of one issue; `--built-in` goes back
+- `popsicle pack use <pack>[@<version|digest>] [--issue <KEY> | --topic <topic>]` — for new runs of the project, of one issue, or of a topic's issues; `--built-in` goes back
 - `popsicle pack update <pack>` — install what its source has now; choose it with `pack use`
 - `popsicle pack remove <pack>@<version|digest>` — refused while a run under way or a choice needs it
 
@@ -137,6 +137,32 @@ not. Ignored files your check needs, such as `.env`, are not there. Checks witho
 - `popsicle issue start <key> [--spec <spec-id>] [--pipeline <name>] [--worktree [--path <dir>]]` — `--worktree` creates a git worktree (default `../<repo>.wt/<KEY>`) on branch `idd/<KEY>` for the run; `.popsicle/project.yaml` must be committed
 - `popsicle issue close <key> [--no-run "<reason>"]` — close after the run completes (fails while a run is active; with no completed run, `--no-run` must say why)
 - `popsicle issue link <key> --tasks T1,T2 [--replace] [--drop-proposed]` — add/replace linked tasks after create (proposed→linked promotion)
+
+### Topic, dependencies and next（PDR-023）
+
+A topic delivers several issues from one worktree, branch (`topic/<id>`) and pull request, with one acceptance. A single issue needs no topic.
+
+- `popsicle next [--topic <topic>] [--product <p>]` — answers at once: `do` (an issue or topic, why, and the command), `wait` (for whom and why),
+  or `none` (nothing is left). Work under way comes first, then a topic that can be verified, then new issues by priority and age
+- `popsicle issue depend <KEY> --on A,B [--remove]` — `<KEY>` cannot start before A and B are closed, or, in the same topic, ready for joint
+  acceptance. A circle is refused. Priority never overrides a dependency
+- `popsicle topic create <title> [--issues A,B] [--description <d>]` · `topic list` · `topic show <topic>` (members, directory, branch, last
+  joint acceptance, and the pull request as `gh` reports it, `unknown` when it cannot be asked)
+- `popsicle topic add <topic> --issue <KEY> [--alone]` · `topic remove <topic> --issue <KEY>` — `--alone`: verified on its own first as well
+- `popsicle topic verify <topic> [--wait]` — once every member is ready and the directory is clean: runs the joint checks once per product on
+  the current commit. When every clause holds, all waiting members complete their stage with this evidence; otherwise none does, and each failed
+  clause sends the issue it belongs to back (`returned`), or is listed as `unattributed`. A new commit needs a new acceptance
+- `popsicle topic close <topic>` — after all issues are closed (and the pull request merged, with `workflow.close_after_merge: true`)
+- `popsicle worktree list` · `popsicle worktree take --run <run_id>` — who writes in the worktrees popsicle made, and taking one over
+
+Members start with `issue start <KEY>`; the first one creates the worktree. One issue at a time writes there: another one is refused and told who
+does. The directory is free again when the run ends or waits for joint acceptance. After `worktree take`, the former run cannot complete stages
+there. To write in parallel, `issue start <KEY> --worktree` branches off the topic; merging back is yours. Checkouts you made yourself are not
+guarded, only pointed out in `scope_warnings`.
+
+A member's `stage complete` runs its other checks as usual and then stops at the joint one (`pending`). Joint checks are `accept` by default;
+set `joint: true|false` on a check to change that. Changes to paths in `workflow.verify_alone` (globs; protocols, schemas, security decisions)
+are verified on their own first. After the joint acceptance, one document per skill serves the whole topic.
 
 ### Pipeline
 
@@ -203,7 +229,7 @@ Unreachable host, bad token or a different storage version fail the command (`te
 - `popsicle session list` — open sessions with their live claims
 - `popsicle session end [--session <id>]` — end a session and release its claims
 
-Parallel work: one issue per worktree (`issue start <KEY> --worktree`), one session per agent; claim a stage before
+Parallel work: `popsicle next` says what can be done; one issue per worktree (`issue start <KEY> --worktree`), one session per agent; claim a stage before
 working on it so other sessions see it in `pipeline next` (`claimed_by`, `lease_expires_at`).
 
 ### Document
