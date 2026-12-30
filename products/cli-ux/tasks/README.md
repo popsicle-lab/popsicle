@@ -1,6 +1,6 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 新增 T-CU-0045 / T-CU-0046 / T-CU-0047（PDR-025，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
+> **Status**: 新增 T-CU-0048 / T-CU-0049 / T-CU-0050 / T-CU-0051（PDR-026，规格已定、待交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
 > **Last-Updated**: 2026-12-31
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。
@@ -8,8 +8,8 @@
 | 旅程阶段 | 任务数 | 已实施 | 健康度 |
 |---|---|---|---|
 | `onboarding/` | 6 | 6 | 🟡 T-CU-0020 spec-ready |
-| `daily-ops/` | 28 | 7 | 🟡 T-CU-0019/0021 spec-ready |
-| `troubleshooting/` | 3 | 1 | 🟢 implemented |
+| `daily-ops/` | 31 | 7 | 🟡 T-CU-0019/0021 spec-ready |
+| `troubleshooting/` | 4 | 1 | 🟢 implemented |
 | `admin/` | 5 | 3 | 🟢 implemented |
 | `lifecycle/` | 3 | 3 | 🟢 implemented |
 
@@ -62,6 +62,10 @@
 | T-CU-0045 | troubleshooting | 看出主干什么时候变坏、是哪次合并 | BlameMerge（external.intent） |
 | T-CU-0046 | daily-ops | 让 GitHub 跑一项检查，并用它的结果 | AcceptExternalResult / DelegateCheck（external.intent） |
 | T-CU-0047 | daily-ops | 决定先合并哪个 PR | SuggestMerge（external.intent） |
+| T-CU-0048 | daily-ops | 把要人决定的问题留到有答案 | AnswerDecision / ShelveDecision / WorkOnIssue（coordination.intent） |
+| T-CU-0049 | daily-ops | 让工具接着发生的事往下做 | ReportEvent（coordination.intent） |
+| T-CU-0050 | daily-ops | 确认这次交付真的结束了 | CountReview / FinishDelivery（coordination.intent） |
+| T-CU-0051 | troubleshooting | 看多步操作怎么走到坏结果 | AcceptTraces（coordination.intent） |
 
 ## 命名约定
 

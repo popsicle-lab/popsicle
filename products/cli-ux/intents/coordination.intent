@@ -1,0 +1,169 @@
+// Product: cli-ux
+// Domain: coordination（决定、事件、收尾与反例回放）
+// Source: PDR-026
+
+enum Standing { Asked, Shelved, Decided }
+
+type Decision {
+  standing: Standing
+  named: Bool              // 写明了谁定的
+  choice: Int              // 选了哪一项；0 表示还没有
+  options: Int
+  sameSession: Bool        // 提问与回答是同一个会话
+  markedSelfAnswered: Bool
+  reasonGiven: Bool        // 搁置时写了原因
+  conditionGiven: Bool     // 搁置时写了恢复条件
+}
+
+type Issue {
+  undecided: Int           // 挡住它、还没有决定的问题数，含搁置的
+  proceeds: Bool           // 可以开始或完成阶段
+}
+
+type Fact {
+  holds: Bool              // 现在成立
+  known: Bool              // 上次看时就成立
+  events: Int              // 为它发出过的事件数
+}
+
+type Review {
+  authenticated: Bool      // 批准人的身份由托管服务认证
+  isAuthor: Bool           // 批准人是 PR 作者或其中提交的作者
+  onCurrentHead: Bool      // 批准的是当前头提交
+  approves: Bool
+  counted: Bool
+}
+
+type Delivery {
+  stagesDone: Bool
+  committed: Bool          // 目录里没有未提交的改动
+  pushed: Bool             // 本地提交都在远端
+  merged: Bool             // 托管服务说 PR 已合并
+  undecided: Int
+  reviewed: Bool           // 不要求复查，或已有一份算数的
+  finished: Bool
+}
+
+type Traces {
+  readable: Bool           // 工件版本认识
+  found: Int               // 推演找到的反例数，不含故意去掉规则的
+  searchDone: Bool         // 推演做完，且支持这份模型
+  reproduced: Int          // 实现复现的反例数
+  replayDone: Bool         // 每份回放都走完
+  passed: Bool
+  clausesProven: Int       // 子句证据里成立的条数
+}
+
+@capability("协作与收尾")
+goal "等谁决定、能做什么、交付真的结束了没有，都看得见；推演、回放与验收不混为一谈" {
+  rationale: "问题散在对话里会被忘掉或被代答；说做完了而 PR 没合并，下一个人会在旧代码上开工；把推演没找到反例当成实现没问题会误导"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "有未决定的问题时 issue 不能开始；同一件事只报一次；PR 没合并或目录有改动时不算收尾；回放结果不增加子句证据"
+  realized_by: [AnswerDecision, ShelveDecision, WorkOnIssue, ReportEvent, CountReview, FinishDelivery, AcceptTraces]
+}
+
+@source("PDR-026", section: "Decision 4 / Decision 5")
+@tobe
+@doc("写明谁定的、选的是给出的选项；自问自答要标出来；已决定的不能改")
+intent AnswerDecision(d: Decision, option: Int) {
+  modifies d.standing, d.choice, d.markedSelfAnswered
+  require open: d.standing != Decided else reject
+  require named: d.named else reject
+  require offered: option >= 1 && option <= d.options else reject
+  ensure decided: d.standing' == Decided
+  ensure chosen: d.choice' == option
+  ensure marked: d.markedSelfAnswered' == d.sameSession
+}
+example AnswerDecision "用户选了第二项" {
+  given:  { d.standing: Asked, d.named: true, d.choice: 0, d.options: 3, d.sameSession: false, d.markedSelfAnswered: false, d.reasonGiven: false, d.conditionGiven: false, option: 2 }
+  expect: { d.standing': Decided, d.choice': 2, d.markedSelfAnswered': false }
+}
+
+@source("PDR-026", section: "Decision 3")
+@tobe
+@doc("搁置要有原因和恢复条件")
+intent ShelveDecision(d: Decision) {
+  modifies d.standing
+  require open: d.standing == Asked else reject
+  require explained: d.reasonGiven && d.conditionGiven else reject
+  ensure shelved: d.standing' == Shelved
+}
+example ShelveDecision "等另一个 issue 做完再定" {
+  given:  { d.standing: Asked, d.named: false, d.choice: 0, d.options: 2, d.sameSession: false, d.markedSelfAnswered: false, d.reasonGiven: true, d.conditionGiven: true }
+  expect: { d.standing': Shelved }
+}
+
+@source("PDR-026", section: "Decision 2 / Decision 3")
+@tobe
+@doc("挡住它的问题都决定了，才能开始或完成阶段；搁置不算决定")
+intent WorkOnIssue(i: Issue) {
+  modifies i.proceeds
+  require decided: i.undecided == 0 else reject
+  ensure proceeds: i.proceeds' == true
+}
+example WorkOnIssue "没有未决定的问题" {
+  given:  { i.undecided: 0, i.proceeds: false }
+  expect: { i.proceeds': true }
+}
+
+@source("PDR-026", section: "Decision 6 / Decision 7")
+@tobe
+@doc("事实成立且上次没见过时发一次；一直成立不重复发")
+intent ReportEvent(f: Fact) {
+  modifies f.events, f.known
+  ensure new_once: (f.holds && !f.known) ==> f.events' == f.events + 1
+  ensure not_again: (!f.holds || f.known) ==> f.events' == f.events
+  ensure remembered: f.known' == f.holds
+}
+example ReportEvent "一个 issue 变得可以开始" {
+  given:  { f.holds: true, f.known: false, f.events: 0 }
+  expect: { f.events': 1, f.known': true }
+}
+
+@source("PDR-026", section: "Decision 11")
+@tobe
+@doc("批准人身份可验证、不是作者、批准的是当前头提交，才算独立复查")
+intent CountReview(r: Review) {
+  modifies r.counted
+  require approves: r.approves else reject
+  require authenticated: r.authenticated else reject
+  require independent: !r.isAuthor else reject
+  require current: r.onCurrentHead else reject
+  ensure counted: r.counted' == true
+}
+example CountReview "另一个人批准了当前头提交" {
+  given:  { r.authenticated: true, r.isAuthor: false, r.onCurrentHead: true, r.approves: true, r.counted: false }
+  expect: { r.counted': true }
+}
+
+@source("PDR-026", section: "Decision 10")
+@tobe
+@doc("每一条都核对过且都好，才算收尾；不知道不算好")
+intent FinishDelivery(d: Delivery) {
+  modifies d.finished
+  require stages: d.stagesDone else reject
+  require nothing_left: d.committed && d.pushed else reject
+  require merged: d.merged else reject
+  require decided: d.undecided == 0 else reject
+  require reviewed: d.reviewed else reject
+  ensure finished: d.finished' == true
+}
+example FinishDelivery "全部核对通过" {
+  given:  { d.stagesDone: true, d.committed: true, d.pushed: true, d.merged: true, d.undecided: 0, d.reviewed: true, d.finished: false }
+  expect: { d.finished': true }
+}
+
+@source("PDR-026", section: "Decision 12 / Decision 13")
+@tobe
+@doc("推演没找到反例、回放没复现、都做完了才通过；不增加子句证据")
+intent AcceptTraces(t: Traces) {
+  modifies t.passed
+  require readable: t.readable else reject
+  require search: t.searchDone && t.found == 0 else reject
+  require replay: t.replayDone && t.reproduced == 0 else reject
+  ensure passed: t.passed' == true
+}
+example AcceptTraces "界内没有反例，旧反例不再复现" {
+  given:  { t.readable: true, t.found: 0, t.searchDone: true, t.reproduced: 0, t.replayDone: true, t.passed: false, t.clausesProven: 12 }
+  expect: { t.passed': true }
+}
