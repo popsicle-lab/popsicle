@@ -37,6 +37,7 @@ goal "CLI shell delegates domain behavior to domain crates" {
     GuideServesReferenceFromBinary,
     AgentsMdManagedRegionSynced,
     StageCompleteRequiresLandedArtifacts,
+    ReuseCheckResultOnSameCommit,
     SelfHostSmokeUsesCurrentWorkspaceBinary
   ]
 }
