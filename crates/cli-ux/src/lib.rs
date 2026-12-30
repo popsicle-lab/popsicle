@@ -6,6 +6,7 @@ pub mod gate;
 pub mod global_config;
 pub mod guide;
 pub mod i18n;
+pub mod intent_artifacts;
 pub mod intent_cli;
 mod intent_coder_bundle;
 pub mod intent_coder_resolve;
@@ -16,6 +17,7 @@ pub mod progress;
 pub mod project_config;
 pub mod project_context;
 pub mod serve;
+pub mod spec_changes;
 pub mod team;
 mod telemetry_bridge;
 #[doc(hidden)]
@@ -124,6 +126,17 @@ pub enum Command {
     ProductPin {
         product: String,
         sha: Option<String>,
+    },
+    /// `product changes <product>`: requirement changes between two commits
+    /// (PDR-018). Without `base`, since the run started or the branch forked;
+    /// without `head`, up to the working tree.
+    ProductChanges {
+        product: String,
+        base: Option<String>,
+        head: Option<String>,
+        run_id: Option<String>,
+        /// `en` or `zh-cn`; default the project's language.
+        language: Option<String>,
     },
     /// `context [--product <p>] [--format md|json]` (ADR-037).
     Context {
@@ -282,6 +295,8 @@ pub struct StageAdvanceResult {
     pub current_stage: String,
     /// Checks whose earlier result was taken over, one line each.
     pub reused_checks: Vec<String>,
+    /// What to do next, when it is not to look at the run's status.
+    pub next: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -360,6 +375,18 @@ pub trait CliDomain {
     fn set_issue_scope(&mut self, key: &str, scope: &[String]) -> Result<(), CliError> {
         let _ = (key, scope);
         Err(not_workspace("issue create --scope"))
+    }
+    /// `product changes` (PDR-018).
+    fn product_changes(
+        &self,
+        product: &str,
+        base: Option<&str>,
+        head: Option<&str>,
+        run_id: Option<&str>,
+        language: Option<&str>,
+    ) -> Result<CommandResponse, CliError> {
+        let _ = (product, base, head, run_id, language);
+        Err(not_workspace("product changes"))
     }
     /// `product pin <product> [--sha <commit>]` (ADR-036).
     fn pin_product(
@@ -736,6 +763,19 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 sha: optional_flag_value(args, "--sha"),
             })
         }
+        "product" if args.get(1).map(String::as_str) == Some("changes") => {
+            let product = args
+                .get(2)
+                .filter(|a| !a.starts_with("--"))
+                .ok_or_else(|| missing("product", "product changes <product>"))?;
+            Ok(Command::ProductChanges {
+                product: product.clone(),
+                base: optional_flag_value(args, "--base"),
+                head: optional_flag_value(args, "--head"),
+                run_id: optional_flag_value(args, "--run"),
+                language: optional_flag_value(args, "--lang"),
+            })
+        }
         "pipeline" if args.get(1).map(String::as_str) == Some("claim") => Ok(Command::StageClaim {
             run_id: flag_value(args, "--run")?,
             stage: flag_value(args, "--stage")?,
@@ -1105,6 +1145,19 @@ fn run_command_inner<D: CliDomain>(
         | Command::StageClaim { .. }
         | Command::StageRelease { .. } => domain.session_command(&command),
         Command::ProductPin { product, sha } => domain.pin_product(&product, sha.as_deref()),
+        Command::ProductChanges {
+            product,
+            base,
+            head,
+            run_id,
+            language,
+        } => domain.product_changes(
+            &product,
+            base.as_deref(),
+            head.as_deref(),
+            run_id.as_deref(),
+            language.as_deref(),
+        ),
         Command::Context { .. } | Command::RunNote { .. } => domain.session_command(&command),
         Command::DocCreate {
             skill,
@@ -1211,7 +1264,11 @@ fn run_command_inner<D: CliDomain>(
             }
             Ok(CommandResponse {
                 status: "ok",
-                next_step: Some(format!("popsicle pipeline status --run {run_id}")),
+                next_step: Some(
+                    result
+                        .next
+                        .unwrap_or_else(|| format!("popsicle pipeline status --run {run_id}")),
+                ),
                 fields,
             })
         }
@@ -1408,6 +1465,7 @@ pub fn complete_pipeline_stage(
         status_reflects_state: snap.current_stage_index == 1,
         current_stage: snap.current_stage_name().unwrap_or("done").to_string(),
         reused_checks: Vec::new(),
+        next: None,
     })
 }
 
@@ -1588,6 +1646,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "session end [--session <id>]",
     "pipeline claim --run <run_id> --stage <stage>",
     "product pin <product> [--sha <commit>]",
+    "product changes <product> [--base <commit>] [--head <commit>] [--run <run_id>] [--lang en|zh-cn]",
     "context [--product <p>] [--format md|json]",
     "serve [--port <p>] [--open]",
     "team connect <url> [--token <t>] | status | sync | resolve <path> --keep mine|theirs | disconnect",

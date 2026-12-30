@@ -25,6 +25,8 @@ pub struct ReusedResult {
     pub finished_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<EvidenceFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acceptance: Option<crate::intent_artifacts::Acceptance>,
 }
 
 pub(crate) fn enabled(name: &str, binding: &CheckBinding) -> bool {
@@ -225,6 +227,7 @@ fn intact(
         started_at: record.started_at,
         finished_at: record.finished_at,
         evidence,
+        acceptance: record.acceptance.clone(),
     })
 }
 

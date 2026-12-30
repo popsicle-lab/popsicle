@@ -17,6 +17,7 @@
 - **工作流画像**（`workflow.profile` in `project.yaml`）：`daily-dev` / `migration` / `pm-spec-only` / `opc-full` 切换默认 pipeline 与审批模式（ADR-022）。
 - **网页 UI**（`popsicle ui`，PDR-009 / ADR-041）：首页是 agent 控制台（待我处理：待审批、门禁失败、需要 rebase、认领过期；各会话实时动态）；Runs 阶段时间线；Issues 列表与侧边预览；规约（task / intent / 决策）；⌘K 命令面板；workspace 切换器自动列出本机全部 workspace。网页里监控与审批，审批与 CLI `--confirm` 同一命令。
 - `popsicle machine`：登记本机，让多个项目关联同一台机器；查看资源、管理状态与能否接单的全部原因；暂停 / 恢复 / 停用（PDR-016）。
+- `popsicle product changes`：把规格改了什么写成可放进 PR 的文字；门禁记录写明验收子句通过、未触发、待人工、没有证据各多少（PDR-018）。
 - `popsicle doc`：生产、召回与**校验** stage artifact（create/list/show/**check**——frontmatter/实文/占位符/checkbox）。
 - `popsicle tool run intent-validate`：Z3 intent 校验（仓库内严格解析）。
 - `popsicle admin checkpoint`：合并状态库 WAL（复制状态目录前）。

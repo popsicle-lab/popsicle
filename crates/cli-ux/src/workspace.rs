@@ -1533,6 +1533,24 @@ impl LocalWorkspace {
         Ok((row, checked))
     }
 
+    /// A finished spec run changed requirements: say how to describe that in
+    /// the pull request.
+    fn next_after_spec(&self, run_id: &str) -> Result<Option<String>, WorkspaceError> {
+        let session = self.session(run_id)?;
+        if session.pipeline.boundary != Some(skill_runtime::Boundary::Spec)
+            || session.run.status != PipelineRunStatus::RunCompleted
+        {
+            return Ok(None);
+        }
+        let Some(run) = self.run_row(run_id)? else {
+            return Ok(None);
+        };
+        let product = self.get_issue(&run.issue_key)?.product_id;
+        Ok((!product.is_empty()).then(|| {
+            format!("popsicle product changes {product} --run {run_id}  # for the pull request")
+        }))
+    }
+
     /// `run note`: record progress on a run's current stage (ADR-037).
     pub fn add_run_note(&mut self, run_id: &str, body: &str) -> Result<RunNoteRow, WorkspaceError> {
         let session = self.session(run_id)?;
@@ -1805,6 +1823,91 @@ impl LocalWorkspace {
             return Ok(Promotion::Revalidate { head });
         }
         Ok(Promotion::Clear)
+    }
+
+    /// `product changes`: the requirement changes of `product` from `base`
+    /// (default: where the run started, else where the branch left the remote
+    /// default branch) to `head` (default: the working tree). With a run, the
+    /// artifact is kept among its evidence.
+    fn product_changes(
+        &self,
+        product: &str,
+        base: Option<&str>,
+        head: Option<&str>,
+        run_id: Option<&str>,
+        language: crate::project_config::AgentLanguage,
+    ) -> Result<crate::CommandResponse, WorkspaceError> {
+        let root = &self.workspace.root;
+        let product = crate::workspace_readers::resolve_product_id(root, product)?;
+        let run = match run_id {
+            Some(id) => Some(
+                self.run_row(id)?
+                    .ok_or_else(|| WorkspaceError::NotFound(format!("run {id}")))?,
+            ),
+            None => None,
+        };
+        let commit = |rev: &str| {
+            crate::gate::git(
+                root,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    "--quiet",
+                    &format!("{rev}^{{commit}}"),
+                ],
+            )
+            .ok_or_else(|| WorkspaceError::NotFound(format!("commit {rev}")))
+        };
+        let base = match (base, run.map(|r| r.base_sha).filter(|s| !s.is_empty())) {
+            (Some(base), _) => commit(base)?,
+            (None, Some(started)) => commit(&started)?,
+            (None, None) => crate::gate::git(root, &["merge-base", "HEAD", "origin/HEAD"])
+                .ok_or_else(|| {
+                    WorkspaceError::InvalidState(
+                        "spec-changes:no remote default branch to compare with; pass --base <commit> or --run <run_id>".into(),
+                    )
+                })?,
+        };
+        let head = head.map(commit).transpose()?;
+        let artifact = crate::spec_changes::impact(&crate::spec_changes::Comparison {
+            root,
+            product: &product,
+            base: &base,
+            head: head.as_deref(),
+        })?;
+        let short = |sha: &str| sha[..sha.len().min(10)].to_string();
+        let markdown = crate::spec_changes::markdown(
+            &artifact,
+            &product,
+            &short(&base),
+            head.as_deref().map(short).as_deref(),
+            language,
+        );
+        let mut fields = BTreeMap::from([
+            ("markdown".into(), markdown),
+            ("product".into(), product.clone()),
+            ("base".into(), base),
+            ("tool".into(), crate::intent_artifacts::tool_of(&artifact)),
+            ("impact".into(), artifact.to_string()),
+        ]);
+        if let Some(head) = head {
+            fields.insert("head".into(), head);
+        }
+        if let Some(run_id) = run_id {
+            let dir = self
+                .workspace
+                .artifacts_dir(run_id)
+                .join("evidence/spec-changes");
+            fs::create_dir_all(&dir).map_err(io_err)?;
+            let path = dir.join(format!("{product}.impact.json"));
+            fs::write(&path, artifact.to_string()).map_err(io_err)?;
+            fields.insert("artifact".into(), path.display().to_string());
+        }
+        Ok(crate::CommandResponse {
+            status: "ok",
+            next_step: None,
+            fields,
+        })
     }
 
     /// `product pin`: set a product's pinned commit by hand (default HEAD).
@@ -3073,6 +3176,14 @@ pub(crate) fn ws_err(e: storage::WorkspaceError) -> crate::CliError {
             return crate::CliError::actionable(kind, object, next, message);
         }
     }
+    if let Some(message) = msg.strip_prefix("invalid state: spec-changes:") {
+        return crate::CliError::actionable(
+            "spec-changes",
+            "requirements",
+            "check the commits and `intent --version`; INTENT_BIN selects another intent-lang",
+            message,
+        );
+    }
     if let Some(rest) = msg.strip_prefix("invalid state: lock:") {
         let mut parts = rest.splitn(3, ':');
         let stage = parts.next().unwrap_or("stage");
@@ -3457,6 +3568,32 @@ impl crate::CliDomain for WorkspaceDomain {
         self.store.set_issue_scope(key, scope).map_err(ws_err)
     }
 
+    fn product_changes(
+        &self,
+        product: &str,
+        base: Option<&str>,
+        head: Option<&str>,
+        run_id: Option<&str>,
+        language: Option<&str>,
+    ) -> Result<crate::CommandResponse, crate::CliError> {
+        let language = match language {
+            None => self.project_language(),
+            Some("en") => crate::project_config::AgentLanguage::En,
+            Some("zh-cn") => crate::project_config::AgentLanguage::ZhCn,
+            Some(other) => {
+                return Err(crate::CliError::actionable(
+                    "invalid-args",
+                    "--lang",
+                    "--lang en|zh-cn",
+                    format!("unknown language `{other}`"),
+                ))
+            }
+        };
+        self.store
+            .product_changes(product, base, head, run_id, language)
+            .map_err(ws_err)
+    }
+
     fn pin_product(
         &mut self,
         product: &str,
@@ -3801,6 +3938,7 @@ impl crate::CliDomain for WorkspaceDomain {
                 .filter(|c| !c.reused_from.is_empty())
                 .map(|c| format!("{}: {}", c.check, c.detail))
                 .collect(),
+            next: self.store.next_after_spec(run_id).map_err(ws_err)?,
         })
     }
 

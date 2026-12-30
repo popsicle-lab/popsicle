@@ -1,0 +1,90 @@
+{
+  "kind": "intent.acceptance_report",
+  "schema_version": 2,
+  "tool": {
+    "name": "intent",
+    "version": "0.5.0",
+    "commit": "4442fa2"
+  },
+  "file": "docs/protocol/samples/acceptance/manual/orders.intent",
+  "sources": [
+    {
+      "kind": "binding",
+      "name": "python",
+      "file": "docs/protocol/samples/acceptance/manual/orders.intent.bind.toml",
+      "adapter": "python-pytest",
+      "tests_run": 2,
+      "machine_clauses": 1,
+      "manual_items": 1
+    }
+  ],
+  "clauses": [
+    {
+      "id": "Cancel/frame",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 2,
+          "exercised": 2
+        }
+      ]
+    },
+    {
+      "id": "Cancel/unshipped",
+      "status": "manual-pending",
+      "reason": "state `o.cancelled` not observable in binding",
+      "gap": "not-observable",
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "python",
+          "status": "manual-pending",
+          "gap": "not-observable",
+          "scenarios": 0,
+          "exercised": 0,
+          "reason": "state `o.cancelled` not observable in binding"
+        }
+      ]
+    }
+  ],
+  "goals": [],
+  "summary": {
+    "passed": 1,
+    "failed": 0,
+    "unexercised": 0,
+    "blocked": 0,
+    "skipped": 0,
+    "manual_pending": 1,
+    "tests_run": 2,
+    "conditions": {
+      "clauses": 0,
+      "clauses_unexercised": 0,
+      "clauses_undetermined": 0,
+      "branches": 0,
+      "branches_exercised": 0,
+      "branches_unexercised": 0,
+      "branches_unreachable": 0,
+      "branches_contradictory": 0,
+      "branches_undetermined": 0,
+      "tests_added": 0
+    },
+    "gaps": {
+      "not-observable": 1
+    },
+    "intents_without_example": [
+      "Cancel"
+    ]
+  },
+  "gate": {
+    "mode": "strict",
+    "expect": "pass",
+    "verdict": "fail"
+  }
+}
