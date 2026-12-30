@@ -1,5 +1,6 @@
 //! Thin IO shell for the `cli-ux` slice (ADR-007 / ADR-009 Phase 1).
 
+pub mod check_reuse;
 pub mod exec;
 pub mod gate;
 pub mod global_config;
@@ -157,6 +158,7 @@ pub enum Command {
         stage: String,
         run_id: String,
         confirm: bool,
+        no_reuse: bool,
     },
     ToolRun {
         tool: String,
@@ -275,6 +277,8 @@ pub struct StageAdvanceResult {
     pub downstream_ready: bool,
     pub status_reflects_state: bool,
     pub current_stage: String,
+    /// Checks whose earlier result was taken over, one line each.
+    pub reused_checks: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -470,6 +474,7 @@ pub trait CliDomain {
         stage: &str,
         run_id: &str,
         confirm: bool,
+        no_reuse: bool,
     ) -> Result<StageAdvanceResult, CliError>;
     fn doctor(&self, format: OutputFormat) -> Result<CommandResponse, CliError> {
         let _ = format;
@@ -781,6 +786,7 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 stage: stage.clone(),
                 run_id: flag_value(args, "--run")?,
                 confirm: args.iter().any(|a| a == "--confirm"),
+                no_reuse: args.iter().any(|a| a == "--no-reuse"),
             })
         }
         "tool" if args.get(1).map(String::as_str) == Some("run") => {
@@ -1173,8 +1179,9 @@ fn run_command_inner<D: CliDomain>(
             stage,
             run_id,
             confirm,
+            no_reuse,
         } => {
-            let result = domain.complete_stage(&stage, &run_id, confirm)?;
+            let result = domain.complete_stage(&stage, &run_id, confirm, no_reuse)?;
             let mut fields = BTreeMap::new();
             fields.insert("stage".into(), stage);
             fields.insert("current_stage".into(), result.current_stage);
@@ -1190,6 +1197,9 @@ fn run_command_inner<D: CliDomain>(
                 "status_reflects_state".into(),
                 result.status_reflects_state.to_string(),
             );
+            if !result.reused_checks.is_empty() {
+                fields.insert("reused_checks".into(), result.reused_checks.join("; "));
+            }
             Ok(CommandResponse {
                 status: "ok",
                 next_step: Some(format!("popsicle pipeline status --run {run_id}")),
@@ -1388,6 +1398,7 @@ pub fn complete_pipeline_stage(
         downstream_ready: snap.current_stage_name() == Some("next"),
         status_reflects_state: snap.current_stage_index == 1,
         current_stage: snap.current_stage_name().unwrap_or("done").to_string(),
+        reused_checks: Vec::new(),
     })
 }
 
@@ -1554,7 +1565,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "issue link <key> --tasks T1,T2 [--replace] [--drop-proposed]",
     "pipeline status --run <run_id>",
     "pipeline next --run <run_id>",
-    "pipeline stage complete <stage> --run <run_id> [--confirm]",
+    "pipeline stage complete <stage> --run <run_id> [--confirm] [--no-reuse]",
     "doc create <skill> --title <t> --run <run_id>",
     "doc list [--run <run_id>]",
     "doc show <doc_id>",

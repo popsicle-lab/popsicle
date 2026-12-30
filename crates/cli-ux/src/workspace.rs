@@ -32,7 +32,7 @@ use crate::project_config::{
 
 const POPSICLE_DIR: &str = ".popsicle";
 const DB_FILE: &str = "state.db";
-const RUNS_DIR: &str = "runs";
+pub(crate) const RUNS_DIR: &str = "runs";
 const PIPELINES_DIR: &str = ".popsicle/pipelines";
 const ROOTS_FILE: &str = "roots.json";
 
@@ -543,7 +543,7 @@ impl LocalWorkspace {
             .map(|g| match g {
                 skill_runtime::GateSpec::Check(name) => match config.checks.get(name) {
                     Some(b) if b.skip.is_some() => serde_json::json!({"check": name, "skip": b.skip}),
-                    Some(b) => serde_json::json!({"check": name, "run": b.run, "evidence": b.evidence}),
+                    Some(b) => serde_json::json!({"check": name, "run": b.run, "evidence": b.evidence, "reuse": b.reuse, "scope": b.scope}),
                     None => serde_json::json!({"check": name, "unbound": true}),
                 },
                 skill_runtime::GateSpec::Assert(a) => {
@@ -1349,6 +1349,21 @@ impl WorkspaceStore for LocalWorkspace {
         run_id: &str,
         confirm: bool,
     ) -> Result<StageCompleteRow, WorkspaceError> {
+        self.complete_stage_with(stage, run_id, confirm, false)
+            .map(|(row, _)| row)
+    }
+}
+
+impl LocalWorkspace {
+    /// `pipeline stage complete`: also returns the records of the checks this
+    /// attempt evaluated. `no_reuse` runs every check (PDR-015).
+    pub fn complete_stage_with(
+        &mut self,
+        stage: &str,
+        run_id: &str,
+        confirm: bool,
+        no_reuse: bool,
+    ) -> Result<(StageCompleteRow, Vec<crate::gate::CheckRecord>), WorkspaceError> {
         let mut session = self.session(run_id)?;
         let snap = session.snapshot();
         let current_name = snap.current_stage_name().unwrap_or("");
@@ -1398,6 +1413,7 @@ impl WorkspaceStore for LocalWorkspace {
         {
             gates.push(skill_runtime::GateSpec::Check("spec".into()));
         }
+        let mut checked = Vec::new();
         if !gates.is_empty() {
             let config = load_project_config(&self.workspace.root).unwrap_or_default();
             let mut evidence = load_evidence(&self.workspace, run_id);
@@ -1413,12 +1429,21 @@ impl WorkspaceStore for LocalWorkspace {
                 stage,
                 base_sha: &base_sha,
                 checks: &config.checks,
+                no_reuse,
             };
             let reports = crate::gate::evaluate_stage_gates(&ctx, &gates);
-            evidence
-                .checks
-                .extend(reports.iter().filter_map(|r| r.record.clone()));
+            checked = reports.iter().filter_map(|r| r.record.clone()).collect();
+            evidence.checks.extend(checked.iter().cloned());
             save_evidence(&self.workspace, &evidence)?;
+            let run_row = self.run_row(run_id)?;
+            for record in &checked {
+                crate::telemetry_bridge::check_span(
+                    &self.workspace.root,
+                    run_id,
+                    run_row.as_ref(),
+                    record,
+                );
+            }
             if let Some(failed) = reports.iter().find(|r| !r.passed) {
                 return Err(WorkspaceError::InvalidState(format!(
                     "gate:{stage}:{} — {}",
@@ -1498,14 +1523,13 @@ impl WorkspaceStore for LocalWorkspace {
             Ok(())
         })?;
         let snap = session.snapshot();
-        Ok(StageCompleteRow {
+        let row = StageCompleteRow {
             current_stage: snap.current_stage_name().unwrap_or("done").into(),
             downstream_ready: snap.run_status != PipelineRunStatus::RunCompleted,
-        })
+        };
+        Ok((row, checked))
     }
-}
 
-impl LocalWorkspace {
     /// `run note`: record progress on a run's current stage (ADR-037).
     pub fn add_run_note(&mut self, run_id: &str, body: &str) -> Result<RunNoteRow, WorkspaceError> {
         let session = self.session(run_id)?;
@@ -3758,16 +3782,22 @@ impl crate::CliDomain for WorkspaceDomain {
         stage: &str,
         run_id: &str,
         confirm: bool,
+        no_reuse: bool,
     ) -> Result<crate::StageAdvanceResult, crate::CliError> {
-        let result = self
+        let (result, checks) = self
             .store
-            .complete_stage(stage, run_id, confirm)
+            .complete_stage_with(stage, run_id, confirm, no_reuse)
             .map_err(ws_err)?;
         Ok(crate::StageAdvanceResult {
             previous_completed: true,
             downstream_ready: result.downstream_ready,
             status_reflects_state: true,
             current_stage: result.current_stage,
+            reused_checks: checks
+                .iter()
+                .filter(|c| !c.reused_from.is_empty())
+                .map(|c| format!("{}: {}", c.check, c.detail))
+                .collect(),
         })
     }
 

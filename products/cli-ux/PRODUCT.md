@@ -3,8 +3,8 @@
 > **Layer**: L2（用户可见行为）
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
-> **Last-Updated**: 2026-12-08
-> **Last-Decision-Ref**: PDR-014（PROJ-4 阶段完成只认引擎能检查的判据）
+> **Last-Updated**: 2026-12-30
+> **Last-Decision-Ref**: PDR-015（PROJ-10 门禁结果按提交复用）
 
 ## 一行用途
 
@@ -13,7 +13,7 @@
 ## 用户视角的入口（实现面 = 宣传面，ADR-011）
 
 - `popsicle init` / `doctor`：准备 workspace 并校验二进制/工作区来源。
-- `popsicle issue` / `pipeline`：完整生命周期（create/list/show/start/**close** · status/next/stage complete）；issue 类型默认管线全部 bundled（含最小 `fix-regression` 模板，ADR-012）；`--tasks` 关联 task、`--scope` 声明写入范围（ADR-036）；`stage complete` 还核对技能声明的落盘产物（`lands_at`，PDR 写进 `decisions/pdr/`、RFC 写进 `proposals/`、ADR 写进 `decisions/adr/`，须由本 run 写入，PDR-014）。
+- `popsicle issue` / `pipeline`：完整生命周期（create/list/show/start/**close** · status/next/stage complete）；issue 类型默认管线全部 bundled（含最小 `fix-regression` 模板，ADR-012）；`--tasks` 关联 task、`--scope` 声明写入范围（ADR-036）；`stage complete` 还核对技能声明的落盘产物（`lands_at`，PDR 写进 `decisions/pdr/`、RFC 写进 `proposals/`、ADR 写进 `decisions/adr/`，须由本 run 写入，PDR-014）；检查声明 `reuse: same-commit` 时沿用同一提交上已通过的结果并写明来源，`--no-reuse` 强制重跑（PDR-015）。
 - **工作流画像**（`workflow.profile` in `project.yaml`）：`daily-dev` / `migration` / `pm-spec-only` / `opc-full` 切换默认 pipeline 与审批模式（ADR-022）。
 - **网页 UI**（`popsicle ui`，PDR-009 / ADR-041）：首页是 agent 控制台（待我处理：待审批、门禁失败、需要 rebase、认领过期；各会话实时动态）；Runs 阶段时间线；Issues 列表与侧边预览；规约（task / intent / 决策）；⌘K 命令面板；workspace 切换器自动列出本机全部 workspace。网页里监控与审批，审批与 CLI `--confirm` 同一命令。
 - `popsicle doc`：生产、召回与**校验** stage artifact（create/list/show/**check**——frontmatter/实文/占位符/checkbox）。
@@ -31,7 +31,7 @@
 > 5 个旅程阶段的入口（v0.2 任务图）。具体 task 文件由 prd-writer 写到 `tasks/<stage>/` 下。
 
 - [Onboarding](tasks/onboarding/) — 初始化、从 Release 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（6 task）
-- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**（13 task）
+- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**（14 task）
 - [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（1 task）
 - [Admin](tasks/admin/) — 低频维护命令（1 task）
 - [Lifecycle](tasks/lifecycle/) — 旧命令裁剪与迁出确认、自举 provenance、大增量 pipeline（3 task）
@@ -65,6 +65,7 @@
 - PDR-008：协作与多会话——个人版开源（MIT）/ 团队版商业（`popsicle-team` 私有仓库）；双仓库、一套 API 两种实现；状态外移到 `~/.popsicle/workspaces/<workspace_id>/`；会话/阶段认领/worktree；`popsicle context` 生成项目进度；网页 UI（`ui/` 经 `popsicle serve` 提供）；个人版单机、不做向前兼容（PROJ-97，ADR-033–039）。
 - PDR-013 / ADR-042：团队模式——引擎留在客户端（门禁在本机 checkout 跑且可信），服务端（`popsicle-team`，SQLite，每 workspace 一库）托管状态库与阶段文档/证据；存储操作清单单一来源、远程事务（BEGIN IMMEDIATE + 30 秒租约）、表结构版本必须一致、状态文件按基线 sha 同步并报冲突；`popsicle team connect/status/resolve/disconnect`；不可达即报错（PROJ-124）。
 - PDR-014：阶段完成只认引擎能检查的判据——技能 `artifacts[].lands_at` 声明必须落进 `products/` 的产物（PDR、RFC、ADR），`stage complete` 核对有匹配路径且由本 run 改动的文件；删除引擎从不读取的 `hooks`、自评质量分与只能自勾的清单项；代拟的用户输入须标注；AGENTS.md 区块写明 delegate-dangerous 边界与遇阻处理（PROJ-4）。
+- PDR-015：门禁结果按提交复用——检查声明 `reuse: same-commit` 后，同一提交、同一检查配置、工作区干净且证据完好时，`stage complete` 沿用别的 run 真正执行并通过的结果，记录写明来源；`scope` 命令按单位判断覆盖；`--no-reuse` 强制重跑；红灯检查不沿用（PROJ-10）。
 
 ## Open Questions
 - `sync` 不进 IDD 主路径；是否 hibernate 或独立 product 另开 PDR。

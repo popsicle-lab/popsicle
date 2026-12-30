@@ -13,8 +13,10 @@ workflow:
 checks:
   unit:
     run: make check
+    reuse: same-commit
   spec:
     run: make intent
+    reuse: same-commit
   accept:
     skip: 本仓库的需求还没有验收绑定
   accept-red:

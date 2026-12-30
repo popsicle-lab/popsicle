@@ -44,6 +44,7 @@ impl CliDomain for TestDomain {
         stage: &str,
         run_id: &str,
         confirm: bool,
+        _no_reuse: bool,
     ) -> Result<cli_ux::StageAdvanceResult, CliError> {
         complete_pipeline_stage(stage, run_id, confirm)
     }

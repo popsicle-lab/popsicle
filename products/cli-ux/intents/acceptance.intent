@@ -444,6 +444,48 @@ intent StageCompleteRequiresLandedArtifacts(s: StageLanding) {
   ensure done: s.completed' == true
 }
 
+type CheckReuse {
+  enabled: Bool          // 检查声明了 reuse: same-commit
+  redCheck: Bool         // 期望失败的红灯检查（accept-red）
+  forcedRerun: Bool      // stage complete 带了 --no-reuse
+  bothClean: Bool        // 当前工作区与来源记录都干净
+  sameCommit: Bool       // 来源记录的提交等于当前 HEAD
+  sameFingerprint: Bool  // 检查配置、产品等指纹相同
+  sourceExecuted: Bool   // 来源记录真正执行过，不是沿用来的
+  latestPassed: Bool     // 每个被覆盖的单位，最近一次真正执行的结果是通过
+  evidenceIntact: Bool   // 来源记录的证据文件还在且摘要相符
+  units: Int             // 这次要验的单位数；没有声明 scope 时为 1
+  covered: Int           // 其中能在来源记录里找到的单位数
+  passed: Bool
+  commandRuns: Int       // 这次 stage complete 执行检查命令的次数
+  sourceNamed: Bool      // 记录写明来源 run
+}
+
+// ---- Block 25 ----
+// task:          T-CU-0027
+// pdr:           PDR-015
+// journey_stage: daily-ops
+// source:        PDR-015 § Intent Mapping row 1
+// query_anchors:
+//   - "这个提交已经验收过了，为什么还要再跑一遍？"
+//   - "PR 已经合并，issue 停在验收，怎么不重跑就关掉？"
+//   - "这次通过是真跑的，还是沿用了哪个 run 的结果？"
+//   - "怎么强制重跑一次？"
+@source("PDR-015", section: "Intent Mapping row 1")
+@tobe
+@doc("全部条件满足时沿用已通过的结果而不执行命令；任何一条不满足就不沿用，照常执行检查")
+intent ReuseCheckResultOnSameCommit(c: CheckReuse) {
+  modifies c.passed, c.commandRuns, c.sourceNamed
+  require allowed: c.enabled && !c.redCheck && !c.forcedRerun else reject
+  require same_code: c.bothClean && c.sameCommit else reject
+  require same_check: c.sameFingerprint else reject
+  require trusted_source: c.sourceExecuted && c.latestPassed && c.evidenceIntact else reject
+  require covered: c.units > 0 && c.covered == c.units else reject
+  ensure passed: c.passed' == true
+  ensure not_executed: c.commandRuns' == c.commandRuns
+  ensure source_named: c.sourceNamed' == true
+}
+
 // ---- Examples（strict S0002；Bool 结果类型取 false→true 验收路径）----
 
 example InitShowsNextStep "InitShowsNextStep 验收路径" {
@@ -549,4 +591,9 @@ example AgentsMdManagedRegionSynced "AgentsMdManagedRegionSynced 验收路径" {
 example StageCompleteRequiresLandedArtifacts "PDR 与 task 都已由本 run 落盘，prd 阶段可完成" {
   given:  { s.declared: 1, s.landed: 1, s.completed: false }
   expect: { s.completed': true }
+}
+
+example ReuseCheckResultOnSameCommit "两个产品的验收分别由两个 run 在同一提交上通过，第三个 run 直接沿用" {
+  given:  { c.enabled: true, c.redCheck: false, c.forcedRerun: false, c.bothClean: true, c.sameCommit: true, c.sameFingerprint: true, c.sourceExecuted: true, c.latestPassed: true, c.evidenceIntact: true, c.units: 2, c.covered: 2, c.passed: false, c.commandRuns: 0, c.sourceNamed: false }
+  expect: { c.passed': true, c.commandRuns': 0, c.sourceNamed': true }
 }

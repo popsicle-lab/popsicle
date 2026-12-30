@@ -216,7 +216,7 @@ paths:
         default: {$ref: "#/components/responses/Error"}
   /v1/runs/{id}/stages/{stage}/complete:
     post:
-      summary: "pipeline stage complete（confirm）"
+      summary: "pipeline stage complete（confirm、no_reuse）"
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {name: stage, in: path, required: true, schema: {type: string}}

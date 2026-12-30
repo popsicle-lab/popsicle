@@ -60,6 +60,7 @@ popsicle tool run telemetry action=report limit=10 format=json --format json
 | `popsicle.stage.complete` | `pipeline stage complete` |
 | `popsicle.doc.create` | `doc create` |
 | `popsicle.doc.check` | `doc check` |
+| `popsicle.check` | `stage complete` 的每个门禁检查；`popsicle.check.outcome` 为 `executed` 或 `reused`，`popsicle.check.saved_s` 是沿用省下的原耗时 |
 
 公共属性：`popsicle.run_id`、`popsicle.trace_id`（= run_id）、`popsicle.issue_key`、`popsicle.pipeline`、`popsicle.skill`、`popsicle.duration_ms`。
 

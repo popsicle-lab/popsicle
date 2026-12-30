@@ -328,6 +328,7 @@ pub fn resolve(
             stage: stage.to_string(),
             run_id: id.to_string(),
             confirm: b(body, "confirm"),
+            no_reuse: b(body, "no_reuse"),
         }),
         ("GET", ["v1", "runs", id, "notes"]) => R(Read::RunNotes {
             run_id: id.to_string(),
@@ -580,11 +581,12 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
             stage,
             run_id,
             confirm,
+            no_reuse,
         } => (
             "POST",
             format!("/v1/runs/{}/stages/{}/complete", enc(run_id), enc(stage)),
             none(),
-            json!({ "confirm": confirm }),
+            json!({ "confirm": confirm, "no_reuse": no_reuse }),
         ),
         Command::RunNote { run_id, text } => (
             "POST",

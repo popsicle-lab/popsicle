@@ -50,7 +50,7 @@ State lives outside the repository in `$POPSICLE_HOME/workspaces/<workspace_id>/
 - `popsicle pipeline status --run <run_id>` — stage list with statuses
 - `popsicle pipeline claim --run <run_id> --stage <stage>` / `pipeline release ...` — lease the current stage for your session (TTL `workflow.claim_ttl_minutes`, default 30, renewed by every command the session runs); while another session holds a live claim, `stage complete` fails with `claimed:`
 - `popsicle pipeline next --run <run_id>` — what to do next: the stage's skills with their guides, templates and the `lands_at` paths of artifacts that must land in the repository, the gates, upstream documents
-- `popsicle pipeline stage complete <stage> --run <run_id> [--confirm]` — complete a stage; `--confirm` required for stages with `requires_approval`. **Two independent axes gate completion**: (1) the **machine gate axis** — if the stage declares `gate:` in its pipeline yaml, the engine actually runs those checks (e.g. `cargo test` exit code, `baseline.yaml` number recompute, `realized_by` resolvable) BEFORE anything else and **`approval_mode: auto` cannot bypass them**; a failure returns `gate:<stage>:<name> — <evidence>`. (2) the **human approval axis** — `requires_approval` + `approval_mode`. Fix the gate condition, don't try to skip it. Before the gates, the engine checks that each stage document passes `doc check` (`doc-required:` / `doc-check:`), that every artifact whose skill declares `lands_at` has a matching file in the repository added or changed by this run (`landing:<stage>:<skill>/<artifact>:<patterns>`; without a git base a matching file is enough), and the run's boundary (`boundary:`).
+- `popsicle pipeline stage complete <stage> --run <run_id> [--confirm] [--no-reuse]` — complete a stage; `--no-reuse` runs every check even where an earlier result could be reused (see Named checks); `--confirm` required for stages with `requires_approval`. **Two independent axes gate completion**: (1) the **machine gate axis** — if the stage declares `gate:` in its pipeline yaml, the engine actually runs those checks (e.g. `cargo test` exit code, `baseline.yaml` number recompute, `realized_by` resolvable) BEFORE anything else and **`approval_mode: auto` cannot bypass them**; a failure returns `gate:<stage>:<name> — <evidence>`. (2) the **human approval axis** — `requires_approval` + `approval_mode`. Fix the gate condition, don't try to skip it. Before the gates, the engine checks that each stage document passes `doc check` (`doc-required:` / `doc-check:`), that every artifact whose skill declares `lands_at` has a matching file in the repository added or changed by this run (`landing:<stage>:<skill>/<artifact>:<patterns>`; without a git base a matching file is enough), and the run's boundary (`boundary:`).
 
 ### Product（ADR-036）
 
@@ -146,6 +146,30 @@ checks:
 implementation must all fail now (`intent accept run --expect fail`, intent-lang 0.4 or later; a
 test that already passes checks nothing new). `migration-preserve`, `doc-retro-spec` and
 `migration-bootstrap` do not gate on it: there the behavior already exists.
+
+A check can take over an earlier result instead of running (PDR-015). It is off unless the check declares it:
+
+```yaml
+checks:
+  unit:   {run: "make test", reuse: same-commit}
+  accept: {run: "<acceptance command> --base {base_sha} --out {evidence_dir}",
+           evidence: "{evidence_dir}/report.json",
+           reuse: same-commit, scope: "<quick command printing the units to verify, one per line>"}
+```
+
+`reuse: same-commit` reuses a result of any run of the workspace when all of this holds; otherwise the check runs:
+
+- the worktree is clean (untracked files count) and was clean at the same commit while that result was produced;
+- the result was executed (not itself reused), passed, and no later execution of the same check on that commit failed;
+- the check's configuration and `{product}` are the same; `{stage}` and `{base_sha}` must match only when the
+  configuration uses them, and `{base_sha}` no longer matters once `scope` is declared;
+- its evidence file still exists with the recorded digest.
+
+With `scope`, every unit it prints now must be in such a result; several runs may cover them together. A `scope` command
+that fails or prints nothing makes the check run. The record of a reused result has `reused_from` (run, stage, times,
+evidence) and no command; `stage complete` reports it as `reused_checks`. `accept-red` always runs. Leave `reuse` off for
+checks that depend on anything outside the repository, such as a staging environment. A command that reads
+`POPSICLE_STAGE` instead of `{stage}` is taken to give the same result in every stage.
 
 An unbound name fails the gate; `popsicle doctor` lists unbound names. Delivery pipelines may not
 change `products/**/*.intent`, spec pipelines may not change `*.intent.bind.toml` (checked against

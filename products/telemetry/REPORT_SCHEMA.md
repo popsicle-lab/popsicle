@@ -14,6 +14,7 @@
 | `span_count` | number | WAL 行数 |
 | `stages` | array | stage 时间线 |
 | `doc_checks` | object | doc check 汇总 |
+| `checks` | object | 门禁检查的执行与沿用次数 |
 | `agent_coverage` | object | Agent 显式 span 覆盖 |
 | `status` | string | `ok` / `degraded` |
 
@@ -34,6 +35,14 @@
 | `passed` | `popsicle.doc_check.passed=true` 计数 |
 | `failed` | 其余 |
 | `by_skill` | `{ skill: { passed, failed } }` |
+
+## checks
+
+| 字段 | 说明 |
+|------|------|
+| `executed` | 真正执行的检查次数 |
+| `reused` | 沿用同一提交上已有结果的次数（cli-ux PDR-015） |
+| `saved_s` | 沿用的结果原来执行所用的秒数之和 |
 
 ## agent_coverage
 
