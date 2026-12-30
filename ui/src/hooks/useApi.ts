@@ -139,6 +139,8 @@ export interface CheckRecord {
   evidence?: string;
   /** Executed results taken over instead of running the check (PDR-015). */
   reused_from?: { run_id: string; stage: string }[];
+  /** The workflow run that executed it (PDR-025). */
+  external?: { url: string; run_id: number; queued_secs: number; run_secs: number };
   detail?: string;
 }
 

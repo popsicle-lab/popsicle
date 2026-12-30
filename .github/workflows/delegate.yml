@@ -1,0 +1,61 @@
+# Runs one check of .popsicle/project.yaml for `popsicle check delegate`
+# (PDR-025). popsicle takes the result only when this file is the same on the
+# commit and on main, so change it in a pull request of its own.
+name: delegate
+run-name: popsicle ${{ inputs.check }} ${{ inputs.product }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      check: {description: "Check in .popsicle/project.yaml", required: true, type: string}
+      product: {description: "Product", required: false, type: string, default: ""}
+      base_sha: {description: "Commit the work started from", required: false, type: string, default: ""}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"  # 与 rust-toolchain.toml 一致
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "ci-check"
+          save-if: false
+
+      - name: Install intent-lang
+        run: |
+          bash scripts/install.sh --intent-only --prefix "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Build popsicle
+        run: cargo build -p cli-ux
+
+      - name: Run the check
+        env:
+          CHECK: ${{ inputs.check }}
+          PRODUCT: ${{ inputs.product }}
+          BASE_SHA: ${{ inputs.base_sha }}
+          POPSICLE_REQUIRE_INTENT: "1"
+        run: ./target/debug/popsicle check run "$CHECK" --product "$PRODUCT" --base "$BASE_SHA" --out "$RUNNER_TEMP/popsicle"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: popsicle-${{ inputs.check }}-${{ inputs.product }}
+          path: ${{ runner.temp }}/popsicle
+          if-no-files-found: error
+          retention-days: 30

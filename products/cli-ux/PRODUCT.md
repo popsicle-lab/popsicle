@@ -22,6 +22,7 @@
 - `popsicle pack` / `pipeline read` / `issue edit`：技能包统一安装与选择、run 锁定版本；工作单直接给当前步骤正文；更正 issue（PDR-021）。
 - `popsicle next` / `topic` / `issue depend` / `worktree`：现在做什么、几个 issue 一次交付与合验、先后、目录写入权（PDR-023）。
 - `popsicle product map`：产品承诺了什么、哪些验过；网页同一份数据，另有议题、机器与队列、技能包、规格变更页面（PDR-024）。
+- `popsicle mainline` / `check run | delegate | results`：主干健康与合并顺序；让 GitHub 跑一项检查并核对来源后采用（PDR-025）。
 - `popsicle doc`：生产、召回与**校验** stage artifact（create/list/show/**check**——frontmatter/实文/占位符/checkbox）。
 - `popsicle tool run intent-validate`：Z3 intent 校验（仓库内严格解析）。
 - `popsicle admin checkpoint`：合并状态库 WAL（复制状态目录前）。

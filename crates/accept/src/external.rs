@@ -80,6 +80,15 @@ fn output(root: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).expect("text").trim().into()
 }
 
+fn find(dir: &Path, name: &str) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(dir).expect("dir").flatten();
+    let paths: Vec<PathBuf> = entries.map(|e| e.path()).collect();
+    paths.iter().find_map(|p| match p.is_dir() {
+        true => find(p, name),
+        false => p.ends_with(name).then(|| p.clone()),
+    })
+}
+
 fn config(dispatch: bool, note: &str) -> Value {
     json!({
         "run": format!("echo {note}; echo proof > {{evidence_dir}}/proof"),
@@ -204,12 +213,8 @@ pub fn accept(e: &mut ExternalResult) -> Outcome {
     let mut w = World::new(&config(false, "a"));
     external::run_check(&w.root, "accept", "p", "", &w.result())?;
     if !e.files_intact {
-        let proof = output(&w.result(), &["ls-files", "--others"]);
-        let proof = proof
-            .lines()
-            .find(|l| l.ends_with("/proof"))
-            .expect("proof");
-        std::fs::write(w.result().join(proof), "other").expect("alter");
+        let proof = find(&w.result(), "proof").expect("proof");
+        std::fs::write(proof, "other").expect("alter");
     }
     if !e.checked_out_wanted {
         // GitHub says it ran for this commit; what it checked out was not it.

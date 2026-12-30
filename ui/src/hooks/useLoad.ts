@@ -5,9 +5,10 @@ import { useRefresh } from "./useApi";
 /**
  * GET `path`, again whenever the workspace changes and, for what is not in the
  * workspace (machines, the queue), every `everyMs`. While a reload runs, the
- * last answer stays on the page.
+ * last answer stays on the page. `onAsk`: only when `reload` is called, for
+ * answers that come from a service outside.
  */
-export function useLoad<T>(path: string | null, everyMs?: number) {
+export function useLoad<T>(path: string | null, everyMs?: number, onAsk = false) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
@@ -29,7 +30,10 @@ export function useLoad<T>(path: string | null, everyMs?: number) {
     setError(null);
     reload();
   }, [reload]);
-  useRefresh(reload);
+  const onChange = useCallback(() => {
+    if (!onAsk) reload();
+  }, [onAsk, reload]);
+  useRefresh(onChange);
   useEffect(() => {
     if (!everyMs) return;
     const timer = window.setInterval(reload, everyMs);

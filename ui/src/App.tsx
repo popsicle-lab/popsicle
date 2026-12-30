@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Boxes, FileText, Home as HomeIcon, Layers, LayoutList, Search, Server, Settings, Workflow } from "lucide-react";
+import { Boxes, FileText, GitMerge, Home as HomeIcon, Layers, LayoutList, Search, Server, Settings, Workflow } from "lucide-react";
 import { LocaleProvider, normalizeLocale, type Locale } from "./i18n/LocaleContext";
 import { useT } from "./i18n/t";
 import { call, currentProject, reconnectChanges, setCurrentProject } from "./lib/api";
@@ -21,6 +21,7 @@ import { SettingsView } from "./pages/SettingsView";
 import { Topics } from "./pages/Topics";
 import { Machines } from "./pages/Machines";
 import { Packs } from "./pages/Packs";
+import { Mainline } from "./pages/Mainline";
 
 export type { Page } from "./app/router";
 
@@ -98,6 +99,7 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
     { id: "issues", label: "Issues", icon: LayoutList, page: { kind: "issues" } },
     { id: "topics", label: t("议题", "Topics"), icon: Layers, page: { kind: "topics" } },
     { id: "specs", label: t("产品", "Products"), icon: FileText, page: { kind: "products" } },
+    { id: "mainline", label: t("主干", "Mainline"), icon: GitMerge, page: { kind: "mainline" } },
     { id: "machines", label: t("机器与队列", "Machines"), icon: Server, page: { kind: "machines" } },
     { id: "packs", label: t("技能包", "Packs"), icon: Boxes, page: { kind: "packs" } },
     { id: "settings", label: t("设置", "Settings"), icon: Settings, page: { kind: "settings" } },
@@ -202,6 +204,8 @@ function PageView({
       return <Machines navigate={navigate} />;
     case "packs":
       return <Packs />;
+    case "mainline":
+      return <Mainline navigate={navigate} />;
     case "settings":
       return <SettingsView />;
   }

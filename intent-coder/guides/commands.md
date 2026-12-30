@@ -128,6 +128,43 @@ Checkouts are git worktrees under `$POPSICLE_HOME/checkouts/`; ignored files (bu
 not. Ignored files your check needs, such as `.env`, are not there. Checks without `background` still run inside
 `stage complete` and take no slots, so keep other locks you rely on. GitHub workflows are neither started nor scheduled.
 
+### Mainline and external evidence（PDR-025）
+
+- `popsicle mainline` — asks GitHub (through `gh`) for each check on the default branch: the last known state and, when it fails, the last good
+  commit, the first bad one and what was merged between. A merge is blamed only when it is the only one. Then the open pull requests in the order
+  to merge them, each with what stands in its way. popsicle merges nothing and updates no branch
+- `popsicle check run <check> --out <dir> [--product <p>] [--base <commit>]` — for a workflow: runs the project's check in this checkout and
+  writes the result, its reports and a digest of every file to `<dir>` (outside the checkout). Needs the repository and no workspace
+- `popsicle check delegate <check> --run <run_id> | --topic <topic>` — start the workflow for the pushed commit you are at. Needs
+  `dispatch: true`; refused while one is under way. `stage complete` never starts one
+- `popsicle check results <check> --run <run_id> | --topic <topic>` — the workflow's runs for this commit, which one counts, and why others do not
+
+No external result counts unless the project names the workflow for that check:
+
+```yaml
+checks:
+  accept:
+    run: "<acceptance command>"
+    external:
+      workflow: .github/workflows/delegate.yml
+      artifact: "popsicle-{check}-{product}"   # default
+      dispatch: true                            # `check delegate` may start it
+      required: true                            # never run it here; without a result the stage waits (`pending`)
+```
+
+The workflow takes the inputs `check`, `product` and `base_sha`, has `run-name: popsicle ${{ inputs.check }} ${{ inputs.product }}`, calls
+`popsicle check run` and uploads the directory. A result counts when all of this holds, and `check results` names what does not:
+
+- the run belongs to this repository and this workflow, ran on `workflow_dispatch` or `push`, and succeeded. On `pull_request` GitHub checks out a
+  merge commit instead of yours;
+- the workflow file is the same on your commit and on the default branch;
+- what it checked out is your commit, without changes; check configuration, product and base are the same;
+- every file it lists is there and unaltered.
+
+It is then judged like a local result (red, green, coverage), and the record has `external` with the run and how long it queued, ran and took to
+fetch. Naming a workflow says that its result is as good as one from here; put what it depends on in `environment` to see it in the record.
+GitHub manages its runners; they take no slots of your machines.
+
 ### Issue
 
 - `popsicle issue create --type <t> --title "<t>" --spec <spec-id> [--pipeline <name>] [--priority <p>] [--description "<d>"] [--tasks T1,T2] [--proposed-task "title\|journey"] [--scope <glob,...>]` — `--scope` declares the paths the issue writes; `issue start` warns (or, with `workflow.scope_conflict: reject`, refuses) when tasks or scopes overlap another active run (`scope_warnings`)（`--epic-task` 已废弃）
