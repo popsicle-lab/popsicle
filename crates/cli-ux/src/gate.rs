@@ -72,10 +72,22 @@ pub struct CheckRecord {
     /// The machine that ran the check ([`storage::machines::check_origin`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
+    /// The background job that produced it (PDR-020).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<JobRef>,
     /// Executed results taken over instead of running the command.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reused_from: Vec<ReusedResult>,
     pub detail: String,
+}
+
+/// Where a background check ran and how long it waited.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobRef {
+    pub id: String,
+    pub attempt: u32,
+    pub machine_id: String,
+    pub queued_secs: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -97,6 +109,9 @@ pub struct GateContext<'a> {
     pub checks: &'a BTreeMap<String, CheckBinding>,
     /// This machine, `None` when it cannot be identified.
     pub machine: Option<String>,
+    /// Results of finished background checks, with their run: they are in no
+    /// run's evidence until its stage completes.
+    pub finished: Vec<(String, CheckRecord)>,
     /// Run every check even when an earlier result could be reused.
     pub no_reuse: bool,
 }
@@ -136,7 +151,7 @@ pub fn evaluate_stage_gates(ctx: &GateContext, gates: &[GateSpec]) -> Vec<GateRe
     gates.iter().map(|g| evaluate_one(ctx, g)).collect()
 }
 
-fn evaluate_one(ctx: &GateContext, gate: &GateSpec) -> GateReport {
+pub(crate) fn evaluate_one(ctx: &GateContext, gate: &GateSpec) -> GateReport {
     match gate {
         GateSpec::Check(name) => eval_check(ctx, name),
         GateSpec::Assert(a) => eval_assert(ctx.root, ctx.product, ctx.run_id, a),
@@ -338,10 +353,11 @@ pub fn boundary_violations(changed: &[String], forbid: &[String]) -> Vec<String>
         .collect()
 }
 
-fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
+/// A record for `name` starting now, not yet decided.
+pub(crate) fn new_record(ctx: &GateContext, name: &str) -> CheckRecord {
     let started_at = now();
     let (commit, dirty) = head_commit(ctx.root);
-    let mut record = CheckRecord {
+    CheckRecord {
         stage: ctx.stage.to_string(),
         check: name.to_string(),
         status: "failed".into(),
@@ -358,9 +374,76 @@ fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
         scope: Vec::new(),
         environment: None,
         machine: ctx.machine.clone(),
+        job: None,
         reused_from: Vec::new(),
         detail: String::new(),
-    };
+    }
+}
+
+/// Fill in what decides whether a result can serve elsewhere; the reason when
+/// it cannot.
+pub(crate) fn identify(
+    ctx: &GateContext,
+    name: &str,
+    binding: &CheckBinding,
+    record: &mut CheckRecord,
+) -> Option<String> {
+    record.fingerprint = Some(check_reuse::fingerprint(ctx, name, binding));
+    if !check_reuse::enabled(name, binding) {
+        return None;
+    }
+    let mut problem = None;
+    if let Some(scope) = &binding.scope {
+        match check_reuse::scope_units(ctx, scope) {
+            Ok(units) => record.scope = units,
+            Err(e) => problem = Some(e),
+        }
+    }
+    match check_reuse::environment(ctx, binding) {
+        Ok(environment) => record.environment = environment,
+        Err(e) => {
+            problem.get_or_insert(e);
+        }
+    }
+    problem
+}
+
+/// Take over earlier results for `record`, when there are any that hold.
+pub(crate) fn take_over(
+    ctx: &GateContext,
+    name: &str,
+    binding: &CheckBinding,
+    record: &CheckRecord,
+) -> Option<GateReport> {
+    let sources = check_reuse::find_sources(ctx, binding, record)?;
+    let runs: Vec<String> = sources
+        .iter()
+        .map(|s| format!("run {} ({})", s.run_id, s.stage))
+        .collect();
+    let detail = format!(
+        "reused the result of {} on commit {}",
+        runs.join(", "),
+        record.commit.as_deref().unwrap_or_default()
+    );
+    let mut record = record.clone();
+    if let [only] = sources.as_slice() {
+        record.evidence = only.evidence.clone();
+        record.acceptance = only.acceptance.clone();
+    }
+    record.reused_from = sources;
+    record.status = "passed".into();
+    record.detail = detail.clone();
+    record.finished_at = now();
+    Some(GateReport {
+        name: format!("check:{name}"),
+        passed: true,
+        detail,
+        record: Some(record),
+    })
+}
+
+pub(crate) fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
+    let mut record = new_record(ctx, name);
     let done = |mut record: CheckRecord, status: &str, detail: String| {
         record.status = status.into();
         record.detail = detail.clone();
@@ -398,40 +481,11 @@ fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
         );
     };
 
-    record.fingerprint = Some(check_reuse::fingerprint(ctx, name, binding));
     let reuse = check_reuse::enabled(name, binding);
-    let mut not_reusable = None;
-    if let Some(scope) = binding.scope.as_ref().filter(|_| reuse) {
-        match check_reuse::scope_units(ctx, scope) {
-            Ok(units) => record.scope = units,
-            Err(e) => not_reusable = Some(e),
-        }
-    }
-    if reuse {
-        match check_reuse::environment(ctx, binding) {
-            Ok(environment) => record.environment = environment,
-            Err(e) => {
-                not_reusable.get_or_insert(e);
-            }
-        }
-    }
+    let mut not_reusable = identify(ctx, name, binding, &mut record);
     if reuse && !ctx.no_reuse && not_reusable.is_none() {
-        if let Some(sources) = check_reuse::find_sources(ctx, binding, &record) {
-            let runs: Vec<String> = sources
-                .iter()
-                .map(|s| format!("run {} ({})", s.run_id, s.stage))
-                .collect();
-            let detail = format!(
-                "reused the result of {} on commit {}",
-                runs.join(", "),
-                record.commit.as_deref().unwrap_or_default()
-            );
-            if let [only] = sources.as_slice() {
-                record.evidence = only.evidence.clone();
-                record.acceptance = only.acceptance.clone();
-            }
-            record.reused_from = sources;
-            return done(record, "passed", detail);
+        if let Some(report) = take_over(ctx, name, binding, &record) {
+            return report;
         }
     }
 
@@ -840,6 +894,7 @@ mod tests {
             base_sha: "abc",
             checks,
             machine: None,
+            finished: Vec::new(),
             no_reuse: false,
         }
     }

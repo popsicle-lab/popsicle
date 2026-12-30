@@ -77,6 +77,13 @@ pub enum MachineAction {
     },
 }
 
+impl MachineAction {
+    /// Whether a job that waits may be able to start after it.
+    pub fn changes_what_can_run(&self) -> bool {
+        !matches!(self, Self::List | Self::Show { .. } | Self::Fit { .. })
+    }
+}
+
 fn invalid(object: &str, message: impl Into<String>) -> CliError {
     CliError::actionable("invalid-args", object, USAGE, message)
 }
@@ -206,6 +213,20 @@ pub fn split_list(text: &str) -> Vec<String> {
     items
 }
 
+/// What people call the project at `root`. A worktree's directory is named
+/// after its issue, so the name the project is registered under comes first.
+pub fn project_name(root: &Path) -> String {
+    let id_of = |path: &Path| storage::workspace_dir::read_workspace_id(path).ok();
+    let id = id_of(root);
+    crate::global_config::list_projects()
+        .unwrap_or_default()
+        .projects
+        .into_iter()
+        .find(|p| id.is_some() && id_of(Path::new(&p.path)) == id)
+        .map(|p| p.name)
+        .unwrap_or_else(|| crate::global_config::derive_project_name(root))
+}
+
 /// The project a command acts for, identified by its `workspace_id`.
 struct Project {
     workspace_id: String,
@@ -218,17 +239,8 @@ impl Project {
         let root = crate::global_config::resolve_workspace_root(project)
             .map_err(ws_err)?
             .root;
-        let id_of = |path: &Path| storage::workspace_dir::read_workspace_id(path).ok();
         let workspace_id = storage::workspace_dir::read_workspace_id(&root).map_err(ws_err)?;
-        // A worktree's directory is named after its issue; prefer the name the
-        // project is registered under.
-        let name = crate::global_config::list_projects()
-            .map_err(ws_err)?
-            .projects
-            .into_iter()
-            .find(|p| id_of(Path::new(&p.path)).as_deref() == Some(&workspace_id))
-            .map(|p| p.name)
-            .unwrap_or_else(|| crate::global_config::derive_project_name(&root));
+        let name = project_name(&root);
         Ok(Self {
             workspace_id,
             name,

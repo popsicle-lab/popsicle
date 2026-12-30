@@ -85,6 +85,10 @@ pub fn check_span(
             ("popsicle.check.outcome", outcome.into()),
             ("popsicle.check.duration_s", duration.to_string()),
             ("popsicle.check.saved_s", saved.to_string()),
+            (
+                "popsicle.check.queued_s",
+                record.job.as_ref().map_or(0, |j| j.queued_secs).to_string(),
+            ),
         ]
         .map(|(k, v)| (k.to_string(), v)),
     );

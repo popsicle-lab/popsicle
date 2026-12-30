@@ -13,7 +13,9 @@ fn print_response(response: CommandResponse, format: OutputFormat) {
     } else if let Some(md) = response.fields.get("markdown") {
         // `guide`: the reference itself, not key/value lines.
         let _ = write!(buf, "{md}");
-    } else if let Some(text) = cli_ux::machine::text(&response) {
+    } else if let Some(text) =
+        cli_ux::machine::text(&response).or_else(|| cli_ux::queue::text(&response))
+    {
         let _ = write!(buf, "{text}");
     } else {
         let _ = writeln!(buf, "status: {}", response.status);
@@ -137,9 +139,18 @@ fn main() {
 
     let is_tool_run = matches!(command, Command::ToolRun { .. });
 
-    if matches!(command, Command::Guide { .. } | Command::Machine(_)) {
+    if matches!(
+        command,
+        Command::Guide { .. } | Command::Machine(_) | Command::Queue(_)
+    ) {
         match cli_ux::exec::execute(command, cli_project.as_deref()) {
-            Ok(response) => print_response(response, format),
+            Ok(response) => {
+                let failed = response.status == "failed";
+                print_response(response, format);
+                if failed {
+                    std::process::exit(1);
+                }
+            }
             Err(err) => {
                 print_error(&err, format);
                 std::process::exit(1);

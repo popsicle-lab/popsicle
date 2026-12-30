@@ -72,6 +72,38 @@ executors of a machine draw on its one number of slots.
 
 Without `--machine` the command acts on this machine. Records stay on the machine they describe; team mode does not share them.
 
+### Queue（PDR-020）
+
+A check with `background: true` runs from the local queue instead of inside `stage complete`: on the commit, in a checkout of
+its own, in a process that needs neither your terminal nor the scheduler. `stage complete` submits it and answers `pending`
+with the job id; run it again when the job is finished (or use `--wait`). Commit first: a dirty worktree is refused, and you can
+go on editing while the check runs. Submitting the same check for the same commit is the same job; a newer commit cancels older
+jobs of the run that have not started, and a result only counts for its own commit.
+
+```yaml
+checks:
+  accept:
+    run: "<acceptance command>"
+    background: true
+    resources: {slots: 3, disk_gb: 40, exclusive: [cargo-target]}   # see Machine
+    timeout_minutes: 90
+    retries: 1                      # after environment failures and interruptions; default 1
+    preflight: "docker info"        # has to succeed first; else the machine is at fault, not the code
+```
+
+- `popsicle queue list` — queued, running and recent jobs of all projects, and what queued ones wait for
+- `popsicle queue show <job>` — its attempts: machine, seconds queued and run, outcome, log
+- `popsicle queue wait <job> [--timeout <seconds>]` — exits 0 only when it passed
+- `popsicle queue cancel <job>` / `popsicle queue retry <job>`
+
+Outcomes: `passed`, `failed` (the check says no), `environment` (exit code 75, preflight or checkout failed), `interrupted`,
+`canceled`, `timed_out`. First come, first served; a job that fits beside the running ones may start before one that does not,
+but not after that one has waited 10 minutes. The machine has to be registered and linked (`popsicle machine`).
+
+Checkouts are git worktrees under `$POPSICLE_HOME/checkouts/`; ignored files (build caches) stay between runs, untracked ones do
+not. Ignored files your check needs, such as `.env`, are not there. Checks without `background` still run inside
+`stage complete` and take no slots, so keep other locks you rely on. GitHub workflows are neither started nor scheduled.
+
 ### Issue
 
 - `popsicle issue create --type <t> --title "<t>" --spec <spec-id> [--pipeline <name>] [--priority <p>] [--description "<d>"] [--tasks T1,T2] [--proposed-task "title\|journey"] [--scope <glob,...>]` — `--scope` declares the paths the issue writes; `issue start` warns (or, with `workflow.scope_conflict: reject`, refuses) when tasks or scopes overlap another active run (`scope_warnings`)（`--epic-task` 已废弃）
@@ -86,7 +118,7 @@ Without `--machine` the command acts on this machine. Records stay on the machin
 - `popsicle pipeline status --run <run_id>` — stage list with statuses
 - `popsicle pipeline claim --run <run_id> --stage <stage>` / `pipeline release ...` — lease the current stage for your session (TTL `workflow.claim_ttl_minutes`, default 30, renewed by every command the session runs); while another session holds a live claim, `stage complete` fails with `claimed:`
 - `popsicle pipeline next --run <run_id>` — what to do next: the stage's skills with their guides, templates and the `lands_at` paths of artifacts that must land in the repository, the gates, upstream documents
-- `popsicle pipeline stage complete <stage> --run <run_id> [--confirm] [--no-reuse]` — complete a stage; `--no-reuse` runs every check even where an earlier result could be reused (see Named checks); `--confirm` required for stages with `requires_approval`. **Two independent axes gate completion**: (1) the **machine gate axis** — if the stage declares `gate:` in its pipeline yaml, the engine actually runs those checks (e.g. `cargo test` exit code, `baseline.yaml` number recompute, `realized_by` resolvable) BEFORE anything else and **`approval_mode: auto` cannot bypass them**; a failure returns `gate:<stage>:<name> — <evidence>`. (2) the **human approval axis** — `requires_approval` + `approval_mode`. Fix the gate condition, don't try to skip it. Before the gates, the engine checks that each stage document passes `doc check` (`doc-required:` / `doc-check:`), that every artifact whose skill declares `lands_at` has a matching file in the repository added or changed by this run (`landing:<stage>:<skill>/<artifact>:<patterns>`; without a git base a matching file is enough), and the run's boundary (`boundary:`).
+- `popsicle pipeline stage complete <stage> --run <run_id> [--confirm] [--no-reuse] [--wait]` — complete a stage; `--wait` stays until its background checks are finished; `--no-reuse` runs every check even where an earlier result could be reused (see Named checks); `--confirm` required for stages with `requires_approval`. **Two independent axes gate completion**: (1) the **machine gate axis** — if the stage declares `gate:` in its pipeline yaml, the engine actually runs those checks (e.g. `cargo test` exit code, `baseline.yaml` number recompute, `realized_by` resolvable) BEFORE anything else and **`approval_mode: auto` cannot bypass them**; a failure returns `gate:<stage>:<name> — <evidence>`. (2) the **human approval axis** — `requires_approval` + `approval_mode`. Fix the gate condition, don't try to skip it. Before the gates, the engine checks that each stage document passes `doc check` (`doc-required:` / `doc-check:`), that every artifact whose skill declares `lands_at` has a matching file in the repository added or changed by this run (`landing:<stage>:<skill>/<artifact>:<patterns>`; without a git base a matching file is enough), and the run's boundary (`boundary:`).
 
 ### Product（ADR-036）
 

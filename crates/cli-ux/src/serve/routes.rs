@@ -13,6 +13,7 @@ use storage::machines::Acceptance;
 use storage::resources::ExecutorKind;
 
 use crate::machine::MachineAction;
+use crate::queue::QueueAction;
 use crate::{AdminCommand, CliError, Command, OutputFormat};
 
 /// Every route: `(method, path template)`; `openapi.yaml` must list exactly these.
@@ -37,6 +38,11 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/machines/{id}/pools/{pool}"),
     ("DELETE", "/v1/machines/{id}/pools/{pool}"),
     ("GET", "/v1/checks/{name}/machines"),
+    ("GET", "/v1/queue"),
+    ("GET", "/v1/queue/{id}"),
+    ("GET", "/v1/queue/{id}/result"),
+    ("POST", "/v1/queue/{id}/cancel"),
+    ("POST", "/v1/queue/{id}/retry"),
     ("GET", "/v1/issues"),
     ("POST", "/v1/issues"),
     ("GET", "/v1/issues/{key}"),
@@ -362,6 +368,22 @@ pub fn resolve(
                 pool: pool.to_string(),
             }))
         }
+        ("GET", ["v1", "queue"]) => C(Command::Queue(QueueAction::List {
+            limit: q("limit").and_then(|v| v.parse().ok()).unwrap_or(10),
+        })),
+        ("GET", ["v1", "queue", id]) => C(Command::Queue(QueueAction::Show {
+            job: id.to_string(),
+        })),
+        ("GET", ["v1", "queue", id, "result"]) => C(Command::Queue(QueueAction::Wait {
+            job: id.to_string(),
+            timeout_secs: q("timeout").and_then(|v| v.parse().ok()),
+        })),
+        ("POST", ["v1", "queue", id, "cancel"]) => C(Command::Queue(QueueAction::Cancel {
+            job: id.to_string(),
+        })),
+        ("POST", ["v1", "queue", id, "retry"]) => C(Command::Queue(QueueAction::Retry {
+            job: id.to_string(),
+        })),
         ("GET", ["v1", "checks", name, "machines"]) => C(Command::Machine(MachineAction::Fit {
             check: name.to_string(),
         })),
@@ -427,6 +449,7 @@ pub fn resolve(
             run_id: id.to_string(),
             confirm: b(body, "confirm"),
             no_reuse: b(body, "no_reuse"),
+            wait: b(body, "wait"),
         }),
         ("GET", ["v1", "runs", id, "notes"]) => R(Read::RunNotes {
             run_id: id.to_string(),
@@ -666,6 +689,32 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
             };
             (method, path, none(), body)
         }
+        Command::Queue(action) => {
+            let at = |job: &str, rest: &str| format!("/v1/queue/{}{rest}", enc(job));
+            let query = |key: &str, value: Option<String>| {
+                value.map(|v| (key.to_string(), v)).into_iter().collect()
+            };
+            match action {
+                QueueAction::List { limit } => (
+                    "GET",
+                    "/v1/queue".into(),
+                    query("limit", Some(limit.to_string())),
+                    Value::Null,
+                ),
+                QueueAction::Show { job } => ("GET", at(job, ""), none(), Value::Null),
+                QueueAction::Wait { job, timeout_secs } => (
+                    "GET",
+                    at(job, "/result"),
+                    query("timeout", timeout_secs.map(|t| t.to_string())),
+                    Value::Null,
+                ),
+                QueueAction::Cancel { job } => ("POST", at(job, "/cancel"), none(), Value::Null),
+                QueueAction::Retry { job } => ("POST", at(job, "/retry"), none(), Value::Null),
+                QueueAction::Work | QueueAction::RunAttempt { .. } => {
+                    return Err(bad_request("queue", "only the queue itself runs this"))
+                }
+            }
+        }
         Command::IssueList => ("GET", "/v1/issues".into(), none(), Value::Null),
         Command::IssueCreate {
             issue_type,
@@ -756,11 +805,12 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
             run_id,
             confirm,
             no_reuse,
+            wait,
         } => (
             "POST",
             format!("/v1/runs/{}/stages/{}/complete", enc(run_id), enc(stage)),
             none(),
-            json!({ "confirm": confirm, "no_reuse": no_reuse }),
+            json!({ "confirm": confirm, "no_reuse": no_reuse, "wait": wait }),
         ),
         Command::RunNote { run_id, text } => (
             "POST",
@@ -924,6 +974,6 @@ pub fn capabilities() -> Value {
         "edition": "personal",
         "api_version": "v1",
         "cli_version": env!("CARGO_PKG_VERSION"),
-        "features": ["issues", "runs", "claims", "sessions", "docs", "context", "notes", "products", "graph", "telemetry", "ws", "machines"],
+        "features": ["issues", "runs", "claims", "sessions", "docs", "context", "notes", "products", "graph", "telemetry", "ws", "machines", "queue"],
     })
 }

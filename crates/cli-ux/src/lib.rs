@@ -13,9 +13,11 @@ pub mod intent_coder_resolve;
 pub mod machine;
 mod pipeline_gate;
 mod pipeline_taxonomy;
+pub mod process;
 pub mod progress;
 pub mod project_config;
 pub mod project_context;
+pub mod queue;
 pub mod serve;
 pub mod spec_changes;
 pub mod team;
@@ -43,7 +45,7 @@ use storage::{DocumentRow, MemoryDocumentStore};
 /// PDR-001). Help must only advertise commands that `parse_args` accepts.
 pub const TOP_LEVEL_COMMANDS: &[&str] = &[
     "init", "doctor", "issue", "pipeline", "doc", "run", "session", "product", "context", "tool",
-    "admin", "project", "ui", "serve", "guide", "team", "machine",
+    "admin", "project", "ui", "serve", "guide", "team", "machine", "queue",
 ];
 
 /// Legacy commands PDR-001 marked "preserve" but that are not part of the
@@ -115,6 +117,8 @@ pub enum Command {
     Team(crate::team::TeamAction),
     /// `machine register|list|show|rename|link|unlink|pause|resume|retire` (ADR-044).
     Machine(crate::machine::MachineAction),
+    /// `queue list|show|wait|cancel|retry` (PDR-020).
+    Queue(crate::queue::QueueAction),
     SessionList,
     SessionEnd {
         session: Option<String>,
@@ -175,6 +179,8 @@ pub enum Command {
         run_id: String,
         confirm: bool,
         no_reuse: bool,
+        /// Stay until the stage's background checks are finished.
+        wait: bool,
     },
     ToolRun {
         tool: String,
@@ -505,6 +511,7 @@ pub trait CliDomain {
         run_id: &str,
         confirm: bool,
         no_reuse: bool,
+        wait: bool,
     ) -> Result<StageAdvanceResult, CliError>;
     fn doctor(&self, format: OutputFormat) -> Result<CommandResponse, CliError> {
         let _ = format;
@@ -710,6 +717,7 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
         }
         "team" => parse_team(args),
         "machine" => crate::machine::parse(args).map(Command::Machine),
+        "queue" => crate::queue::parse(args).map(Command::Queue),
         "session" if args.get(1).map(String::as_str) == Some("start") => {
             Ok(Command::SessionStart {
                 label: flag_value_or(args, "--label", ""),
@@ -831,6 +839,7 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 run_id: flag_value(args, "--run")?,
                 confirm: args.iter().any(|a| a == "--confirm"),
                 no_reuse: args.iter().any(|a| a == "--no-reuse"),
+                wait: args.iter().any(|a| a == "--wait"),
             })
         }
         "tool" if args.get(1).map(String::as_str) == Some("run") => {
@@ -1007,6 +1016,7 @@ fn run_command_inner<D: CliDomain>(
             let root = domain.workspace_root()?.display().to_string();
             crate::machine::execute(&action, Some(&root))
         }
+        Command::Queue(action) => crate::queue::execute(&action),
         Command::Doctor { format } => domain.doctor(format),
         Command::Init { new_id } => {
             let result = domain.init_workspace(new_id)?;
@@ -1242,8 +1252,9 @@ fn run_command_inner<D: CliDomain>(
             run_id,
             confirm,
             no_reuse,
+            wait,
         } => {
-            let result = domain.complete_stage(&stage, &run_id, confirm, no_reuse)?;
+            let result = domain.complete_stage(&stage, &run_id, confirm, no_reuse, wait)?;
             let mut fields = BTreeMap::new();
             fields.insert("stage".into(), stage);
             fields.insert("current_stage".into(), result.current_stage);
@@ -1632,7 +1643,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "issue link <key> --tasks T1,T2 [--replace] [--drop-proposed]",
     "pipeline status --run <run_id>",
     "pipeline next --run <run_id>",
-    "pipeline stage complete <stage> --run <run_id> [--confirm] [--no-reuse]",
+    "pipeline stage complete <stage> --run <run_id> [--confirm] [--no-reuse] [--wait]",
     "doc create <skill> --title <t> --run <run_id>",
     "doc list [--run <run_id>]",
     "doc show <doc_id>",
@@ -1651,6 +1662,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "serve [--port <p>] [--open]",
     "team connect <url> [--token <t>] | status | sync | resolve <path> --keep mine|theirs | disconnect",
     "machine register [--name <n>] | list | show | rename <new-name> | link | unlink | pause [--reason <r>] | resume | retire [--reason <r>] | configure [--slots <n>] [--role <a,b>] [--tool <a,b>] | executor add|remove <name> | pool add|remove <pool> | fit <check>",
+    "queue list [--limit <n>] | show <job> | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>",
     "run note --run <run_id> <text>",
     "pipeline release --run <run_id> --stage <stage>",
     "project list",

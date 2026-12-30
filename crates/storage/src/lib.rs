@@ -8,6 +8,7 @@ mod document_row;
 pub mod machines;
 mod memory_store;
 pub mod ops;
+pub mod queue;
 pub mod remote;
 pub mod resources;
 mod sqlite;

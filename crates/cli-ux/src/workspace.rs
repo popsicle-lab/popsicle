@@ -543,7 +543,7 @@ impl LocalWorkspace {
             .map(|g| match g {
                 skill_runtime::GateSpec::Check(name) => match config.checks.get(name) {
                     Some(b) if b.skip.is_some() => serde_json::json!({"check": name, "skip": b.skip}),
-                    Some(b) => serde_json::json!({"check": name, "run": b.run, "evidence": b.evidence, "reuse": b.reuse, "scope": b.scope, "environment": b.environment}),
+                    Some(b) => serde_json::json!({"check": name, "run": b.run, "evidence": b.evidence, "reuse": b.reuse, "scope": b.scope, "environment": b.environment, "background": b.background, "resources": b.resources}),
                     None => serde_json::json!({"check": name, "unbound": true}),
                 },
                 skill_runtime::GateSpec::Assert(a) => {
@@ -1349,20 +1349,22 @@ impl WorkspaceStore for LocalWorkspace {
         run_id: &str,
         confirm: bool,
     ) -> Result<StageCompleteRow, WorkspaceError> {
-        self.complete_stage_with(stage, run_id, confirm, false)
+        self.complete_stage_with(stage, run_id, confirm, false, false)
             .map(|(row, _)| row)
     }
 }
 
 impl LocalWorkspace {
     /// `pipeline stage complete`: also returns the records of the checks this
-    /// attempt evaluated. `no_reuse` runs every check (PDR-015).
+    /// attempt evaluated. `no_reuse` runs every check (PDR-015); `wait` stays
+    /// until background checks are finished (PDR-020).
     pub fn complete_stage_with(
         &mut self,
         stage: &str,
         run_id: &str,
         confirm: bool,
         no_reuse: bool,
+        wait: bool,
     ) -> Result<(StageCompleteRow, Vec<crate::gate::CheckRecord>), WorkspaceError> {
         let mut session = self.session(run_id)?;
         let snap = session.snapshot();
@@ -1421,6 +1423,13 @@ impl LocalWorkspace {
                 .run_row(run_id)?
                 .map(|r| r.base_sha)
                 .unwrap_or_default();
+            let workspace_id = storage::remote::config::workspace_id_of(&self.workspace.state);
+            let finished = crate::gate::head_commit(&self.workspace.root)
+                .0
+                .filter(|_| config.checks.values().any(|c| c.background))
+                .map(|commit| crate::queue::finished_records(&workspace_id, &commit))
+                .transpose()?
+                .unwrap_or_default();
             let ctx = crate::gate::GateContext {
                 root: &self.workspace.root,
                 state_dir: &self.workspace.state,
@@ -1432,10 +1441,39 @@ impl LocalWorkspace {
                 machine: crate::global_config::global_home()
                     .and_then(|home| storage::machines::check_origin(&home))
                     .ok(),
+                finished,
                 no_reuse,
             };
-            let reports = crate::gate::evaluate_stage_gates(&ctx, &gates);
-            checked = reports.iter().filter_map(|r| r.record.clone()).collect();
+            // Background checks first: while one has no result, running the
+            // others here would only be repeated later.
+            let project = crate::machine::project_name(&self.workspace.root);
+            let requester = crate::queue::Requester {
+                workspace_id: &workspace_id,
+                project: &project,
+                issue_key: &self.issue_key_for_run(run_id).unwrap_or_default(),
+            };
+            let (mut settled, pending) = crate::queue::settle(&ctx, &gates, &requester, wait)?;
+            if !pending.is_empty() {
+                return Err(WorkspaceError::InvalidState(format!(
+                    "check-pending:{stage}:{run_id}:{}",
+                    crate::queue::describe(&pending)
+                )));
+            }
+            let reports: Vec<_> = gates
+                .iter()
+                .map(|g| {
+                    g.check_name()
+                        .and_then(|name| settled.remove(name))
+                        .unwrap_or_else(|| crate::gate::evaluate_one(&ctx, g))
+                })
+                .collect();
+            // A background result is in the evidence once, however often the
+            // stage is tried.
+            checked = reports
+                .iter()
+                .filter_map(|r| r.record.clone())
+                .filter(|r| r.job.is_none() || !evidence.checks.iter().any(|c| c.job == r.job))
+                .collect();
             evidence.checks.extend(checked.iter().cloned());
             save_evidence(&self.workspace, &evidence)?;
             let run_row = self.run_row(run_id)?;
@@ -3176,6 +3214,29 @@ pub(crate) fn ws_err(e: storage::WorkspaceError) -> crate::CliError {
             return crate::CliError::actionable(kind, object, next, message);
         }
     }
+    if let Some(rest) = msg.strip_prefix("invalid state: check-pending:") {
+        let mut parts = rest.splitn(3, ':');
+        let (stage, run) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        return crate::CliError::actionable(
+            "pending",
+            stage,
+            format!(
+                "`popsicle queue wait <job>`, then `popsicle pipeline stage complete {stage} --run {run}`; or rerun it with --wait"
+            ),
+            format!(
+                "background checks have no result yet: {}",
+                parts.next().unwrap_or("")
+            ),
+        );
+    }
+    if let Some(message) = msg.strip_prefix("invalid state: queue:") {
+        return crate::CliError::actionable(
+            "queue",
+            "background check",
+            "popsicle machine show",
+            message,
+        );
+    }
     if let Some(message) = msg.strip_prefix("invalid state: spec-changes:") {
         return crate::CliError::actionable(
             "spec-changes",
@@ -3923,10 +3984,11 @@ impl crate::CliDomain for WorkspaceDomain {
         run_id: &str,
         confirm: bool,
         no_reuse: bool,
+        wait: bool,
     ) -> Result<crate::StageAdvanceResult, crate::CliError> {
         let (result, checks) = self
             .store
-            .complete_stage_with(stage, run_id, confirm, no_reuse)
+            .complete_stage_with(stage, run_id, confirm, no_reuse, wait)
             .map_err(ws_err)?;
         Ok(crate::StageAdvanceResult {
             previous_completed: true,

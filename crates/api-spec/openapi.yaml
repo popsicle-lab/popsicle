@@ -225,6 +225,57 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
+  /v1/queue:
+    get:
+      summary: "queue list：排队、在跑与最近结束的后台检查"
+      parameters:
+        - {name: limit, in: query, required: false, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/queue/{id}:
+    get:
+      summary: "queue show"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/queue/{id}/result:
+    get:
+      summary: "queue wait：等到结束或超时（秒）"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: timeout, in: query, required: false, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/queue/{id}/cancel:
+    post:
+      summary: "queue cancel"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/queue/{id}/retry:
+    post:
+      summary: "queue retry"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
   /v1/issues:
     get:
       summary: "issue list / create"
@@ -349,7 +400,7 @@ paths:
         default: {$ref: "#/components/responses/Error"}
   /v1/runs/{id}/stages/{stage}/complete:
     post:
-      summary: "pipeline stage complete（confirm、no_reuse）"
+      summary: "pipeline stage complete（confirm、no_reuse、wait；后台检查没有结果时返回 409 pending）"
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {name: stage, in: path, required: true, schema: {type: string}}

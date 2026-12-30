@@ -37,7 +37,7 @@ pub fn status_for(err: &CliError) -> u16 {
     match err.category {
         "invalid-args" | "missing" | "parse" | "unknown-command" | "deferred" | "removed" => 400,
         "not-found" => 404,
-        "lock" | "pipeline" => 409,
+        "lock" | "pipeline" | "pending" => 409,
         "gate" => 422,
         _ => 500,
     }

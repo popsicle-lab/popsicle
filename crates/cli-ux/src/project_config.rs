@@ -302,6 +302,21 @@ pub struct CheckBinding {
     /// What it needs from a machine and how much of it (PDR-019).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resources: Option<storage::resources::Needs>,
+    /// Run it from the local queue instead of inside `stage complete`
+    /// (PDR-020).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub background: bool,
+    /// Background only: end the check after this long.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_minutes: Option<u32>,
+    /// Background only: further attempts after environment failures and
+    /// interruptions (default 1). A check that says no is never retried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retries: Option<u32>,
+    /// Background only: command that has to succeed first; when it does not,
+    /// the machine is at fault, not the code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preflight: Option<String>,
 }
 
 /// When an earlier result of a check still holds.
