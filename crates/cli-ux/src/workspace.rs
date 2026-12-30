@@ -3076,6 +3076,64 @@ impl LocalWorkspace {
         self.read(|db| run_is_open(db, run_id))
     }
 
+    /// Tasks linked to each of `issues`. A team host is asked for several at
+    /// a time: it has no request for all of them.
+    pub(crate) fn tasks_by_issue(
+        &self,
+        issues: &[String],
+    ) -> Result<BTreeMap<String, Vec<String>>, WorkspaceError> {
+        const AT_A_TIME: usize = 16;
+        let ids = |db: &dyn StateRead, issue: &String| -> Result<_, WorkspaceError> {
+            let links = db.list_issue_tasks(issue)?;
+            let ids: Vec<String> = links.into_iter().filter_map(|l| l.task_id).collect();
+            Ok((issue.clone(), ids))
+        };
+        let Some(remote) = &self.remote else {
+            return self.read(|db| issues.iter().map(|i| ids(db, i)).collect());
+        };
+        let share = issues.len().div_ceil(AT_A_TIME).max(1);
+        std::thread::scope(|scope| {
+            let parts: Vec<_> = issues
+                .chunks(share)
+                .map(|part| {
+                    scope.spawn(move || {
+                        let db = remote.reader();
+                        part.iter()
+                            .map(|i| ids(&db, i))
+                            .collect::<Result<Vec<_>, _>>()
+                    })
+                })
+                .collect();
+            let mut out = BTreeMap::new();
+            for part in parts {
+                let found = part
+                    .join()
+                    .map_err(|_| WorkspaceError::Io("a request to the team host failed".into()))?;
+                out.extend(found?);
+            }
+            Ok(out)
+        })
+    }
+
+    /// Commit at the last completed stage of the run.
+    pub(crate) fn run_head(&self, run_id: &str) -> Result<Option<String>, WorkspaceError> {
+        let state = self.read(|db| db.get_run_state(run_id))?;
+        Ok(state.map(|s| s.head_sha).filter(|sha| !sha.is_empty()))
+    }
+
+    /// When the last stage of a completed run was completed.
+    pub(crate) fn run_completed_at(&self, run_id: &str) -> Result<Option<i64>, WorkspaceError> {
+        let Some(state) = self.read(|db| db.get_run_state(run_id))? else {
+            return Ok(None);
+        };
+        let times: Option<Vec<i64>> = state
+            .stages
+            .iter()
+            .map(|s| storage::time::parse_rfc3339(s.completed_at.as_deref()?))
+            .collect();
+        Ok(times.and_then(|t| t.into_iter().max()))
+    }
+
     pub(crate) fn current_stage(&self, run_id: &str) -> Result<String, WorkspaceError> {
         let session = self.session(run_id)?;
         let stage = session.snapshot().current_stage_name().map(str::to_string);
@@ -3943,6 +4001,9 @@ pub(crate) fn ws_err(e: storage::WorkspaceError) -> crate::CliError {
             message,
         );
     }
+    if let Some(message) = msg.strip_prefix("invalid state: problem:") {
+        return crate::CliError::actionable("problem", "--out", "popsicle guide commands", message);
+    }
     if let Some(message) = msg.strip_prefix("invalid state: events:") {
         return crate::CliError::actionable("events", "--since", "popsicle events", message);
     }
@@ -4432,6 +4493,13 @@ impl crate::CliDomain for WorkspaceDomain {
         self.store
             .read_step(run_id, skill, doc, section)
             .map_err(ws_err)
+    }
+
+    fn metrics_command(
+        &self,
+        action: &crate::metrics_cli::MetricsAction,
+    ) -> Result<crate::CommandResponse, crate::CliError> {
+        crate::metrics_cli::run(&self.store, action).map_err(ws_err)
     }
 
     fn coordination_command(

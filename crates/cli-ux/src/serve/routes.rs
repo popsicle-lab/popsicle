@@ -15,6 +15,7 @@ use storage::resources::ExecutorKind;
 use crate::check_cli::{CheckAction, For};
 use crate::coordination_cli::{Choice, CoordinationAction};
 use crate::machine::MachineAction;
+use crate::metrics_cli::MetricsAction;
 use crate::packs::PackAction;
 use crate::queue::QueueAction;
 use crate::topic_cli::TopicAction;
@@ -47,6 +48,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/packs"),
     ("GET", "/v1/next"),
     ("GET", "/v1/mainline"),
+    ("GET", "/v1/metrics"),
+    ("GET", "/v1/metrics/packs"),
     ("GET", "/v1/decisions"),
     ("POST", "/v1/decisions"),
     ("GET", "/v1/decisions/{id}"),
@@ -405,6 +408,19 @@ pub fn resolve(
             }))
         }
         ("GET", ["v1", "mainline"]) => C(Command::Mainline),
+        ("GET", ["v1", "metrics"]) => {
+            let days = q("days").map(|t| {
+                t.parse()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| bad_request("days", "`days` is a number of days"))
+            });
+            C(Command::Metrics(MetricsAction::Report {
+                days: days.transpose()?,
+                product: q("product"),
+            }))
+        }
+        ("GET", ["v1", "metrics", "packs"]) => C(Command::Metrics(MetricsAction::Packs)),
         ("GET", ["v1", "decisions"]) => C(Command::Coordination(CoordinationAction::Decisions)),
         ("POST", ["v1", "decisions"]) => C(Command::Coordination(CoordinationAction::Ask {
             question: req(body, "question")?,
@@ -874,6 +890,25 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
             (method, path, none(), body)
         }
         Command::Mainline => ("GET", "/v1/mainline".into(), none(), Value::Null),
+        Command::Metrics(action) => match action {
+            MetricsAction::Report { days, product } => {
+                let days = days.map(|d| ("days".to_string(), d.to_string()));
+                let product = product.clone().map(|p| ("product".to_string(), p));
+                (
+                    "GET",
+                    "/v1/metrics".into(),
+                    days.into_iter().chain(product).collect(),
+                    Value::Null,
+                )
+            }
+            MetricsAction::Packs => ("GET", "/v1/metrics/packs".into(), none(), Value::Null),
+            MetricsAction::Problem { .. } => {
+                return Err(bad_request(
+                    "problem",
+                    "problem writes to a directory here; run it without --server",
+                ))
+            }
+        },
         Command::ProductTraces { product } => (
             "GET",
             format!("/v1/products/{}/traces", enc(product)),

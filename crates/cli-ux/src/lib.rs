@@ -19,6 +19,7 @@ pub mod intent_coder_resolve;
 pub mod machine;
 pub mod mainline;
 pub mod metrics;
+pub mod metrics_cli;
 pub mod next;
 pub mod packs;
 mod pipeline_gate;
@@ -63,7 +64,7 @@ use storage::{DocumentRow, MemoryDocumentStore};
 pub const TOP_LEVEL_COMMANDS: &[&str] = &[
     "init", "doctor", "issue", "pipeline", "doc", "run", "session", "product", "context", "tool",
     "admin", "project", "ui", "serve", "guide", "team", "machine", "queue", "pack", "topic",
-    "next", "worktree", "check", "mainline", "decision", "events", "wrapup",
+    "next", "worktree", "check", "mainline", "decision", "events", "wrapup", "metrics", "problem",
 ];
 
 /// Legacy commands PDR-001 marked "preserve" but that are not part of the
@@ -219,6 +220,8 @@ pub enum Command {
     ProductTraces {
         product: String,
     },
+    /// `metrics …`, `problem` (PDR-027).
+    Metrics(crate::metrics_cli::MetricsAction),
     /// `check run | delegate | results` (PDR-025).
     Check(crate::check_cli::CheckAction),
     /// The default branch and open pull requests (PDR-025).
@@ -475,6 +478,14 @@ pub trait CliDomain {
     fn product_traces(&self, product: &str) -> Result<CommandResponse, CliError> {
         let _ = product;
         Err(not_workspace("product traces"))
+    }
+    /// `metrics …`, `problem` (PDR-027).
+    fn metrics_command(
+        &self,
+        action: &crate::metrics_cli::MetricsAction,
+    ) -> Result<CommandResponse, CliError> {
+        let _ = action;
+        Err(not_workspace("metrics"))
     }
     /// `check delegate | results` (PDR-025).
     fn check_command(
@@ -823,6 +834,7 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
         "decision" | "events" | "wrapup" => {
             crate::coordination_cli::parse(args).map(Command::Coordination)
         }
+        "metrics" | "problem" => crate::metrics_cli::parse(args).map(Command::Metrics),
         "check" => crate::check_cli::parse(args).map(Command::Check),
         "mainline" => match args.get(1) {
             None => Ok(Command::Mainline),
@@ -1431,6 +1443,7 @@ fn run_command_inner<D: CliDomain>(
         Command::Topic(action) => domain.topic_command(&action),
         Command::Check(action) => domain.check_command(&action),
         Command::Mainline => domain.mainline(),
+        Command::Metrics(action) => domain.metrics_command(&action),
         Command::Coordination(action) => domain.coordination_command(&action),
         Command::ProductTraces { product } => domain.product_traces(&product),
         Command::IssueEdit { key, edit } => Ok(CommandResponse {
@@ -1888,6 +1901,8 @@ pub const COMMAND_USAGE: &[&str] = &[
     "decision ask <question> [--issue A,B] [--option <text>]... | list | show|resume <id> | answer <id> --option <n>|--other <text> --by <who> | shelve <id> --reason <text> --until <text>|--until-issue <KEY>",
     "events [--since <n>] [--wait <seconds>] [--mainline]",
     "wrapup <KEY|topic>",
+    "metrics [--days <n>] [--product <p>] | metrics packs",
+    "problem <run_id> --check <check> --out <dir>",
     "topic create <title> [--issues A,B] | list | show <topic> | add|remove <topic> --issue <KEY> | verify <topic> [--wait] | close <topic>",
     "issue depend <KEY> --on A,B [--remove]",
     "next [--topic <topic>] [--product <p>]",

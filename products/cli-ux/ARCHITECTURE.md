@@ -85,6 +85,10 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/traces.rs` | 推演与回放工件：判定、按产品汇总，不并入子句证据 | implemented（PDR-026）|
 | `crates/cli-ux/src/coordination_cli.rs` | `decision`、`events`、`wrapup` 命令 | implemented（PDR-026）|
 | `ui/src/pages/{Decisions,TracesView}.tsx` | 决定；推演与回放 | implemented（PDR-026）|
+| `crates/cli-ux/src/metrics.rs` | 度量：执行、排队、首次通过、返工与不稳定、重复、沿用、分摊时间、技能包对照 | implemented（PDR-027）|
+| `crates/cli-ux/src/problem.rs` | 问题材料的脱敏与写出；不发送 | implemented（PDR-027）|
+| `crates/cli-ux/src/metrics_cli.rs` | `metrics`、`problem` 命令 | implemented（PDR-027）|
+| `ui/src/pages/Metrics.tsx` | 度量与技能包对照 | implemented（PDR-027）|
 | `crates/cli-ux/src/check_reuse.rs` · `crates/cli-ux/src/gate.rs` `eval_check` | 门禁结果按提交复用：检查指纹、`scope` 单位、在全部 `runs/*.evidence.json` 里找可沿用的结果、按状态目录定位证据；执行前后核对 `HEAD` 与工作区；`environment` 输出或执行机器相同才沿用 | implemented（PDR-015、PDR-017）|
 | `crates/storage/src/machines.rs` | 机器登记库 `$POPSICLE_HOME/machines.db`：身份、资源观察、管理状态、项目关联；`refusals` 是唯一的可用判定 | implemented（ADR-044）|
 | `crates/cli-ux/src/machine.rs` | `popsicle machine …` 与 `/v1/machines` 的共同实现、JSON 与文字展示 | implemented（ADR-044）|

@@ -38,6 +38,7 @@ d=$(dirname "$0")/../gh
 case "$*" in
   "repo view"*) echo '{"nameWithOwner":"us/ours","defaultBranchRef":{"name":"main"}}' ;;
   *"pulls?"*) cat "$d/pulls.json" ;;
+  *commits/*/pulls) cat "$d/by_commit.json" ;;
   *commits*) cat "$d/commits.json" ;;
   *reviews*) cat "$d/reviews.json" ;;
   *pulls/*) cat "$d/pull.json" ;;
@@ -397,6 +398,56 @@ fn a_delivery_is_finished_when_github_says_so() {
         "{w}"
     );
     assert_eq!(w["finished"], false);
+}
+
+/// The delivery that follows a specification in the same directory.
+#[test]
+fn a_run_in_the_directory_of_another_is_looked_up_by_its_commit() {
+    let p = Project::new("second");
+    let (a, b) = (p.issue("a"), p.issue("b"));
+    let v = p.ok(&["issue", "start", &a, "--worktree"]);
+    let dir = PathBuf::from(v["worktree_path"].as_str().unwrap());
+    let branch = sh(&dir, "git symbolic-ref --short HEAD");
+    let first = v["run_id"].as_str().unwrap();
+    let complete = |run: &str| {
+        let args = ["pipeline", "stage", "complete", "work", "--run", run];
+        p.run_as(&dir, None, &args).1
+    };
+    assert!(complete(first));
+    let (v, ok) = p.run_as(&dir, None, &["issue", "start", &b]);
+    assert!(ok, "{v}");
+    sh(&dir, COMMIT);
+    assert!(complete(v["run_id"].as_str().unwrap()));
+    sh(&dir, "git push -q origin HEAD");
+
+    // Nobody knows the commit: the main checkout must not answer for it.
+    let why = p.fails(&["wrapup", &b]);
+    assert!(why.contains("cannot tell which branch"), "{why}");
+    p.answer(
+        "by_commit",
+        json!([
+            { "number": 9, "head": {"ref": "later"} },
+            { "number": 5, "head": {"ref": branch} },
+        ]),
+    );
+    p.answer("commits", json!([{ "author": {"login": "agent"} }]));
+    p.answer("reviews", json!([]));
+    p.answer(
+        "pull",
+        json!({
+            "number": 5, "html_url": "https://github.invalid/5", "merged": true, "commits": 1,
+            "head": {"sha": sh(&dir, "git rev-parse HEAD")}, "user": {"login": "mia"},
+        }),
+    );
+    let w = p.wrapup(&b);
+    assert_eq!(
+        (&w["finished"], &w["branch"]),
+        (&json!(true), &json!(branch)),
+        "{w}"
+    );
+    assert_eq!(w["directory"], dir.to_str().unwrap());
+    std::fs::write(dir.join("left"), "").unwrap();
+    assert_eq!(p.wrapup(&b)["finished"], false);
 }
 
 #[test]

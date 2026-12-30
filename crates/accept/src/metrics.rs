@@ -62,7 +62,7 @@ fn few(n: i64) -> Result<u32, Rejected> {
 fn record(n: u32, status: &str) -> CheckRecord {
     serde_json::from_value(json!({
         "stage": "s", "check": format!("c{n}"), "status": status,
-        "started_at": 100 + n, "finished_at": 110 + n, "commit": "a",
+        "started_at": 100 + n, "finished_at": 110 + n, "commit": "a", "detail": "",
     }))
     .expect("record")
 }
@@ -202,4 +202,88 @@ pub fn prepare(p: &mut Problem) -> Outcome {
     p.leaked = leaked as i64;
     p.written = true;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reused_and_skipped_checks_are_no_executions() {
+        let mut t = Tally {
+            executed: 3,
+            reused: 2,
+            not_run: 4,
+            counted_runs: 0,
+            counted_hits: 0,
+        };
+        tally(&mut t).expect("counted");
+        assert_eq!((t.counted_runs, t.counted_hits), (3, 2));
+    }
+
+    #[test]
+    fn a_later_pass_is_no_first_pass_and_nothing_has_no_rate() {
+        for (passed, total, known) in [(3, 5, true), (0, 2, true), (0, 0, false)] {
+            let mut f = FirstPass {
+                passed,
+                total,
+                known: !known,
+                numerator: 9,
+                denominator: 9,
+            };
+            first_pass(&mut f).expect("rated");
+            assert_eq!(
+                (f.numerator, f.denominator, f.known),
+                (passed, total, known)
+            );
+        }
+    }
+
+    #[test]
+    fn the_same_commit_is_unstable_and_another_is_rework() {
+        for (same_commit, clean) in [(true, true), (false, true), (true, false), (false, false)] {
+            let mut r = Retry {
+                same_commit,
+                clean,
+                rework: false,
+                unstable: false,
+            };
+            retry(&mut r).expect("told apart");
+            assert_eq!(r.rework, clean && !same_commit, "{r:?}");
+            assert_eq!(r.unstable, clean && same_commit, "{r:?}");
+        }
+    }
+
+    #[test]
+    fn four_runs_or_other_work_or_no_version_are_not_compared() {
+        for (older, newer, same_kind, versions_known, compared) in [
+            (5, 5, true, true, true),
+            (4, 9, true, true, false),
+            (9, 4, true, true, false),
+            (6, 6, false, true, false),
+            (6, 6, true, false, false),
+        ] {
+            let mut c = Comparison {
+                same_kind,
+                versions_known,
+                older,
+                newer,
+                compared: false,
+            };
+            assert_eq!(compare(&mut c).is_ok(), compared, "{c:?}");
+        }
+    }
+
+    #[test]
+    fn no_kind_of_secret_or_name_is_left() {
+        let mut p = Problem {
+            secrets: 8,
+            personal: 6,
+            leaked: 9,
+            written: false,
+            sent: false,
+        };
+        prepare(&mut p).expect("written");
+        assert!(p.leaked == 0 && p.written && !p.sent, "{p:?}");
+    }
 }

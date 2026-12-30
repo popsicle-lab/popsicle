@@ -237,6 +237,38 @@ pub(crate) fn read_pull(host: &dyn Host, number: u64) -> Result<Pull, WorkspaceE
     })
 }
 
+/// The pull request that brought `commit`, with its branch. A run started in
+/// a directory made for another one has no branch of its own on record.
+fn pull_with(host: &dyn Host, commit: &str) -> Result<Option<(String, Pull)>, WorkspaceError> {
+    let path = format!("repos/{}/commits/{commit}/pulls", host.repository());
+    let found = host.api("GET", &path, None)?;
+    // The first one: later ones contain the commit, too.
+    let first = found.as_array().into_iter().flatten();
+    let Some(first) = first.min_by_key(|p| p["number"].as_u64()) else {
+        return Ok(None);
+    };
+    let branch = first["head"]["ref"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let number = first["number"].as_u64().unwrap_or(0);
+    Ok(Some((branch, read_pull(host, number)?)))
+}
+
+/// The checkout `branch` is checked out in, if any.
+fn checkout_of(root: &Path, branch: &str) -> Option<PathBuf> {
+    let list = git(root, &["worktree", "list", "--porcelain"])?;
+    let mut at = None;
+    for line in list.lines() {
+        if let Some(path) = line.strip_prefix("worktree ") {
+            at = Some(PathBuf::from(path));
+        } else if line.strip_prefix("branch refs/heads/") == Some(branch) {
+            return at;
+        }
+    }
+    None
+}
+
 /// Whether the project asks for an independent review.
 pub(crate) fn review_required(root: &Path) -> bool {
     crate::project_config::load_project_config(root).is_ok_and(|c| c.workflow.independent_review)
@@ -264,6 +296,8 @@ pub fn look(store: &LocalWorkspace, target: &str) -> Result<Value, WorkspaceErro
             Some(t.branch.clone()),
         )
     });
+    // What the last run committed, when no branch is on record for it.
+    let mut unnamed: Option<String> = None;
     for key in &issues {
         match store.active_run_id(key)? {
             Some(run) => open_stages.push(format!("{key} is in `{}`", store.current_stage(&run)?)),
@@ -279,6 +313,27 @@ pub fn look(store: &LocalWorkspace, target: &str) -> Result<Value, WorkspaceErro
         let run = run.map(|r| store.run_row(&r)).transpose()?.flatten();
         if let (None, Some(path)) = (&place, run.as_ref().and_then(|r| r.worktree_path.clone())) {
             place = Some((path.into(), run.and_then(|r| r.branch)));
+        } else if let (None, Some(run)) = (&place, run) {
+            let head = store.run_head(&run.run_id)?;
+            unnamed = head.filter(|head| *head != run.base_sha);
+        }
+    }
+    let host = GitHub::open(&ws.root);
+    let host: Option<&dyn Host> = host.as_ref().ok().map(|h| h as &dyn Host);
+    let mut pull = None;
+    if let (None, Some(commit)) = (&place, &unnamed) {
+        let found = host.and_then(|h| pull_with(h, commit).ok());
+        if let Some(Some((branch, found))) = found {
+            // Without a checkout of it, nothing of it is left here.
+            let dir = checkout_of(&ws.root, &branch);
+            let dir = dir.unwrap_or_else(|| PathBuf::from(format!("(no checkout of {branch})")));
+            place = Some((dir, Some(branch)));
+            pull = Some(Some(found));
+        } else if git(&ws.root, &["rev-parse", "HEAD"]).as_ref() != Some(commit) {
+            // Some other work is checked out here; it says nothing about this.
+            return Err(WorkspaceError::InvalidState(format!(
+                "github:cannot tell which branch has {commit}, the last commit of {target}; run this in its directory, or once it is pushed and GitHub can be asked"
+            )));
         }
     }
     let (dir, branch) = place.unwrap_or_else(|| (ws.root.clone(), None));
@@ -290,10 +345,9 @@ pub fn look(store: &LocalWorkspace, target: &str) -> Result<Value, WorkspaceErro
     } else {
         git(&dir, &["status", "--porcelain"]).map(|s| !s.is_empty())
     };
-    let host = GitHub::open(&ws.root);
-    let host: Option<&dyn Host> = host.as_ref().ok().map(|h| h as &dyn Host);
-    let pull = match (&host, &branch) {
-        (Some(host), Some(branch)) => pull_of(*host, branch).ok(),
+    let pull = match (pull, &host, &branch) {
+        (Some(known), ..) => Some(known),
+        (None, Some(host), Some(branch)) => pull_of(*host, branch).ok(),
         _ => None,
     };
     let unpushed = branch.as_ref().and_then(|b| {

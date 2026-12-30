@@ -317,6 +317,26 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
+  /v1/metrics:
+    get:
+      summary: "metrics：执行、排队、首次通过、返工、重复、沿用、分摊时间、合并未收尾（days、product）"
+      parameters:
+        - {name: days, in: query, required: false, schema: {type: string}}
+        - {name: product, in: query, required: false, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/metrics/packs:
+    get:
+      summary: "metrics packs：同类 run 按技能包版本对照"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
   /v1/mainline:
     get:
       summary: "mainline：默认分支各项检查的健康、归因与打开的 PR 的建议顺序"

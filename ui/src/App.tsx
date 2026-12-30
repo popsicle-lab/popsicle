@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Boxes, FileText, HelpCircle, GitMerge, Home as HomeIcon, Layers, LayoutList, Search, Server, Settings, Workflow } from "lucide-react";
+import { BarChart3, Boxes, FileText, HelpCircle, GitMerge, Home as HomeIcon, Layers, LayoutList, Search, Server, Settings, Workflow } from "lucide-react";
 import { LocaleProvider, normalizeLocale, type Locale } from "./i18n/LocaleContext";
 import { useT } from "./i18n/t";
 import { call, currentProject, reconnectChanges, setCurrentProject } from "./lib/api";
@@ -22,6 +22,7 @@ import { Topics } from "./pages/Topics";
 import { Machines } from "./pages/Machines";
 import { Packs } from "./pages/Packs";
 import { Mainline } from "./pages/Mainline";
+import { Metrics } from "./pages/Metrics";
 import { Decisions } from "./pages/Decisions";
 
 export type { Page } from "./app/router";
@@ -104,6 +105,7 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
     { id: "mainline", label: t("主干", "Mainline"), icon: GitMerge, page: { kind: "mainline" } },
     { id: "machines", label: t("机器与队列", "Machines"), icon: Server, page: { kind: "machines" } },
     { id: "packs", label: t("技能包", "Packs"), icon: Boxes, page: { kind: "packs" } },
+    { id: "metrics", label: t("度量", "Metrics"), icon: BarChart3, page: { kind: "metrics" } },
     { id: "settings", label: t("设置", "Settings"), icon: Settings, page: { kind: "settings" } },
   ];
   const active = section(page);
@@ -208,6 +210,8 @@ function PageView({
       return <Packs />;
     case "mainline":
       return <Mainline navigate={navigate} />;
+    case "metrics":
+      return <Metrics navigate={navigate} />;
     case "decisions":
       return <Decisions navigate={navigate} />;
     case "settings":
