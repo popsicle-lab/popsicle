@@ -1,0 +1,113 @@
+# Bindings of products/cli-ux/intents/topic.intent; the functions are in src/topic.rs.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/topic.intent"
+adapter = "rust-cargo"
+target = "."
+name = "topic"
+
+[types.Dependency]
+construct = "accept::topic::Dependency { would_cycle: {wouldCycle}, known: {known}, recorded: {recorded} }"
+
+[state."Dependency.wouldCycle"]
+read = "{self}.would_cycle"
+
+[state."Dependency.known"]
+read = "{self}.known"
+
+[state."Dependency.recorded"]
+read = "{self}.recorded"
+
+[types.Work]
+construct = "accept::topic::Work { dependencies: {dependencies}, satisfied: {satisfied}, started: {started}, offered: {offered}, directory_free: {directoryFree} }"
+
+[state."Work.dependencies"]
+read = "{self}.dependencies"
+
+[state."Work.satisfied"]
+read = "{self}.satisfied"
+
+[state."Work.started"]
+read = "{self}.started"
+
+[state."Work.offered"]
+read = "{self}.offered"
+
+[state."Work.directoryFree"]
+read = "{self}.directory_free"
+
+[types.Directory]
+construct = "accept::topic::Directory { managed: {managed}, held_by_self: {heldBySelf}, held_by_other: {heldByOther}, holders: {holders} }"
+
+[state."Directory.managed"]
+read = "{self}.managed"
+
+[state."Directory.heldBySelf"]
+read = "{self}.held_by_self"
+
+[state."Directory.heldByOther"]
+read = "{self}.held_by_other"
+
+[state."Directory.holders"]
+read = "{self}.holders"
+
+[types.Joint]
+construct = "accept::topic::Joint { members: {members}, waiting: {waiting}, clean: {clean}, executions: {executions}, verified: {verified} }"
+
+[state."Joint.members"]
+read = "{self}.members"
+
+[state."Joint.waiting"]
+read = "{self}.waiting"
+
+[state."Joint.clean"]
+read = "{self}.clean"
+
+[state."Joint.executions"]
+read = "{self}.executions"
+
+[state."Joint.verified"]
+read = "{self}.verified"
+
+[types.Member]
+construct = "accept::topic::Member { all_clauses_hold: {allClausesHold}, same_commit: {sameCommit}, completed: {completed}, evidence_named: {evidenceNamed} }"
+
+[state."Member.allClausesHold"]
+read = "{self}.all_clauses_hold"
+
+[state."Member.sameCommit"]
+read = "{self}.same_commit"
+
+[state."Member.completed"]
+read = "{self}.completed"
+
+[state."Member.evidenceNamed"]
+read = "{self}.evidence_named"
+
+[ops.AddDependency]
+call = "accept::topic::depend(&mut {d})"
+reject_signal = "err:accept::Rejected"
+
+[ops.StartIssue]
+call = "accept::topic::start(&mut {w})"
+reject_signal = "err:accept::Rejected"
+
+[ops.OfferNext]
+call = "accept::topic::offer(&mut {w})"
+reject_signal = "err:accept::Rejected"
+
+[ops.TakeDirectory]
+call = "accept::topic::take(&mut {d}, {explicit})"
+reject_signal = "err:accept::Rejected"
+
+[ops.DeliverFromDirectory]
+call = "accept::topic::deliver(&{d}, &mut {m})"
+reject_signal = "err:accept::Rejected"
+
+[ops.VerifyTopic]
+call = "accept::topic::verify(&mut {j})"
+reject_signal = "err:accept::Rejected"
+
+[ops.CompleteMember]
+call = "accept::topic::complete(&mut {m})"
+reject_signal = "err:accept::Rejected"

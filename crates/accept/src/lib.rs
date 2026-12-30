@@ -15,6 +15,7 @@ pub mod pack;
 pub mod quality;
 pub mod queue;
 pub mod reuse;
+pub mod topic;
 
 use std::path::PathBuf;
 

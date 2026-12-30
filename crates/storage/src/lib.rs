@@ -15,6 +15,7 @@ mod sqlite;
 pub mod time;
 mod workspace;
 pub mod workspace_dir;
+pub mod worktrees;
 
 #[cfg(test)]
 mod test_dirs;

@@ -11,6 +11,7 @@ pub mod intent_cli;
 mod intent_coder_bundle;
 pub mod intent_coder_resolve;
 pub mod machine;
+pub mod next;
 pub mod packs;
 mod pipeline_gate;
 mod pipeline_taxonomy;
@@ -26,6 +27,7 @@ pub mod team;
 mod telemetry_bridge;
 #[doc(hidden)]
 pub mod test_support;
+pub mod topics;
 pub mod work_order;
 pub mod workspace;
 pub mod workspace_readers;
