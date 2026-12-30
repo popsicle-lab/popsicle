@@ -1650,7 +1650,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "context [--product <p>] [--format md|json]",
     "serve [--port <p>] [--open]",
     "team connect <url> [--token <t>] | status | sync | resolve <path> --keep mine|theirs | disconnect",
-    "machine register [--name <n>] | list | show | rename <new-name> | link | unlink | pause [--reason <r>] | resume | retire [--reason <r>]",
+    "machine register [--name <n>] | list | show | rename <new-name> | link | unlink | pause [--reason <r>] | resume | retire [--reason <r>] | configure [--slots <n>] [--role <a,b>] [--tool <a,b>] | executor add|remove <name> | pool add|remove <pool> | fit <check>",
     "run note --run <run_id> <text>",
     "pipeline release --run <run_id> --stage <stage>",
     "project list",

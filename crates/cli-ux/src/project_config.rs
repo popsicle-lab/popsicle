@@ -265,6 +265,7 @@ fn default_claim_ttl_minutes() -> u32 {
 ///     reuse: same-commit
 ///     scope: "tools/affected-products {base_sha}"
 ///     environment: "uname -sm && rustc --version"
+///     resources: {slots: 3, tools: [docker], exclusive: [cargo-target]}
 ///   e2e:    {skip: "no e2e environment on this machine"}
 /// ```
 ///
@@ -298,6 +299,9 @@ pub struct CheckBinding {
     /// same; without it, only on the machine that executed the check (PDR-017).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub environment: Option<String>,
+    /// What it needs from a machine and how much of it (PDR-019).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resources: Option<storage::resources::Needs>,
 }
 
 /// When an earlier result of a check still holds.

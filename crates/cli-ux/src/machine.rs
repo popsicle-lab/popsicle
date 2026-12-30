@@ -1,4 +1,4 @@
-//! `popsicle machine …` (PDR-016, ADR-044): the machine registry shared by
+//! `popsicle machine …` (PDR-016, PDR-019, ADR-044): the machine registry shared by
 //! every project on this machine. The registry itself and the rule for when a
 //! machine can take work are in [`storage::machines`].
 
@@ -8,12 +8,13 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 use storage::machines::{refusals, Acceptance, Host, Machine, Refusal, Registry};
+use storage::resources::{denials, Denial, ExecutorKind, Needs};
 use storage::time::{rfc3339, unix_now};
 
 use crate::workspace::ws_err;
 use crate::{CliError, CommandResponse};
 
-pub const USAGE: &str = "popsicle machine register [--name <n>] | list | show | rename <new-name> | link | unlink | pause [--reason <r>] | resume | retire [--reason <r>]  (all but register and list: [--machine <id|name>], default this machine)";
+pub const USAGE: &str = "popsicle machine register [--name <n>] | list | show | rename <new-name> | link | unlink | pause [--reason <r>] | resume | retire [--reason <r>] | configure [--slots <n>] [--role <a,b>] [--tool <a,b>] | executor add <name> [--kind local|github-actions] | executor remove <name> | pool add|remove <pool> | fit <check>  (all but register, list and fit: [--machine <id|name>], default this machine)";
 
 /// Names this machine in `--machine` and in API paths.
 pub const LOCAL: &str = "local";
@@ -46,6 +47,34 @@ pub enum MachineAction {
         acceptance: Acceptance,
         reason: Option<String>,
     },
+    /// Declare what the machine offers; `None` leaves a part as it is.
+    Configure {
+        machine: Option<String>,
+        slots: Option<u32>,
+        roles: Option<Vec<String>>,
+        tools: Option<Vec<String>>,
+    },
+    AddExecutor {
+        machine: Option<String>,
+        name: String,
+        kind: ExecutorKind,
+    },
+    RemoveExecutor {
+        machine: Option<String>,
+        name: String,
+    },
+    AddToPool {
+        machine: Option<String>,
+        pool: String,
+    },
+    RemoveFromPool {
+        machine: Option<String>,
+        pool: String,
+    },
+    /// Which machines can take one of the current project's checks.
+    Fit {
+        check: String,
+    },
 }
 
 fn invalid(object: &str, message: impl Into<String>) -> CliError {
@@ -55,18 +84,27 @@ fn invalid(object: &str, message: impl Into<String>) -> CliError {
 /// Parse `machine <subcommand> …`. Unknown flags are errors: a misspelled
 /// `--machine` must not act on this machine instead.
 pub fn parse(args: &[String]) -> Result<MachineAction, CliError> {
-    let sub = args.get(1).map(String::as_str).unwrap_or_default();
+    let word = |i: usize| args.get(i).map(String::as_str).unwrap_or_default();
+    let (sub, taken) = match word(1) {
+        group @ ("executor" | "pool") => (format!("{group} {}", word(2)), 3),
+        sub => (sub.to_string(), 2),
+    };
+    let sub = sub.as_str();
     let (flags, positionals): (&[&str], usize) = match sub {
         "register" => (&["--name"], 0),
         "list" => (&[], 0),
         "show" | "link" | "unlink" | "resume" => (&["--machine"], 0),
         "rename" => (&["--machine"], 1),
         "pause" | "retire" => (&["--machine", "--reason"], 0),
+        "configure" => (&["--machine", "--slots", "--role", "--tool"], 0),
+        "executor add" => (&["--machine", "--kind"], 1),
+        "executor remove" | "pool add" | "pool remove" => (&["--machine"], 1),
+        "fit" => (&[], 1),
         _ => return Err(invalid("machine", "unknown machine subcommand")),
     };
     let mut values: BTreeMap<&str, String> = BTreeMap::new();
     let mut positional = Vec::new();
-    let mut rest = args[2..].iter();
+    let mut rest = args[taken..].iter();
     while let Some(arg) = rest.next() {
         if let Some(flag) = flags.iter().find(|f| *f == arg) {
             let value = rest
@@ -86,6 +124,33 @@ pub fn parse(args: &[String]) -> Result<MachineAction, CliError> {
         acceptance,
         reason,
     };
+    let mut name = |what: &str| {
+        positional
+            .pop()
+            .ok_or_else(|| invalid(what, format!("{sub} needs the {what}")))
+    };
+    let mut list = |flag: &str| values.remove(flag).map(|v| split_list(&v));
+    if sub == "configure" {
+        let (roles, tools) = (list("--role"), list("--tool"));
+        let slots = values
+            .remove("--slots")
+            .map(|v| {
+                v.parse()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| invalid("--slots", "--slots is a number from 1"))
+            })
+            .transpose()?;
+        if slots.is_none() && roles.is_none() && tools.is_none() {
+            return Err(invalid("configure", "nothing to configure"));
+        }
+        return Ok(MachineAction::Configure {
+            machine,
+            slots,
+            roles,
+            tools,
+        });
+    }
     Ok(match sub {
         "register" => MachineAction::Register {
             name: values.remove("--name"),
@@ -94,22 +159,58 @@ pub fn parse(args: &[String]) -> Result<MachineAction, CliError> {
         "show" => MachineAction::Show { machine },
         "rename" => MachineAction::Rename {
             machine,
-            name: positional
-                .pop()
-                .ok_or_else(|| invalid("name", "rename needs the new name"))?,
+            name: name("new name")?,
         },
         "link" => MachineAction::Link { machine },
         "unlink" => MachineAction::Unlink { machine },
+        "executor add" => MachineAction::AddExecutor {
+            machine,
+            name: name("name")?,
+            kind: match values.remove("--kind") {
+                None => ExecutorKind::Local,
+                Some(k) => ExecutorKind::parse(&k)
+                    .ok_or_else(|| invalid("--kind", format!("unknown kind `{k}`")))?,
+            },
+        },
+        "executor remove" => MachineAction::RemoveExecutor {
+            machine,
+            name: name("name")?,
+        },
+        "pool add" => MachineAction::AddToPool {
+            machine,
+            pool: name("pool")?,
+        },
+        "pool remove" => MachineAction::RemoveFromPool {
+            machine,
+            pool: name("pool")?,
+        },
+        "fit" => MachineAction::Fit {
+            check: name("check")?,
+        },
         "pause" => set(Acceptance::Paused, values.remove("--reason")),
         "retire" => set(Acceptance::Retired, values.remove("--reason")),
         _ => set(Acceptance::Accepting, None),
     })
 }
 
+/// `a,b` → its items; `none` → no items.
+pub fn split_list(text: &str) -> Vec<String> {
+    let mut items: Vec<String> = text
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "none")
+        .map(str::to_string)
+        .collect();
+    items.sort();
+    items.dedup();
+    items
+}
+
 /// The project a command acts for, identified by its `workspace_id`.
 struct Project {
     workspace_id: String,
     name: String,
+    root: std::path::PathBuf,
 }
 
 impl Project {
@@ -128,7 +229,11 @@ impl Project {
             .find(|p| id_of(Path::new(&p.path)).as_deref() == Some(&workspace_id))
             .map(|p| p.name)
             .unwrap_or_else(|| crate::global_config::derive_project_name(&root));
-        Ok(Self { workspace_id, name })
+        Ok(Self {
+            workspace_id,
+            name,
+            root,
+        })
     }
 }
 
@@ -225,6 +330,24 @@ fn machine_json(m: &Machine, host: &Host, project: Option<&Project>, now: i64) -
             "memory_total_bytes": m.memory_total,
             "disk_total_bytes": m.disk_total,
         },
+        "capacity": {
+            "slots": m.slots,
+            "slots_used": m.used_slots(),
+            "roles": m.roles,
+            "tools": m.tools,
+        },
+        "executors": m.executors,
+        "pools": m.pools,
+        "in_use": m.reservations.iter().map(|r| json!({
+            "id": r.id,
+            "workspace_id": r.workspace_id,
+            "holder": r.holder,
+            "slots": r.slots,
+            "exclusive": r.exclusive,
+            "executor": r.executor,
+            "pool": r.pool,
+            "since": rfc3339(r.acquired_at),
+        })).collect::<Vec<_>>(),
         "registered_at": rfc3339(m.registered_at),
         "last_seen_at": rfc3339(m.last_seen_at),
         "online": m.is_online(now),
@@ -261,7 +384,7 @@ pub fn execute(action: &MachineAction, project: Option<&str>) -> Result<CommandR
     // is shown, unless the caller named one.
     let needs_project = matches!(
         action,
-        MachineAction::Link { .. } | MachineAction::Unlink { .. }
+        MachineAction::Link { .. } | MachineAction::Unlink { .. } | MachineAction::Fit { .. }
     );
     let project = match Project::resolve(project) {
         Ok(p) => Some(p),
@@ -282,6 +405,51 @@ pub fn execute(action: &MachineAction, project: Option<&str>) -> Result<CommandR
     registry.observe(&host, now).map_err(ws_err)?;
 
     let id = match action {
+        MachineAction::Fit { check } => {
+            let p = project.as_ref().expect("resolved above");
+            let machines = registry.list().map_err(ws_err)?;
+            return fit_response(&machines, p, check, now);
+        }
+        MachineAction::Configure {
+            machine,
+            slots,
+            roles,
+            tools,
+        } => {
+            let id = find(&registry, &host, machine.as_deref())?.id;
+            registry
+                .configure(&id, *slots, roles.as_deref(), tools.as_deref())
+                .map_err(ws_err)?;
+            id
+        }
+        MachineAction::AddExecutor {
+            machine,
+            name,
+            kind,
+        } => {
+            let id = find(&registry, &host, machine.as_deref())?.id;
+            registry
+                .put_executor(&id, valid_name(name)?, *kind)
+                .map_err(ws_err)?;
+            id
+        }
+        MachineAction::RemoveExecutor { machine, name } => {
+            let id = find(&registry, &host, machine.as_deref())?.id;
+            registry.remove_executor(&id, name).map_err(ws_err)?;
+            id
+        }
+        MachineAction::AddToPool { machine, pool } => {
+            let id = find(&registry, &host, machine.as_deref())?.id;
+            registry
+                .add_to_pool(&id, valid_name(pool)?)
+                .map_err(ws_err)?;
+            id
+        }
+        MachineAction::RemoveFromPool { machine, pool } => {
+            let id = find(&registry, &host, machine.as_deref())?.id;
+            registry.remove_from_pool(&id, pool).map_err(ws_err)?;
+            id
+        }
         MachineAction::List => {
             let machines = registry.list().map_err(ws_err)?;
             return Ok(list_response(&machines, &host, project.as_ref(), now));
@@ -384,6 +552,55 @@ fn list_response(
     }
 }
 
+/// Reasons as `[{code, message, lasting}]`; `lasting` ones do not go away by
+/// waiting.
+pub fn denials_json(why: &[Denial]) -> Vec<Value> {
+    why.iter()
+        .map(|d| json!({"code": d.code(), "message": d.message(), "lasting": d.is_lasting()}))
+        .collect()
+}
+
+fn fit_response(
+    machines: &[Machine],
+    project: &Project,
+    check: &str,
+    now: i64,
+) -> Result<CommandResponse, CliError> {
+    let config = crate::project_config::load_project_config(&project.root).map_err(ws_err)?;
+    let binding = config.checks.get(check).ok_or_else(|| {
+        CliError::actionable(
+            "not-found",
+            check,
+            "see `checks` in .popsicle/project.yaml",
+            format!("the project has no check `{check}`"),
+        )
+    })?;
+    let needs = binding.resources.clone().unwrap_or_default();
+    let list: Vec<Value> = machines
+        .iter()
+        .map(|m| {
+            let why = denials(m, &needs, &project.workspace_id, now);
+            json!({
+                "id": m.id,
+                "name": m.name,
+                "fits": why.is_empty(),
+                "waiting_helps": !why.is_empty() && !why.iter().any(Denial::is_lasting),
+                "reasons": denials_json(&why),
+            })
+        })
+        .collect();
+    let needs: &Needs = &needs;
+    let mut fields = project_fields(Some(project));
+    fields.insert("check".into(), check.into());
+    fields.insert("needs".into(), json!(needs).to_string());
+    fields.insert("fit".into(), Value::from(list).to_string());
+    Ok(CommandResponse {
+        status: "ok",
+        next_step: Some("popsicle machine show".into()),
+        fields,
+    })
+}
+
 /// Withdraw a purged project's use of every machine.
 pub fn forget_project(workspace_id: &str) -> Result<(), CliError> {
     let home = crate::global_config::global_home().map_err(ws_err)?;
@@ -396,6 +613,36 @@ pub fn forget_project(workspace_id: &str) -> Result<(), CliError> {
 /// The terminal form of a `machine` response.
 pub fn text(response: &CommandResponse) -> Option<String> {
     let field = |k: &str| -> Option<Value> { serde_json::from_str(response.fields.get(k)?).ok() };
+    let names = |v: &Value| -> String {
+        let all: Vec<&str> = v
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str().or_else(|| x["name"].as_str()))
+            .collect();
+        if all.is_empty() {
+            "none".into()
+        } else {
+            all.join(", ")
+        }
+    };
+    if let Some(fit) = field("fit") {
+        let mut out = format!("check {}\n", response.fields.get("check")?);
+        for m in fit.as_array()? {
+            let why: Vec<&str> = m["reasons"]
+                .as_array()?
+                .iter()
+                .filter_map(|r| r["message"].as_str())
+                .collect();
+            let verdict = match (m["fits"] == true, m["waiting_helps"] == true) {
+                (true, _) => "yes".to_string(),
+                (_, true) => format!("not now ({})", why.join("; ")),
+                _ => format!("no ({})", why.join("; ")),
+            };
+            let _ = writeln!(out, "  {}: {verdict}", m["name"].as_str()?);
+        }
+        return Some(out);
+    }
     let machines = match field("machines") {
         Some(list) => list.as_array().cloned()?,
         None => vec![field("machine")?],
@@ -437,18 +684,27 @@ pub fn text(response: &CommandResponse) -> Option<String> {
             size(&system["disk_total_bytes"]),
             s(&seen["at"]),
         );
-        let names: Vec<String> = m["projects"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|p| s(&p["name"]))
-            .collect();
-        let names = if names.is_empty() {
-            "none".to_string()
-        } else {
-            names.join(", ")
-        };
-        let _ = writeln!(out, "  projects: {names}");
+        let capacity = &m["capacity"];
+        let _ = writeln!(
+            out,
+            "  slots:    {} of {} in use\n  roles:    {}\n  tools:    {}\n  channels: {}\n  pools:    {}",
+            capacity["slots_used"],
+            capacity["slots"],
+            names(&capacity["roles"]),
+            names(&capacity["tools"]),
+            names(&m["executors"]),
+            names(&m["pools"]),
+        );
+        for r in m["in_use"].as_array().into_iter().flatten() {
+            let _ = writeln!(
+                out,
+                "    {} slot(s): {} since {}",
+                r["slots"],
+                s(&r["holder"]),
+                s(&r["since"])
+            );
+        }
+        let _ = writeln!(out, "  projects: {}", names(&m["projects"]));
         let whose = match &project {
             Some(p) => format!("work from {}", s(&p["name"])),
             None => "work from linked projects".into(),
@@ -515,6 +771,36 @@ mod tests {
                 set(lab(), Acceptance::Accepting, None),
             ),
             ("machine retire", set(None, Acceptance::Retired, None)),
+            (
+                "machine configure --slots 4 --role dev,build --tool none",
+                MachineAction::Configure {
+                    machine: None,
+                    slots: Some(4),
+                    roles: Some(vec!["build".into(), "dev".into()]),
+                    tools: Some(vec![]),
+                },
+            ),
+            (
+                "machine executor add runner --kind github-actions --machine lab",
+                MachineAction::AddExecutor {
+                    machine: lab(),
+                    name: "runner".into(),
+                    kind: ExecutorKind::GithubActions,
+                },
+            ),
+            (
+                "machine pool add ci",
+                MachineAction::AddToPool {
+                    machine: None,
+                    pool: "ci".into(),
+                },
+            ),
+            (
+                "machine fit unit",
+                MachineAction::Fit {
+                    check: "unit".into(),
+                },
+            ),
         ] {
             assert_eq!(parse(&args(line)).unwrap(), expected, "{line}");
         }
@@ -531,6 +817,14 @@ mod tests {
             "machine rename a b",
             "machine",
             "machine explode",
+            "machine configure",
+            "machine configure --slots 0",
+            "machine configure --slots many",
+            "machine executor add",
+            "machine executor add x --kind jenkins",
+            "machine executor",
+            "machine pool list",
+            "machine fit",
         ] {
             let err = parse(&args(line)).unwrap_err();
             assert_eq!(err.category, "invalid-args", "{line}");

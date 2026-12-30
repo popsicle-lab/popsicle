@@ -9,6 +9,7 @@ pub mod machines;
 mod memory_store;
 pub mod ops;
 pub mod remote;
+pub mod resources;
 mod sqlite;
 pub mod time;
 mod workspace;

@@ -161,6 +161,70 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
+  /v1/machines/{id}/capacity:
+    post:
+      summary: "machine configure（slots、roles、tools）"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/machines/{id}/executors:
+    post:
+      summary: "machine executor add（name、kind）"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/machines/{id}/executors/{name}:
+    delete:
+      summary: "machine executor remove"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: name, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/machines/{id}/pools/{pool}:
+    post:
+      summary: "machine pool add"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: pool, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      summary: "machine pool remove"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: pool, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/checks/{name}/machines:
+    get:
+      summary: "machine fit：每台机器能否承接请求所属项目的这个检查"
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
   /v1/issues:
     get:
       summary: "issue list / create"

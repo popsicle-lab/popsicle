@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Value};
 
 use storage::machines::Acceptance;
+use storage::resources::ExecutorKind;
 
 use crate::machine::MachineAction;
 use crate::{AdminCommand, CliError, Command, OutputFormat};
@@ -30,6 +31,12 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/machines/{id}/acceptance"),
     ("POST", "/v1/machines/{id}/project"),
     ("DELETE", "/v1/machines/{id}/project"),
+    ("POST", "/v1/machines/{id}/capacity"),
+    ("POST", "/v1/machines/{id}/executors"),
+    ("DELETE", "/v1/machines/{id}/executors/{name}"),
+    ("POST", "/v1/machines/{id}/pools/{pool}"),
+    ("DELETE", "/v1/machines/{id}/pools/{pool}"),
+    ("GET", "/v1/checks/{name}/machines"),
     ("GET", "/v1/issues"),
     ("POST", "/v1/issues"),
     ("GET", "/v1/issues/{key}"),
@@ -307,6 +314,57 @@ pub fn resolve(
                 machine: Some(id.to_string()),
             }))
         }
+        ("POST", ["v1", "machines", id, "capacity"]) => {
+            let names = |key: &str| {
+                body.get(key)
+                    .filter(|v| v.is_array())
+                    .map(|_| list(body, key))
+            };
+            C(Command::Machine(MachineAction::Configure {
+                machine: Some(id.to_string()),
+                slots: match body.get("slots").filter(|v| !v.is_null()) {
+                    None => None,
+                    Some(v) => Some(
+                        v.as_u64()
+                            .and_then(|n| u32::try_from(n).ok())
+                            .filter(|n| *n > 0)
+                            .ok_or_else(|| bad_request("slots", "`slots` is a number from 1"))?,
+                    ),
+                },
+                roles: names("roles"),
+                tools: names("tools"),
+            }))
+        }
+        ("POST", ["v1", "machines", id, "executors"]) => {
+            let kind = s(body, "kind").unwrap_or_else(|| "local".into());
+            C(Command::Machine(MachineAction::AddExecutor {
+                machine: Some(id.to_string()),
+                name: req(body, "name")?,
+                kind: ExecutorKind::parse(&kind)
+                    .ok_or_else(|| bad_request("kind", "`kind` is local or github-actions"))?,
+            }))
+        }
+        ("DELETE", ["v1", "machines", id, "executors", name]) => {
+            C(Command::Machine(MachineAction::RemoveExecutor {
+                machine: Some(id.to_string()),
+                name: name.to_string(),
+            }))
+        }
+        ("POST", ["v1", "machines", id, "pools", pool]) => {
+            C(Command::Machine(MachineAction::AddToPool {
+                machine: Some(id.to_string()),
+                pool: pool.to_string(),
+            }))
+        }
+        ("DELETE", ["v1", "machines", id, "pools", pool]) => {
+            C(Command::Machine(MachineAction::RemoveFromPool {
+                machine: Some(id.to_string()),
+                pool: pool.to_string(),
+            }))
+        }
+        ("GET", ["v1", "checks", name, "machines"]) => C(Command::Machine(MachineAction::Fit {
+            check: name.to_string(),
+        })),
         ("GET", ["v1", "issues"]) => C(Command::IssueList),
         ("POST", ["v1", "issues"]) => C(Command::IssueCreate {
             issue_type: req(body, "type")?,
@@ -565,6 +623,45 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
                     "POST",
                     at(machine, "/acceptance"),
                     json!({ "state": acceptance, "reason": reason }),
+                ),
+                MachineAction::Configure {
+                    machine,
+                    slots,
+                    roles,
+                    tools,
+                } => (
+                    "POST",
+                    at(machine, "/capacity"),
+                    json!({ "slots": slots, "roles": roles, "tools": tools }),
+                ),
+                MachineAction::AddExecutor {
+                    machine,
+                    name,
+                    kind,
+                } => (
+                    "POST",
+                    at(machine, "/executors"),
+                    json!({ "name": name, "kind": kind }),
+                ),
+                MachineAction::RemoveExecutor { machine, name } => (
+                    "DELETE",
+                    at(machine, &format!("/executors/{}", enc(name))),
+                    Value::Null,
+                ),
+                MachineAction::AddToPool { machine, pool } => (
+                    "POST",
+                    at(machine, &format!("/pools/{}", enc(pool))),
+                    Value::Null,
+                ),
+                MachineAction::RemoveFromPool { machine, pool } => (
+                    "DELETE",
+                    at(machine, &format!("/pools/{}", enc(pool))),
+                    Value::Null,
+                ),
+                MachineAction::Fit { check } => (
+                    "GET",
+                    format!("/v1/checks/{}/machines", enc(check)),
+                    Value::Null,
                 ),
             };
             (method, path, none(), body)

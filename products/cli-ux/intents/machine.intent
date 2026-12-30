@@ -1,6 +1,6 @@
 // Product: cli-ux
 // Domain: machine（机器登记、管理状态与项目使用）
-// Source: PDR-016 / ADR-044
+// Source: PDR-016 / ADR-044；PDR-019
 
 enum Acceptance { Accepting, Paused, Retired }
 
@@ -29,7 +29,9 @@ goal "同一台机器只登记一次，项目按授权使用，不可接单时�
     PauseMachine,
     ResumeMachine,
     RetireMachine,
-    OfferMachineToProject
+    OfferMachineToProject,
+    ReserveMachine,
+    ReleaseReservation
   ]
 }
 
@@ -112,4 +114,46 @@ intent OfferMachineToProject(m: Machine, o: Offer) {
 example OfferMachineToProject "两个项目共用的在线机器可以接单" {
   given:  { m.records: 1, m.name: 7, m.acceptance: Accepting, m.linkedProjects: 2, m.runningTasks: 0, m.online: true, o.linked: true, o.granted: false }
   expect: { o.granted': true }
+}
+
+type Budget {
+  slots: Int             // 机器的名额总数
+  used: Int              // 全部占用的成本合计，不分执行器、资源池与项目
+  exclusiveFree: Bool    // 需要的互斥资源在这台机器上都没有被占用
+  compatible: Bool       // 平台、角色、工具、资源池都符合，且有由 popsicle 派单的执行器
+  reservations: Int
+}
+
+@source("PDR-019", section: "Decision 5 / Decision 6")
+@tobe
+@doc("分配后同一台机器的占用合计不超过名额总数；不兼容、名额不够或互斥资源被占用时不分配")
+intent ReserveMachine(m: Machine, o: Offer, b: Budget, cost: Int) {
+  modifies b.used, b.reservations
+  require positive: cost > 0 && b.used >= 0 else reject
+  require usable: m.records == 1 && o.linked && m.acceptance == Accepting && m.online else reject
+  require compatible: b.compatible else reject
+  require fits: b.used + cost <= b.slots else reject
+  require exclusive: b.exclusiveFree else reject
+  ensure counted: b.used' == b.used + cost
+  ensure within_budget: b.used' <= b.slots
+  ensure recorded: b.reservations' == b.reservations + 1
+}
+example ReserveMachine "4 个名额的机器上，已有成本 1 的任务，再分配成本 3 的任务" {
+  given:  { m.records: 1, m.name: 7, m.acceptance: Accepting, m.linkedProjects: 2, m.runningTasks: 1, m.online: true, o.linked: true, o.granted: false, b.slots: 4, b.used: 1, b.exclusiveFree: true, b.compatible: true, b.reservations: 1, cost: 3 }
+  expect: { b.used': 4, b.reservations': 2 }
+}
+
+@source("PDR-019", section: "Decision 5")
+@tobe
+@doc("释放一份占用只归还它自己的成本；同一份占用只归还一次")
+intent ReleaseReservation(b: Budget, cost: Int, held: Bool) {
+  modifies b.used, b.reservations
+  require holding: held && b.reservations > 0 else reject
+  require counted: cost > 0 && cost <= b.used else reject
+  ensure returned: b.used' == b.used - cost
+  ensure removed: b.reservations' == b.reservations - 1
+}
+example ReleaseReservation "成本 3 的任务结束后归还 3 个名额" {
+  given:  { b.slots: 4, b.used: 4, b.exclusiveFree: true, b.compatible: true, b.reservations: 2, cost: 3, held: true }
+  expect: { b.used': 1, b.reservations': 1 }
 }

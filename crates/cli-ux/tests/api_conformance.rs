@@ -530,6 +530,31 @@ fn machine_commands_agree_over_the_api() {
     assert_eq!(direct()["name"], "lab");
     let list = d.api("GET", "/v1/machines");
     assert_eq!(list["machines"].as_array().unwrap().len(), 1);
+    server(&[
+        "machine",
+        "configure",
+        "--slots",
+        "3",
+        "--role",
+        "build,dev",
+    ]);
+    server(&[
+        "machine",
+        "executor",
+        "add",
+        "gh",
+        "--kind",
+        "github-actions",
+    ]);
+    server(&["machine", "pool", "add", "ci"]);
+    let m = direct();
+    assert_eq!(m["capacity"]["slots"], 3);
+    assert_eq!(m["capacity"]["roles"], serde_json::json!(["build", "dev"]));
+    assert_eq!(m["executors"].as_array().unwrap().len(), 2);
+    assert_eq!(m["pools"], serde_json::json!(["ci"]));
+    server(&["machine", "pool", "remove", "ci"]);
+    server(&["machine", "executor", "remove", "gh"]);
+    assert_eq!(direct()["executors"].as_array().unwrap().len(), 1);
     server(&["machine", "unlink"]);
     assert_eq!(direct()["refusals"][0]["code"], "not_linked");
 }

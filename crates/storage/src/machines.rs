@@ -14,6 +14,7 @@ use serde::Serialize;
 
 use crate::remote::config::host_label;
 use crate::remote::sha256_hex;
+use crate::resources::{attach, decode_list, Executor, Reservation, SCHEMA_2};
 use crate::WorkspaceError;
 
 pub const REGISTRY_FILE: &str = "machines.db";
@@ -21,8 +22,8 @@ pub const REGISTRY_FILE: &str = "machines.db";
 /// old is stale.
 pub const CONTACT_TTL_SECS: i64 = 120;
 
-const FORMAT_VERSION: i64 = 1;
-const SCHEMA: &str = "
+const FORMAT_VERSION: i64 = 2;
+const SCHEMA_1: &str = "
 CREATE TABLE machines (
     id                TEXT PRIMARY KEY,
     host_key          TEXT NOT NULL UNIQUE,
@@ -106,6 +107,13 @@ pub struct Machine {
     pub memory_available: Option<u64>,
     pub disk_available: Option<u64>,
     pub projects: Vec<ProjectLink>,
+    /// How much it runs at once (PDR-019); see [`crate::resources`].
+    pub slots: u32,
+    pub roles: Vec<String>,
+    pub tools: Vec<String>,
+    pub executors: Vec<Executor>,
+    pub pools: Vec<String>,
+    pub reservations: Vec<Reservation>,
 }
 
 /// Why a machine cannot take work.
@@ -157,13 +165,13 @@ pub fn refusals(machine: &Machine, workspace_id: Option<&str>, now: i64) -> Vec<
         .collect()
 }
 
-fn db_err(e: rusqlite::Error) -> WorkspaceError {
+pub(crate) fn db_err(e: rusqlite::Error) -> WorkspaceError {
     WorkspaceError::Io(format!("machine registry: {e}"))
 }
 
 /// The registry of one `$POPSICLE_HOME`.
 pub struct Registry {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
 impl Registry {
@@ -180,19 +188,20 @@ impl Registry {
         let version: i64 = tx
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(db_err)?;
-        match version {
-            0 => {
-                tx.execute_batch(SCHEMA).map_err(db_err)?;
-                tx.pragma_update(None, "user_version", FORMAT_VERSION)
-                    .map_err(db_err)?;
+        if version > FORMAT_VERSION {
+            return Err(WorkspaceError::InvalidState(format!(
+                "machine-registry:{} has format {version}, this popsicle supports {FORMAT_VERSION}; upgrade popsicle",
+                home.join(REGISTRY_FILE).display()
+            )));
+        }
+        for (format, schema) in [(1, SCHEMA_1), (2, SCHEMA_2)] {
+            if version < format {
+                tx.execute_batch(schema).map_err(db_err)?;
             }
-            FORMAT_VERSION => {}
-            newer => {
-                return Err(WorkspaceError::InvalidState(format!(
-                    "machine-registry:{} has format {newer}, this popsicle supports {FORMAT_VERSION}; upgrade popsicle",
-                    home.join(REGISTRY_FILE).display()
-                )))
-            }
+        }
+        if version < FORMAT_VERSION {
+            tx.pragma_update(None, "user_version", FORMAT_VERSION)
+                .map_err(db_err)?;
         }
         tx.commit().map_err(db_err)?;
         Ok(Self { conn })
@@ -226,6 +235,12 @@ impl Registry {
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'accepting', ?6, ?6, ?6)
              ON CONFLICT(host_key) DO NOTHING",
             params![new_id, host.key, name.unwrap_or(&host.label), host.os, host.arch, now],
+        )
+        .map_err(db_err)?;
+        // A new record gets the executor popsicle starts work on.
+        tx.execute(
+            "INSERT INTO executors SELECT id, 'local', 'local' FROM machines WHERE id = ?1",
+            [new_id],
         )
         .map_err(db_err)?;
         tx.execute(
@@ -268,18 +283,7 @@ impl Registry {
 
     /// Every machine, oldest registration first.
     pub fn list(&self) -> Result<Vec<Machine>, WorkspaceError> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT * FROM machines ORDER BY registered_at, id")
-            .map_err(db_err)?;
-        let machines = stmt
-            .query_map([], machine_row)
-            .and_then(Iterator::collect::<Result<Vec<_>, _>>)
-            .map_err(db_err)?;
-        machines
-            .into_iter()
-            .map(|m| self.with_projects(m))
-            .collect()
+        load(&self.conn)
     }
 
     pub fn of_host(&self, host_key: &str) -> Result<Option<Machine>, WorkspaceError> {
@@ -291,29 +295,8 @@ impl Registry {
             )
             .optional()
             .map_err(db_err)?
-            .map(|m| self.with_projects(m))
+            .map(|m| with_details(&self.conn, m))
             .transpose()
-    }
-
-    fn with_projects(&self, mut machine: Machine) -> Result<Machine, WorkspaceError> {
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT workspace_id, name, linked_at FROM machine_projects
-                 WHERE machine_id = ?1 ORDER BY linked_at, workspace_id",
-            )
-            .map_err(db_err)?;
-        machine.projects = stmt
-            .query_map([&machine.id], |r| {
-                Ok(ProjectLink {
-                    workspace_id: r.get(0)?,
-                    name: r.get(1)?,
-                    linked_at: r.get(2)?,
-                })
-            })
-            .and_then(Iterator::collect::<Result<Vec<_>, _>>)
-            .map_err(db_err)?;
-        Ok(machine)
     }
 
     pub fn rename(&self, id: &str, name: &str) -> Result<(), WorkspaceError> {
@@ -394,7 +377,7 @@ impl Registry {
             .map_err(db_err)
     }
 
-    fn update_one(
+    pub(crate) fn update_one(
         &self,
         id: &str,
         sql: &str,
@@ -405,6 +388,40 @@ impl Registry {
             _ => Ok(()),
         }
     }
+}
+
+/// Every machine with its links, executors, pools and reservations, oldest
+/// registration first.
+pub(crate) fn load(db: &Connection) -> Result<Vec<Machine>, WorkspaceError> {
+    let mut stmt = db
+        .prepare("SELECT * FROM machines ORDER BY registered_at, id")
+        .map_err(db_err)?;
+    let machines = stmt
+        .query_map([], machine_row)
+        .and_then(Iterator::collect::<Result<Vec<_>, _>>)
+        .map_err(db_err)?;
+    machines.into_iter().map(|m| with_details(db, m)).collect()
+}
+
+fn with_details(db: &Connection, mut machine: Machine) -> Result<Machine, WorkspaceError> {
+    let mut stmt = db
+        .prepare(
+            "SELECT workspace_id, name, linked_at FROM machine_projects
+             WHERE machine_id = ?1 ORDER BY linked_at, workspace_id",
+        )
+        .map_err(db_err)?;
+    machine.projects = stmt
+        .query_map([&machine.id], |r| {
+            Ok(ProjectLink {
+                workspace_id: r.get(0)?,
+                name: r.get(1)?,
+                linked_at: r.get(2)?,
+            })
+        })
+        .and_then(Iterator::collect::<Result<Vec<_>, _>>)
+        .map_err(db_err)?;
+    attach(db, &mut machine)?;
+    Ok(machine)
 }
 
 fn machine_row(r: &Row) -> rusqlite::Result<Machine> {
@@ -431,6 +448,12 @@ fn machine_row(r: &Row) -> rusqlite::Result<Machine> {
         memory_available: bytes("memory_available")?,
         disk_available: bytes("disk_available")?,
         projects: Vec::new(),
+        slots: r.get("slots")?,
+        roles: decode_list(&r.get::<_, String>("roles")?),
+        tools: decode_list(&r.get::<_, String>("tools")?),
+        executors: Vec::new(),
+        pools: Vec::new(),
+        reservations: Vec::new(),
     })
 }
 
@@ -646,12 +669,12 @@ fn parse_df(text: &str) -> Option<(u64, u64)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    const NOW: i64 = 1_800_000_000;
+    pub(crate) const NOW: i64 = 1_800_000_000;
 
-    fn host(key: &str) -> Host {
+    pub(crate) fn host(key: &str) -> Host {
         Host {
             key: key.into(),
             label: format!("{key}.local"),
@@ -665,7 +688,7 @@ mod tests {
         }
     }
 
-    fn registry() -> (PathBuf, Registry) {
+    pub(crate) fn registry() -> (PathBuf, Registry) {
         let home = crate::test_dirs::unique_dir("machines");
         let registry = Registry::open(&home).unwrap();
         (home, registry)
@@ -829,6 +852,25 @@ mod tests {
         drop(r);
         let err = Registry::open(&home).err().unwrap().to_string();
         assert!(err.contains("upgrade popsicle"), "{err}");
+    }
+
+    #[test]
+    fn a_format_1_registry_is_upgraded_in_place() {
+        let home = crate::test_dirs::unique_dir("machines-v1");
+        let conn = Connection::open(home.join(REGISTRY_FILE)).unwrap();
+        conn.execute_batch(SCHEMA_1).unwrap();
+        conn.execute_batch(
+            "INSERT INTO machines (id, host_key, name, os, arch, registered_at, acceptance, acceptance_at, last_seen_at, observed_at)
+             VALUES ('ID1', 'a', 'desk', 'linux', 'x86_64', 1, 'paused', 1, 1, 1);
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+        drop(conn);
+        for _ in 0..2 {
+            let m = Registry::open(&home).unwrap().list().unwrap().remove(0);
+            assert_eq!((&*m.name, m.acceptance), ("desk", Acceptance::Paused));
+            assert_eq!((m.slots, m.executors.len()), (1, 1));
+        }
     }
 
     #[test]
