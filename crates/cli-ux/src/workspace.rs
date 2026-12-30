@@ -439,7 +439,7 @@ impl LocalWorkspace {
             .map(|g| match g {
                 skill_runtime::GateSpec::Check(name) => match config.checks.get(name) {
                     Some(b) if b.skip.is_some() => serde_json::json!({"check": name, "skip": b.skip}),
-                    Some(b) => serde_json::json!({"check": name, "run": b.run, "evidence": b.evidence, "reuse": b.reuse, "scope": b.scope, "environment": b.environment, "background": b.background, "coverage": b.coverage, "resources": b.resources}),
+                    Some(b) => serde_json::json!({"check": name, "run": b.run, "evidence": b.evidence, "reuse": b.reuse, "scope": b.scope, "environment": b.environment, "background": b.background, "external": b.external, "coverage": b.coverage, "resources": b.resources}),
                     None => serde_json::json!({"check": name, "unbound": true}),
                 },
                 skill_runtime::GateSpec::Assert(a) => {
@@ -1619,7 +1619,7 @@ impl LocalWorkspace {
             project: &project,
             issue_key: &topic.id,
         };
-        let (mut settled, pending) = crate::queue::settle(&ctx, &gates, &requester, wait)?;
+        let (mut settled, pending) = Self::settle_elsewhere(&ctx, &gates, &requester, wait)?;
         if !pending.is_empty() {
             return Err(WorkspaceError::InvalidState(format!(
                 "check-pending:{JOINT_STAGE}:{}:{}",
@@ -1648,6 +1648,132 @@ impl LocalWorkspace {
             crate::telemetry_bridge::check_span(&self.workspace.root, &topic.id, None, record);
         }
         Ok((records, true))
+    }
+
+    /// Results of the gates' external sources (PDR-025). A check that must not
+    /// run here and has none stops the stage; GitHub is not asked about a
+    /// checkout with changes, whose results it cannot have.
+    fn external_reports(
+        ctx: &crate::gate::GateContext,
+        gates: &[skill_runtime::GateSpec],
+    ) -> Result<BTreeMap<String, crate::gate::GateReport>, WorkspaceError> {
+        let mut out = BTreeMap::new();
+        let mut host = None;
+        for name in gates.iter().filter_map(|g| g.check_name()) {
+            let Some(source) = ctx.checks.get(name).and_then(|b| b.external.as_ref()) else {
+                continue;
+            };
+            let mut ask = || -> Result<Vec<crate::external::Candidate>, WorkspaceError> {
+                if host.is_none() {
+                    host = Some(crate::github::GitHub::open(ctx.root)?);
+                }
+                match &host {
+                    Some(host) => crate::external::collect(host, ctx, name),
+                    None => Ok(Vec::new()),
+                }
+            };
+            let dirty = crate::gate::head_commit(ctx.root).1;
+            let found = match (source.required, dirty) {
+                (false, true) => continue,
+                (false, _) => ask().unwrap_or_default(),
+                (true, _) => ask()?,
+            };
+            let why: Vec<String> = found
+                .iter()
+                .filter_map(|c| Some(format!("{}: {}", c.url, c.refused.as_ref()?)))
+                .collect();
+            if let Some(record) = found.into_iter().find_map(|c| c.record) {
+                out.insert(name.to_string(), crate::external::report(record));
+            } else if source.required {
+                return Err(WorkspaceError::InvalidState(format!(
+                    "external-wait:{}:{}:{name}:{}",
+                    ctx.stage,
+                    ctx.run_id,
+                    if why.is_empty() {
+                        format!("{} has no run for this commit", source.workflow)
+                    } else {
+                        why.join("; ")
+                    }
+                )));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Results of the gates' checks that do not run in this process: external
+    /// ones, then background jobs.
+    #[allow(clippy::type_complexity)]
+    fn settle_elsewhere(
+        ctx: &crate::gate::GateContext,
+        gates: &[skill_runtime::GateSpec],
+        requester: &crate::queue::Requester,
+        wait: bool,
+    ) -> Result<
+        (
+            BTreeMap<String, crate::gate::GateReport>,
+            Vec<crate::queue::Pending>,
+        ),
+        WorkspaceError,
+    > {
+        let external = Self::external_reports(ctx, gates)?;
+        let here: Vec<_> = gates
+            .iter()
+            .filter(|g| !g.check_name().is_some_and(|n| external.contains_key(n)))
+            .cloned()
+            .collect();
+        let (mut settled, pending) = crate::queue::settle(ctx, &here, requester, wait)?;
+        settled.extend(external);
+        Ok((settled, pending))
+    }
+
+    /// Call `f` with the situation `check` is judged in: the run's, or once
+    /// for each product of a topic.
+    pub(crate) fn with_check(
+        &self,
+        of: &crate::check_cli::For,
+        check: &str,
+        mut f: impl FnMut(&crate::gate::GateContext) -> Result<(), WorkspaceError>,
+    ) -> Result<(), WorkspaceError> {
+        let config = load_project_config(&self.workspace.root).unwrap_or_default();
+        match of {
+            crate::check_cli::For::Topic(id) => {
+                let topic = crate::topics::get(&self.workspace, id)?;
+                let mut products = std::collections::BTreeSet::new();
+                for m in &topic.members {
+                    products.insert(self.get_issue(&m.issue)?.product_id);
+                }
+                for product in &products {
+                    f(&self.joint_context(&topic, product, &config))?;
+                }
+                Ok(())
+            }
+            crate::check_cli::For::Run(id) => {
+                let run = self
+                    .run_row(id)?
+                    .ok_or_else(|| WorkspaceError::NotFound(format!("run {id}")))?;
+                let session = self.session(id)?;
+                let stage = session
+                    .pipeline
+                    .stages
+                    .iter()
+                    .find(|s| s.gate.iter().any(|g| g.check_name() == Some(check)))
+                    .ok_or_else(|| {
+                        WorkspaceError::NotFound(format!("a stage of run {id} gated on `{check}`"))
+                    })?;
+                f(&crate::gate::GateContext {
+                    root: &self.workspace.root,
+                    state_dir: &self.workspace.state,
+                    product: &self.get_issue(&run.issue_key)?.product_id,
+                    run_id: id,
+                    stage: &stage.name,
+                    base_sha: &run.base_sha,
+                    checks: &config.checks,
+                    machine: None,
+                    finished: Vec::new(),
+                    no_reuse: false,
+                })
+            }
+        }
     }
 
     fn joint_context<'a>(
@@ -1783,7 +1909,7 @@ impl LocalWorkspace {
                 project: &project,
                 issue_key: &self.issue_key_for_run(run_id).unwrap_or_default(),
             };
-            let (mut settled, pending) = crate::queue::settle(&ctx, &gates, &requester, wait)?;
+            let (mut settled, pending) = Self::settle_elsewhere(&ctx, &gates, &requester, wait)?;
             if !pending.is_empty() {
                 return Err(WorkspaceError::InvalidState(format!(
                     "check-pending:{stage}:{run_id}:{}",
@@ -3777,6 +3903,33 @@ pub(crate) fn ws_err(e: storage::WorkspaceError) -> crate::CliError {
             ),
         );
     }
+    if let Some(rest) = msg.strip_prefix("invalid state: external-wait:") {
+        let mut parts = rest.splitn(4, ':');
+        let mut part = || parts.next().unwrap_or("");
+        let (stage, run, check, why) = (part(), part(), part(), part());
+        let target = if stage == JOINT_STAGE {
+            "--topic"
+        } else {
+            "--run"
+        };
+        return crate::CliError::actionable(
+            "pending",
+            stage,
+            format!("popsicle check delegate {check} {target} {run}"),
+            format!("`{check}` is decided by a workflow and has no result that counts: {why}"),
+        );
+    }
+    if let Some(message) = msg.strip_prefix("invalid state: external:") {
+        return crate::CliError::actionable(
+            "external",
+            "check",
+            "popsicle guide commands",
+            message,
+        );
+    }
+    if let Some(message) = msg.strip_prefix("invalid state: github:") {
+        return crate::CliError::actionable("github", "gh", "gh auth status", message);
+    }
     if let Some(message) = msg.strip_prefix("invalid state: product-map:") {
         return crate::CliError::actionable("intent", "product map", "popsicle doctor", message);
     }
@@ -4252,6 +4405,23 @@ impl crate::CliDomain for WorkspaceDomain {
         self.store
             .read_step(run_id, skill, doc, section)
             .map_err(ws_err)
+    }
+
+    fn check_command(
+        &mut self,
+        action: &crate::check_cli::CheckAction,
+    ) -> Result<crate::CommandResponse, crate::CliError> {
+        crate::check_cli::run(&mut self.store, action).map_err(ws_err)
+    }
+
+    fn mainline(&mut self) -> Result<crate::CommandResponse, crate::CliError> {
+        let host = crate::github::GitHub::open(&self.store.workspace.root).map_err(ws_err)?;
+        let seen = crate::mainline::look(&host, &self.store).map_err(ws_err)?;
+        Ok(crate::CommandResponse {
+            status: "ok",
+            next_step: None,
+            fields: BTreeMap::from([("mainline".into(), seen.to_string())]),
+        })
     }
 
     fn topic_command(

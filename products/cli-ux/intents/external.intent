@@ -1,0 +1,112 @@
+// Product: cli-ux
+// Domain: external（主干观测、外部证据与合并建议）
+// Source: PDR-025
+
+type ExternalResult {
+  declared: Bool           // 项目为这项检查声明了这个工作流
+  sameRepository: Bool     // 运行来自本仓库，不是 fork
+  eventAllowed: Bool       // workflow_dispatch 或 push
+  succeeded: Bool          // 运行已完成且成功
+  workflowUnchanged: Bool  // 工作流文件在被验提交上与默认分支相同
+  checkedOutWanted: Bool   // 清单里实际检出的提交就是要验的提交，且干净
+  sameConfiguration: Bool  // 检查配置指纹与产品相同
+  filesIntact: Bool        // 清单列出的文件齐全且摘要相符
+  accepted: Bool
+  sourceNamed: Bool        // 记录写明仓库、工作流与运行编号
+}
+
+type Delegation {
+  allowed: Bool            // 声明了 dispatch: true
+  published: Bool          // 提交已推送到远端
+  pending: Bool            // 同一提交、同一检查有未结束的委托
+  triggered: Int           // 触发的次数
+}
+
+type Break {
+  hasLastGood: Bool        // 知道最后一次通过的提交
+  hasFirstBad: Bool        // 其后有失败的提交
+  mergesBetween: Int       // 最后通过之后、到首次失败为止的合并次数
+  blamed: Bool
+}
+
+type MergeCandidate {
+  dependencies: Int
+  dependenciesMerged: Int
+  checksPassed: Bool       // 检查在当前头提交上全部通过
+  upToDate: Bool           // 不落后基线
+  mergeable: Bool          // 没有冲突
+  suggested: Bool
+  merged: Bool
+}
+
+@capability("主干与外部证据")
+goal "看得出主干什么时候变坏；外部结果只有来源、提交与配置都对得上才算证据" {
+  rationale: "同一个提交在 CI 上是绿的，不代表验的是同一份内容、同一条检查；随便归因会让人去修没坏的合并"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "临时合并提交上的结果不能放行；改过工作流文件的分支不能给自己作证；区间里有两次合并时不归因"
+  realized_by: [AcceptExternalResult, DelegateCheck, BlameMerge, SuggestMerge]
+}
+
+@source("PDR-025", section: "Decision 4 / Decision 6 / Decision 7")
+@tobe
+@doc("声明过的来源、验的就是这个提交、配置相同、文件完好，缺一条都不采用")
+intent AcceptExternalResult(e: ExternalResult) {
+  modifies e.accepted, e.sourceNamed
+  require declared: e.declared else reject
+  require source: e.sameRepository && e.eventAllowed && e.succeeded else reject
+  require workflow: e.workflowUnchanged else reject
+  require commit: e.checkedOutWanted else reject
+  require configuration: e.sameConfiguration else reject
+  require intact: e.filesIntact else reject
+  ensure accepted: e.accepted' == true
+  ensure named: e.sourceNamed' == true
+}
+example AcceptExternalResult "条件齐全" {
+  given:  { e.declared: true, e.sameRepository: true, e.eventAllowed: true, e.succeeded: true, e.workflowUnchanged: true, e.checkedOutWanted: true, e.sameConfiguration: true, e.filesIntact: true, e.accepted: false, e.sourceNamed: false }
+  expect: { e.accepted': true, e.sourceNamed': true }
+}
+
+@source("PDR-025", section: "Decision 9")
+@tobe
+@doc("授权过、提交已推送、没有未结束的委托时，触发一次")
+intent DelegateCheck(d: Delegation) {
+  modifies d.triggered, d.pending
+  require allowed: d.allowed else reject
+  require published: d.published else reject
+  require idle: !d.pending else reject
+  ensure once: d.triggered' == d.triggered + 1
+  ensure pending: d.pending' == true
+}
+example DelegateCheck "第一次委托" {
+  given:  { d.allowed: true, d.published: true, d.pending: false, d.triggered: 0 }
+  expect: { d.triggered': 1, d.pending': true }
+}
+
+@source("PDR-025", section: "Decision 3")
+@tobe
+@doc("最后通过与首次失败之间恰好一次合并时才归因")
+intent BlameMerge(b: Break) {
+  modifies b.blamed
+  require known: b.hasLastGood && b.hasFirstBad else reject
+  require single: b.mergesBetween == 1 else reject
+  ensure blamed: b.blamed' == true
+}
+example BlameMerge "一次合并之后变红" {
+  given:  { b.hasLastGood: true, b.hasFirstBad: true, b.mergesBetween: 1, b.blamed: false }
+  expect: { b.blamed': true }
+}
+
+@source("PDR-025", section: "Decision 13 / Decision 14")
+@tobe
+@doc("依赖已合并、检查在当前头上通过、不落后、没有冲突时建议合并；popsicle 自己不合并")
+intent SuggestMerge(m: MergeCandidate) {
+  modifies m.suggested
+  require dependencies: m.dependencies >= 0 && m.dependenciesMerged == m.dependencies else reject
+  require checked: m.checksPassed else reject
+  require current: m.upToDate && m.mergeable else reject
+  ensure suggested: m.suggested' == true
+}
+example SuggestMerge "没有依赖、检查通过" {
+  given:  { m.dependencies: 0, m.dependenciesMerged: 0, m.checksPassed: true, m.upToDate: true, m.mergeable: true, m.suggested: false, m.merged: false }
+  expect: { m.suggested': true }
+}

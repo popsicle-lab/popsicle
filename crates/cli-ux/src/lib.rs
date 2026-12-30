@@ -1,8 +1,11 @@
 //! Thin IO shell for the `cli-ux` slice (ADR-007 / ADR-009 Phase 1).
 
+pub mod check_cli;
 pub mod check_reuse;
 pub mod exec;
+pub mod external;
 pub mod gate;
+pub mod github;
 pub mod global_config;
 pub mod guide;
 pub mod i18n;
@@ -11,6 +14,7 @@ pub mod intent_cli;
 mod intent_coder_bundle;
 pub mod intent_coder_resolve;
 pub mod machine;
+pub mod mainline;
 pub mod next;
 pub mod packs;
 mod pipeline_gate;
@@ -52,7 +56,7 @@ use storage::{DocumentRow, MemoryDocumentStore};
 pub const TOP_LEVEL_COMMANDS: &[&str] = &[
     "init", "doctor", "issue", "pipeline", "doc", "run", "session", "product", "context", "tool",
     "admin", "project", "ui", "serve", "guide", "team", "machine", "queue", "pack", "topic",
-    "next", "worktree",
+    "next", "worktree", "check", "mainline",
 ];
 
 /// Legacy commands PDR-001 marked "preserve" but that are not part of the
@@ -202,6 +206,10 @@ pub enum Command {
     Pack(crate::packs::PackAction),
     /// `topic …`, `issue depend`, `next`, `worktree …` (PDR-023).
     Topic(crate::topic_cli::TopicAction),
+    /// `check run | delegate | results` (PDR-025).
+    Check(crate::check_cli::CheckAction),
+    /// The default branch and open pull requests (PDR-025).
+    Mainline,
     /// `issue edit`: correct what was written; links and runs stay.
     IssueEdit {
         key: String,
@@ -441,6 +449,18 @@ pub trait CliDomain {
     ) -> Result<CommandResponse, CliError> {
         let _ = action;
         Err(not_workspace("topic"))
+    }
+    /// `check delegate | results` (PDR-025).
+    fn check_command(
+        &mut self,
+        action: &crate::check_cli::CheckAction,
+    ) -> Result<CommandResponse, CliError> {
+        let _ = action;
+        Err(not_workspace("check"))
+    }
+    /// `mainline` (PDR-025).
+    fn mainline(&mut self) -> Result<CommandResponse, CliError> {
+        Err(not_workspace("mainline"))
     }
     /// `pack …` (PDR-021).
     fn pack_command(
@@ -774,6 +794,16 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
             })
         }
         "topic" | "next" | "worktree" => crate::topic_cli::parse(args).map(Command::Topic),
+        "check" => crate::check_cli::parse(args).map(Command::Check),
+        "mainline" => match args.get(1) {
+            None => Ok(Command::Mainline),
+            Some(extra) => Err(CliError::actionable(
+                "invalid-args",
+                extra,
+                "popsicle mainline",
+                format!("mainline takes no arguments, not `{extra}`"),
+            )),
+        },
         "issue" if args.get(1).map(String::as_str) == Some("depend") => {
             crate::topic_cli::parse(args).map(Command::Topic)
         }
@@ -1362,6 +1392,8 @@ fn run_command_inner<D: CliDomain>(
         }),
         Command::Pack(action) => domain.pack_command(&action),
         Command::Topic(action) => domain.topic_command(&action),
+        Command::Check(action) => domain.check_command(&action),
+        Command::Mainline => domain.mainline(),
         Command::IssueEdit { key, edit } => Ok(CommandResponse {
             status: "ok",
             next_step: Some(format!("popsicle issue show {key} --format json")),
@@ -1811,6 +1843,8 @@ pub const COMMAND_USAGE: &[&str] = &[
     "pack list | install <directory|git-url> [--ref <r>] | install --built-in | use <pack>[@<version>] [--issue <KEY>] | use --built-in | update <pack> | remove <pack>@<version>",
     "issue edit <KEY> [--title <t>] [--description <d>] [--priority <p>] [--scope <glob,...>]",
     "pipeline read --run <run_id> [--skill <s>] [--doc <file>] [--section <title>]",
+    "check run <check> --out <dir> [--product <p>] [--base <commit>] | delegate|results <check> --run <run_id> | --topic <topic>",
+    "mainline",
     "topic create <title> [--issues A,B] | list | show <topic> | add|remove <topic> --issue <KEY> | verify <topic> [--wait] | close <topic>",
     "issue depend <KEY> --on A,B [--remove]",
     "next [--topic <topic>] [--product <p>]",

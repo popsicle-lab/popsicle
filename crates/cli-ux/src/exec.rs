@@ -51,6 +51,17 @@ pub fn execute(command: Command, project: Option<&str>) -> Result<CommandRespons
         }
         return Ok(response);
     }
+    // A workflow has the repository, and no workspace.
+    if let Command::Check(crate::check_cli::CheckAction::Run {
+        check,
+        out,
+        product,
+        base,
+    }) = &command
+    {
+        return crate::check_cli::run_here(check, out, product, base)
+            .map_err(crate::workspace::ws_err);
+    }
     if let Command::Queue(action) = &command {
         return crate::queue::execute(action);
     }

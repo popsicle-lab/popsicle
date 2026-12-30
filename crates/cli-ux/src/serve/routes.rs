@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use storage::machines::Acceptance;
 use storage::resources::ExecutorKind;
 
+use crate::check_cli::{CheckAction, For};
 use crate::machine::MachineAction;
 use crate::packs::PackAction;
 use crate::queue::QueueAction;
@@ -44,6 +45,9 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/queue"),
     ("GET", "/v1/packs"),
     ("GET", "/v1/next"),
+    ("GET", "/v1/mainline"),
+    ("GET", "/v1/checks/{name}/external"),
+    ("POST", "/v1/checks/{name}/external"),
     ("GET", "/v1/topics"),
     ("POST", "/v1/topics"),
     ("GET", "/v1/topics/{id}"),
@@ -118,6 +122,14 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/views/workspaces"),
     ("POST", "/v1/workspaces/{id}/prune"),
 ];
+
+fn check_for(run: Option<String>, topic: Option<String>) -> Result<For, CliError> {
+    match (run, topic) {
+        (Some(run), None) => Ok(For::Run(run)),
+        (None, Some(topic)) => Ok(For::Topic(topic)),
+        _ => Err(bad_request("run", "give either `run` or `topic`")),
+    }
+}
 
 /// Reads with no CLI command (former desktop IPC reads), served from the store.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -382,6 +394,15 @@ pub fn resolve(
                 pool: pool.to_string(),
             }))
         }
+        ("GET", ["v1", "mainline"]) => C(Command::Mainline),
+        ("GET", ["v1", "checks", name, "external"]) => C(Command::Check(CheckAction::Results {
+            check: name.to_string(),
+            of: check_for(q("run"), q("topic"))?,
+        })),
+        ("POST", ["v1", "checks", name, "external"]) => C(Command::Check(CheckAction::Delegate {
+            check: name.to_string(),
+            of: check_for(s(body, "run"), s(body, "topic"))?,
+        })),
         ("GET", ["v1", "next"]) => C(Command::Topic(TopicAction::Next {
             topic: q("topic"),
             product: q("product"),
@@ -780,6 +801,34 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
                 ),
             };
             (method, path, none(), body)
+        }
+        Command::Mainline => ("GET", "/v1/mainline".into(), none(), Value::Null),
+        Command::Check(action) => {
+            let (of, method, check) =
+                match action {
+                    // It is about the checkout it is called in.
+                    CheckAction::Run { .. } => return Err(bad_request(
+                        "check run",
+                        "check run is about the checkout it is called in; run it without --server",
+                    )),
+                    CheckAction::Delegate { check, of } => (of, "POST", check),
+                    CheckAction::Results { check, of } => (of, "GET", check),
+                };
+            let (key, id) = match of {
+                For::Run(id) => ("run", id),
+                For::Topic(id) => ("topic", id),
+            };
+            let path = format!("/v1/checks/{}/external", enc(check));
+            if method == "GET" {
+                (
+                    method,
+                    path,
+                    BTreeMap::from([(key.to_string(), id.clone())]),
+                    Value::Null,
+                )
+            } else {
+                (method, path, none(), json!({ key: id }))
+            }
         }
         Command::Topic(action) => {
             let at = |topic: &str, rest: &str| format!("/v1/topics/{}{rest}", enc(topic));

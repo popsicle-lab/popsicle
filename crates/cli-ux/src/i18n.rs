@@ -92,6 +92,8 @@ const COMMAND_USAGE_EN: &[&str] = &[
     "popsicle machine register [--name <n>] | list | show | rename <new-name> | link | unlink | pause [--reason <r>] | resume | retire [--reason <r>] | configure [--slots <n>] [--role <a,b>] [--tool <a,b>] | executor add|remove <name> | pool add|remove <pool> | fit <check>",
     "popsicle pack list | install <directory|git-url> [--ref <r>] | use <pack>[@<version>] [--issue <KEY>] | update <pack> | remove <pack>@<version>",
     "popsicle next [--topic <topic>] [--product <p>]",
+    "popsicle check run <check> --out <dir> [--product <p>] [--base <commit>] | delegate|results <check> --run <run_id> | --topic <topic>",
+    "popsicle mainline",
     "popsicle topic create <title> [--issues A,B] | list | show <topic> | add|remove <topic> --issue <KEY> | verify <topic> [--wait] | close <topic>",
     "popsicle issue depend <key> --on A,B [--remove]",
     "popsicle worktree list | take --run <run_id>",

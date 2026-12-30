@@ -1,6 +1,7 @@
 # PDR-013 · 团队模式：两台机器共享一个 workspace
 
 > **Status**: Accepted
+> **Extended-By**: PDR-025（外部证据：默认不信任，项目逐项声明）
 > **Date**: 2026-12-03
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-124（feature-arch-spec run 01M8Y3Z8N49M642X6GDH89Z6YT）

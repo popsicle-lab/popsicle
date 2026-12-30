@@ -103,6 +103,11 @@ export function RunDetail({ runId, docId, navigate, onApprove }: Props) {
                   <span className="ml-auto shrink-0 tabular-nums">
                     {c.status}
                     {c.reused_from?.length ? ` · ${t("沿用", "reused")}` : ""}
+                    {c.external && (
+                      <a className="underline" href={c.external.url} target="_blank" rel="noreferrer">
+                        {` · GitHub #${c.external.run_id}`}
+                      </a>
+                    )}
                     {c.exit_code !== undefined && c.exit_code !== null ? ` · exit ${c.exit_code}` : ""}
                     {c.commit ? ` · ${c.commit.slice(0, 7)}` : ""}
                   </span>

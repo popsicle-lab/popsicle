@@ -24,6 +24,7 @@ export type Page =
   | { kind: "topics"; topic?: string }
   | { kind: "machines" }
   | { kind: "packs" }
+  | { kind: "mainline" }
   | { kind: "settings" };
 
 const PRODUCT_TABS: ProductTab[] = ["map", "states", "changes", "tasks"];
@@ -61,6 +62,8 @@ export function pathFor(p: Page): string {
       return "/machines";
     case "packs":
       return "/packs";
+    case "mainline":
+      return "/mainline";
     case "settings":
       return "/settings";
   }
@@ -96,6 +99,8 @@ export function parsePath(pathname: string, search: string): Page {
       return { kind: "machines" };
     case "packs":
       return { kind: "packs" };
+    case "mainline":
+      return { kind: "mainline" };
     case "settings":
       return { kind: "settings" };
     default:
@@ -124,7 +129,7 @@ export function useRoute(): [Page, (p: Page) => void] {
 }
 
 /** Which top-level nav entry a page belongs to. */
-export function section(p: Page): "home" | "runs" | "issues" | "topics" | "specs" | "machines" | "packs" | "settings" {
+export function section(p: Page): "home" | "runs" | "issues" | "topics" | "specs" | "machines" | "packs" | "mainline" | "settings" {
   switch (p.kind) {
     case "home":
       return "home";
@@ -142,6 +147,7 @@ export function section(p: Page): "home" | "runs" | "issues" | "topics" | "specs
     case "topics":
     case "machines":
     case "packs":
+    case "mainline":
     case "settings":
       return p.kind;
   }

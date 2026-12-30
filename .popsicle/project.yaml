@@ -24,6 +24,9 @@ checks:
     reuse: same-commit
     environment: uname -sm && rustc --version && intent --version
     coverage: no-loss
+    external:
+      workflow: .github/workflows/delegate.yml
+      dispatch: true
   accept-red:
     run: scripts/accept.sh {evidence_dir} --expect fail
   contract:

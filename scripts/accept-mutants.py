@@ -158,6 +158,60 @@ MUTANTS = {
         'if matches!(&*pre_dir, "mixed") {',
         "map", "GroupSpecChanges/refusing",
     ),
+    "a fork testifies": (
+        f"{CLI}/external.rs",
+        "    if repository != host.repository() {",
+        "    if false {",
+        "external", "AcceptExternalResult/source",
+    ),
+    "a branch changes the workflow that judges it": (
+        f"{CLI}/external.rs",
+        "        } else if !unchanged {",
+        "        } else if false {",
+        "external", "AcceptExternalResult/workflow",
+    ),
+    "a result of another commit is used": (
+        f"{CLI}/external.rs",
+        "    if record.commit.as_deref() != Some(wanted.commit) {",
+        "    if false {",
+        "external", "AcceptExternalResult/commit",
+    ),
+    "a differently configured check is taken for the same": (
+        f"{CLI}/external.rs",
+        "    if record.fingerprint.as_deref() != Some(wanted.fingerprint) {",
+        "    if false {",
+        "external", "AcceptExternalResult/configuration",
+    ),
+    "an altered report of a workflow is used": (
+        f"{CLI}/external.rs",
+        "        if sha256_file(&dir.join(&file.path)).as_deref() != Some(&*file.sha256) {",
+        "        if false {",
+        "external", "AcceptExternalResult/intact",
+    ),
+    "a workflow is started without permission": (
+        f"{CLI}/external.rs",
+        "    if !source.dispatch {",
+        "    if false {",
+        "external", "DelegateCheck/allowed",
+    ),
+    "a workflow is started twice": (
+        f"{CLI}/external.rs",
+        "    if let Some(run) = running.iter().find(open) {",
+        "    if let Some(run) = running.iter().find(open).filter(|_| false) {",
+        "external", "DelegateCheck/idle",
+    ),
+    "the newest of several merges is blamed": (
+        f"{CLI}/mainline.rs",
+        "            if let [only] = &out.between[..] {",
+        "            if let [only, ..] = &out.between[..] {",
+        "external", "BlameMerge/single",
+    ),
+    "a merge is suggested before its dependencies": (
+        f"{CLI}/mainline.rs",
+        "    if !pr.waits_for.is_empty() {",
+        "    if false {",
+        "external", "SuggestMerge/dependencies",
+    ),
 }
 
 

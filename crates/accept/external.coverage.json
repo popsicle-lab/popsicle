@@ -1,0 +1,8 @@
+{
+  "external::tests::an_open_dependency_goes_first": [
+    "SuggestMerge/dependencies"
+  ],
+  "external::tests::two_merges_between_good_and_bad_blame_nobody": [
+    "BlameMerge/single"
+  ]
+}

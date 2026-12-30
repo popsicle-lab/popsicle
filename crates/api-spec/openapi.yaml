@@ -225,6 +225,37 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
+  /v1/mainline:
+    get:
+      summary: "mainline：默认分支各项检查的健康、归因与打开的 PR 的建议顺序"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/checks/{name}/external:
+    get:
+      summary: "check results（run 或 topic）：这个提交的外部运行，哪一次算数、为什么"
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}}
+        - {name: run, in: query, required: false, schema: {type: string}}
+        - {name: topic, in: query, required: false, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      summary: "check delegate（run 或 topic）：触发项目声明的工作流"
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
   /v1/next:
     get:
       summary: "next：做这个、等谁或没有剩余工作"
