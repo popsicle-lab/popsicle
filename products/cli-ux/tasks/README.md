@@ -1,6 +1,6 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 新增 T-CU-0028 / T-CU-0029（PDR-016，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
+> **Status**: 新增 T-CU-0030 / T-CU-0031（PDR-018，规格已定、待交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
 > **Last-Updated**: 2026-12-31
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。
@@ -8,7 +8,7 @@
 | 旅程阶段 | 任务数 | 已实施 | 健康度 |
 |---|---|---|---|
 | `onboarding/` | 6 | 6 | 🟡 T-CU-0020 spec-ready |
-| `daily-ops/` | 14 | 7 | 🟡 T-CU-0019/0021 spec-ready |
+| `daily-ops/` | 16 | 7 | 🟡 T-CU-0019/0021 spec-ready |
 | `troubleshooting/` | 1 | 1 | 🟢 implemented |
 | `admin/` | 3 | 3 | 🟢 implemented |
 | `lifecycle/` | 3 | 3 | 🟢 implemented |
@@ -44,6 +44,8 @@
 | T-CU-0027 | daily-ops | 同一提交已经验过时沿用那次的门禁结果 | ReuseCheckResultOnSameCommit |
 | T-CU-0028 | admin | 把本机登记成一台机器，让几个项目共用 | RegisterMachine / RenameMachine / OfferMachineToProject（machine.intent） |
 | T-CU-0029 | admin | 暂停本机接单，再恢复 | PauseMachine / ResumeMachine / RetireMachine（machine.intent） |
+| T-CU-0030 | daily-ops | 看懂一次验收到底验了什么 | AcceptCheckNeedsKnownReport / ReportUnprovenClauses（artifacts.intent） |
+| T-CU-0031 | daily-ops | 把规格改了什么写进 PR | DescribeSpecChanges（artifacts.intent） |
 
 ## 命名约定
 

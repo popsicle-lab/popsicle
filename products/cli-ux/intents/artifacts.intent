@@ -1,0 +1,72 @@
+// Product: cli-ux
+// Domain: artifacts（读取 intent-lang 的 JSON 工件）
+// Source: PDR-018
+
+type AcceptanceEvidence {
+  reports: Int          // 证据目录里本次写出的验收报告数
+  supported: Int        // 其中协议版本受支持的份数
+  commandPassed: Bool   // 命令退出码为 0 且满足项目的 assert
+  unproven: Int         // 没有证明成立的子句数（未触发、待人工、没有证据、未知、阻塞、跳过）
+  checkPassed: Bool
+  unprovenShown: Int    // 记录里写出的没有证明成立的子句数
+}
+
+type SpecComparison {
+  toolSupported: Bool     // 装的 intent 输出受支持的 diff / impact 版本
+  tightened: Int          // 前提收紧、可能拒绝原来接受的调用的操作数
+  undetermined: Int       // 判断不了方向的操作数
+  tightenedListed: Int
+  undeterminedListed: Int
+  described: Bool
+}
+
+@capability("读取规格工件")
+goal "看得出哪些承诺真的验过、规格改了什么，读不懂时不放行" {
+  rationale: "宽松策略放行不等于每条规则都验证过；协议版本变了还照旧读字段会误放行"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "不支持的报告版本使检查失败；通过的检查写明还有几条没证明；规格变更逐条列出收紧与判断不了的操作"
+  realized_by: [AcceptCheckNeedsKnownReport, ReportUnprovenClauses, DescribeSpecChanges]
+}
+
+@source("PDR-018", section: "Decision 4")
+@tobe
+@doc("证据里有不支持的验收报告版本时，检查不能通过")
+intent AcceptCheckNeedsKnownReport(e: AcceptanceEvidence) {
+  modifies e.checkPassed
+  require counted: e.supported >= 0 && e.supported <= e.reports else reject
+  require known: e.supported == e.reports else reject
+  require command: e.commandPassed else reject
+  ensure passed: e.checkPassed' == true
+}
+example AcceptCheckNeedsKnownReport "15 份报告都是支持的版本，检查通过" {
+  given:  { e.reports: 15, e.supported: 15, e.commandPassed: true, e.unproven: 20, e.checkPassed: false, e.unprovenShown: 0 }
+  expect: { e.checkPassed': true }
+}
+
+@source("PDR-018", section: "Decision 2 / Decision 3")
+@tobe
+@doc("检查通过时，记录写出全部没有证明成立的子句数")
+intent ReportUnprovenClauses(e: AcceptanceEvidence) {
+  modifies e.unprovenShown
+  require has_report: e.reports > 0 && e.unproven >= 0 else reject
+  ensure shown: e.unprovenShown' == e.unproven
+}
+example ReportUnprovenClauses "宽松门禁放行了 20 条待人工的子句" {
+  given:  { e.reports: 15, e.supported: 15, e.commandPassed: true, e.unproven: 20, e.checkPassed: true, e.unprovenShown: 0 }
+  expect: { e.unprovenShown': 20 }
+}
+
+@source("PDR-018", section: "Decision 5 / Decision 7")
+@tobe
+@doc("工具支持时列出全部收紧与判断不了的操作；不支持时不给部分结果")
+intent DescribeSpecChanges(c: SpecComparison) {
+  modifies c.tightenedListed, c.undeterminedListed, c.described
+  require supported: c.toolSupported else reject
+  ensure tightened: c.tightenedListed' == c.tightened
+  ensure undetermined: c.undeterminedListed' == c.undetermined
+  ensure described: c.described' == true
+}
+example DescribeSpecChanges "取款金额必须为正：前提收紧一处" {
+  given:  { c.toolSupported: true, c.tightened: 1, c.undetermined: 1, c.tightenedListed: 0, c.undeterminedListed: 0, c.described: false }
+  expect: { c.tightenedListed': 1, c.undeterminedListed': 1, c.described': true }
+}
