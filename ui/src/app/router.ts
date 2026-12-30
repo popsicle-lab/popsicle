@@ -25,6 +25,7 @@ export type Page =
   | { kind: "machines" }
   | { kind: "packs" }
   | { kind: "mainline" }
+  | { kind: "metrics" }
   | { kind: "decisions" }
   | { kind: "settings" };
 
@@ -65,6 +66,8 @@ export function pathFor(p: Page): string {
       return "/packs";
     case "mainline":
       return "/mainline";
+    case "metrics":
+      return "/metrics";
     case "decisions":
       return "/decisions";
     case "settings":
@@ -104,6 +107,8 @@ export function parsePath(pathname: string, search: string): Page {
       return { kind: "packs" };
     case "mainline":
       return { kind: "mainline" };
+    case "metrics":
+      return { kind: "metrics" };
     case "decisions":
       return { kind: "decisions" };
     case "settings":
@@ -134,7 +139,7 @@ export function useRoute(): [Page, (p: Page) => void] {
 }
 
 /** Which top-level nav entry a page belongs to. */
-export function section(p: Page): "home" | "runs" | "issues" | "topics" | "specs" | "machines" | "packs" | "mainline" | "decisions" | "settings" {
+export function section(p: Page): "home" | "runs" | "issues" | "topics" | "specs" | "machines" | "packs" | "mainline" | "decisions" | "metrics" | "settings" {
   switch (p.kind) {
     case "home":
       return "home";
@@ -153,6 +158,7 @@ export function section(p: Page): "home" | "runs" | "issues" | "topics" | "specs
     case "machines":
     case "packs":
     case "mainline":
+    case "metrics":
     case "decisions":
     case "settings":
       return p.kind;

@@ -145,6 +145,18 @@ not. Ignored files your check needs, such as `.env`, are not there. Checks witho
   merge, open questions, and with `workflow.independent_review: true` an approval of the last commit by a person who wrote none of it. Each answer
   is `good`, `bad` or `unknown`; only all `good` is finished (else exit 1). It changes nothing
 
+### Metrics and problem reports（PDR-027）
+
+- `popsicle metrics [--days <n>] [--product <p>]` — from what runs recorded: checks executed and their time, time in a queue where it is known,
+  results reused, the share that passed the first time, failures that then passed (another commit: rework; the same one: unstable), executions of
+  what had passed on the same commit, machine time per issue (joint acceptance is split among the members), work that is merged while its issue is
+  open, and later bugs about delivered tasks. Every share comes with its count and total; without data there is none
+- `popsicle metrics packs` — completed runs of the same pipeline and issue type by pack version. A difference needs 5 runs on each side. It says
+  nothing about which version is better: the work was different. A repository that uses its own `intent-coder/` has no fixed version to compare
+- `popsicle problem <run_id> --check <check> --out <dir>` — the last result of a check as material for the maintainers of a tool: versions,
+  configuration, exit code, the end of the log. Secrets, paths, names and addresses are replaced; when something still looks private nothing is
+  written. **It is sent nowhere**; read it before you pass it on
+
 ### Mainline and external evidence（PDR-025）
 
 - `popsicle mainline` — asks GitHub (through `gh`) for each check on the default branch: the last known state and, when it fails, the last good

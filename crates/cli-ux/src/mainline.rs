@@ -315,6 +315,17 @@ fn order(store: &LocalWorkspace, open: &mut [Open]) -> Result<(), WorkspaceError
     for pr in open.iter_mut() {
         pr.issues = issues.get(&pr.branch).cloned().unwrap_or_default();
     }
+    // A run started in a directory made for another one: by its last commit.
+    for issue in store.list_issues()? {
+        let Some(run) = store.run_ids_for_issue(&issue.key).pop() else {
+            continue;
+        };
+        let head = store.run_head(&run)?;
+        let pr = open.iter_mut().find(|pr| Some(&pr.head) == head.as_ref());
+        if let Some(pr) = pr.filter(|pr| !pr.issues.contains(&issue.key)) {
+            pr.issues.push(issue.key);
+        }
+    }
     let carried: BTreeMap<String, u64> = open
         .iter()
         .flat_map(|pr| pr.issues.iter().map(|i| (i.clone(), pr.number)))

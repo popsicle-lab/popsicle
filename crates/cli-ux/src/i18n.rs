@@ -98,6 +98,8 @@ const COMMAND_USAGE_EN: &[&str] = &[
     "popsicle decision ask <question> [--issue A,B] [--option <text>]... | list | show|resume <id> | answer <id> --option <n>|--other <text> --by <who> | shelve <id> --reason <text> --until <text>|--until-issue <KEY>",
     "popsicle events [--since <n>] [--wait <seconds>] [--mainline]",
     "popsicle wrapup <KEY|topic>",
+    "popsicle metrics [--days <n>] [--product <p>] | metrics packs",
+    "popsicle problem <run_id> --check <check> --out <dir>",
     "popsicle topic create <title> [--issues A,B] | list | show <topic> | add|remove <topic> --issue <KEY> | verify <topic> [--wait] | close <topic>",
     "popsicle issue depend <key> --on A,B [--remove]",
     "popsicle worktree list | take --run <run_id>",

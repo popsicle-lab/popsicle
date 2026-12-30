@@ -4,7 +4,7 @@
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
 > **Last-Updated**: 2026-12-31
-> **Last-Decision-Ref**: PDR-026（PROJ-33 待答问题与决定、事件、收尾核对、反例回放）
+> **Last-Decision-Ref**: PDR-027（PROJ-35 研发度量、技能包对照与脱敏的问题材料）
 
 ## 一行用途
 
@@ -24,6 +24,7 @@
 - `popsicle product map`：产品承诺了什么、哪些验过；网页同一份数据，另有议题、机器与队列、技能包、规格变更页面（PDR-024）。
 - `popsicle mainline` / `check run | delegate | results`：主干健康与合并顺序；让 GitHub 跑一项检查并核对来源后采用（PDR-025）。
 - `popsicle decision` / `events` / `wrapup` / `product traces`：等谁决定、发生了什么、交付真的结束没有、反例与回放（PDR-026）。
+- `popsicle metrics` / `metrics packs` / `problem`：时间花在哪、同类 run 的版本对照、脱敏的问题材料（PDR-027）。
 - `popsicle doc`：生产、召回与**校验** stage artifact（create/list/show/**check**——frontmatter/实文/占位符/checkbox）。
 - `popsicle tool run intent-validate`：Z3 intent 校验（仓库内严格解析）。
 - `popsicle admin checkpoint`：合并状态库 WAL（复制状态目录前）。
@@ -40,8 +41,8 @@
 
 - [Onboarding](tasks/onboarding/) — 初始化、从 Release 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（6 task）
 - [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**（31 task）
-- [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（4 task）
-- [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**（5 task）
+- [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（5 task）
+- [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**（7 task）
 - [Lifecycle](tasks/lifecycle/) — 旧命令裁剪与迁出确认、自举 provenance、大增量 pipeline（3 task）
 
 详见 [`tasks/README.md`](tasks/README.md)。
@@ -61,6 +62,7 @@
 - [`intents/map.intent`](intents/map.intent) — 产品地图与规格变更的展示（PDR-024）
 - [`intents/external.intent`](intents/external.intent) — 主干观测、外部证据与合并建议（PDR-025）
 - [`intents/coordination.intent`](intents/coordination.intent) — 决定、事件、收尾与反例回放（PDR-026）
+- [`intents/metrics.intent`](intents/metrics.intent) — 研发度量、技能包对照与问题材料（PDR-027）
 
 ## Committed Roadmap
 
@@ -94,6 +96,7 @@
 - PDR-024：自有界面——产品 → 能力 → 承诺 → 规则与证据，数据来自 `intent symbols`，没有证据单独显示；议题、机器与队列、技能包、规格变更各有页面，只调用已有命令与 API（PROJ-29）。
 - PDR-025：主干与外部证据——`popsicle mainline` 只读观测默认分支与 PR，区间里只有一次合并才归因；外部结果默认不信任，项目为检查声明工作流后，来源、提交、配置与文件都对得上才采用；可委托 GitHub 执行，直接远端调度推迟（PROJ-31）。
 - PDR-026：协作与收尾——待答问题独立记录并挡住关联的 issue；`popsicle events` 按序号续读；`popsicle wrapup` 核对真实 PR、未提交改动、权限与复查；推演、回放与验收是三种分开的证据（PROJ-33）。
+- PDR-027：研发度量——`popsicle metrics` 汇总执行、排队、首次通过、返工、不稳定、重复、沿用、分摊时间、合并未收尾与可能漏检，每个比率带分母；`metrics packs` 只比同类且样本够的；`popsicle problem` 写出脱敏材料，不发送（PROJ-35）。
 
 ## Open Questions
 - `sync` 不进 IDD 主路径；是否 hibernate 或独立 product 另开 PDR。

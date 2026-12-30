@@ -266,6 +266,48 @@ MUTANTS = {
         '                "none-found" | "resource-exhausted" => continue,',
         "coordination", "AcceptTraces/search",
     ),
+    "reused results count as executions": (
+        f"{CLI}/metrics.rs",
+        'c.reused_from.is_empty() && matches!',
+        'matches!',
+        "metrics", "TallyChecks/runs",
+    ),
+    "a pass in the end counts as a first pass": (
+        f"{CLI}/metrics.rs",
+        'u32::from(list[0].status == "passed")',
+        'u32::from(list[list.len() - 1].status == "passed")',
+        "metrics", "RateFirstPass/numerator",
+    ),
+    "nothing at all is a rate": (
+        f"{CLI}/metrics.rs",
+        "(self.denominator > 0).then(",
+        "true.then(",
+        "metrics", "RateFirstPass/known",
+    ),
+    "an unstable check is called rework": (
+        f"{CLI}/metrics.rs",
+        "} else if failed.commit == passed.commit {",
+        "} else if false {",
+        "metrics", "ClassifyRetry/unstable",
+    ),
+    "a handful of runs is compared": (
+        f"{CLI}/metrics.rs",
+        "    if before.len() < ENOUGH_RUNS || after.len() < ENOUGH_RUNS {",
+        "    if before.is_empty() || after.is_empty() {",
+        "metrics", "ComparePacks/enough",
+    ),
+    "different work is compared": (
+        f"{CLI}/metrics.rs",
+        "    if kinds.len() > 1 {",
+        "    if false {",
+        "metrics", "ComparePacks/similar",
+    ),
+    "named secrets stay in the material": (
+        f"{CLI}/problem.rs",
+        "        if !is_secret_name(name) {",
+        "        if true {",
+        "metrics", "PrepareProblem/clean",
+    ),
 }
 
 

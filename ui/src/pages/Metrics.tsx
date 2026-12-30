@@ -1,0 +1,273 @@
+import { useState } from "react";
+import type { Page } from "../app/router";
+import { useLoad } from "../hooks/useLoad";
+import { useT } from "../i18n/t";
+
+interface Rate {
+  count: number;
+  of: number;
+  share: number | null;
+}
+
+interface Retries {
+  rework: number;
+  unstable: number;
+  unclear: number;
+}
+
+interface Repeats {
+  count: number;
+  secs: number;
+  approximate: number;
+}
+
+interface MetricsView {
+  runs: number;
+  issues: number;
+  checks: { executions: number; reused: number; joint: number; red: number; run_secs: number; saved_secs: number; queued_secs: number; queued_known: number };
+  first_pass: Rate;
+  retries: Retries;
+  repeats: Repeats;
+  queue_attempts: { attempts: number; interrupted: number; environment: number; timed_out: number; canceled: number } | null;
+  by_check: { check: string; executions: number; failed: number; reused: number; run_secs: number; first_pass: Rate; retries: Retries; repeats: Repeats }[];
+  machine_time: { issues: number; median_secs: number | null; p90_secs: number | null; most: { issue: string; title: string; secs: number }[] };
+  merged_but_open: { why_not?: string; branch?: string; as_of?: string; issues?: { issue: string; title: string; run_id: string }[] };
+  perhaps_missed: { bugs: number; list: { tasks: string[]; delivered_by: string; bug: string }[] };
+}
+
+interface Version {
+  pack: string | null;
+  runs: number;
+  first_pass: Rate;
+  rework_per_run: number;
+  perhaps_missed: number;
+  machine_secs: number | null;
+  elapsed_secs: number | null;
+}
+
+interface Difference {
+  first_pass: number | null;
+  rework_per_run: number;
+  machine_secs: number | null;
+  elapsed_secs: number | null;
+}
+
+interface PackMetrics {
+  enough_runs: number;
+  kinds: { pipeline: string; issue_type: string; versions: Version[]; changes: { from: string; to: string; difference?: Difference; why_not?: string }[] }[];
+}
+
+function duration(secs: number): string {
+  const s = Math.abs(secs);
+  const sign = secs < 0 ? "-" : "";
+  if (s < 60) return `${sign}${s}s`;
+  if (s < 3600) return `${sign}${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`;
+  return `${sign}${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
+}
+
+const signed = (n: number, digits: number) => `${n > 0 ? "+" : ""}${n.toFixed(digits)}`;
+
+/** Where the time goes, what was run for nothing, and what came of it. */
+export function Metrics({ navigate }: { navigate: (p: Page) => void }) {
+  const t = useT();
+  const [days, setDays] = useState<number | null>(30);
+  const { data, error } = useLoad<{ metrics: MetricsView }>(`/v1/metrics${days ? `?days=${days}` : ""}`);
+  const packs = useLoad<{ pack_metrics: PackMetrics }>("/v1/metrics/packs");
+  const m = data?.metrics;
+  const none = t("没有数据", "no data");
+  const time = (secs: number | null) => (secs === null ? none : duration(secs));
+  const rate = (r: Rate) => (r.share === null ? none : `${Math.round(r.share * 100)}%（${r.count}/${r.of}）`);
+  const issue = (key: string) => (
+    <button type="button" className="font-mono text-[12px] underline" onClick={() => navigate({ kind: "issues", selectedKey: key })}>
+      {key}
+    </button>
+  );
+  const heads = (list: string[]) => (
+    <thead className="text-[11px] text-[var(--text-muted)]">
+      <tr>
+        {list.map((h) => (
+          <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">
+            {h}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  );
+  const facts: { title: string; value: string; note: string }[] = m
+    ? [
+        {
+          title: t("第一次就通过", "First pass"),
+          value: rate(m.first_pass),
+          note: t(`之后才过的：改了代码 ${m.retries.rework}，同一提交 ${m.retries.unstable}，说不清 ${m.retries.unclear}`, `later: after a change ${m.retries.rework}, same commit ${m.retries.unstable}, unclear ${m.retries.unclear}`),
+        },
+        {
+          title: t("执行", "Executed"),
+          value: t(`${m.checks.executions} 次，${duration(m.checks.run_secs)}`, `${m.checks.executions}, ${duration(m.checks.run_secs)}`),
+          note: m.checks.queued_known
+            ? t(`另排队 ${duration(m.checks.queued_secs)}（${m.checks.queued_known} 次有记录）`, `queued ${duration(m.checks.queued_secs)} (known for ${m.checks.queued_known})`)
+            : t("排队时间没有数据；命令自己在里面排队的算在执行里", "queue time: no data; waiting inside a command counts as executing"),
+        },
+        {
+          title: t("重复执行", "Repeated"),
+          value: t(`${m.repeats.count} 次，${duration(m.repeats.secs)}`, `${m.repeats.count}, ${duration(m.repeats.secs)}`),
+          note: m.repeats.approximate ? t(`同一提交已经通过又跑；${m.repeats.approximate} 次没有配置指纹，是近似比较`, `had passed on that commit; ${m.repeats.approximate} compared without the configuration`) : t("同一提交已经通过又跑", "had passed on that commit"),
+        },
+        {
+          title: t("沿用", "Reused"),
+          value: t(`${m.checks.reused} 次，省下 ${duration(m.checks.saved_secs)}`, `${m.checks.reused}, ${duration(m.checks.saved_secs)} saved`),
+          note: t(`其中 ${m.checks.joint} 次来自议题合验`, `${m.checks.joint} from a joint acceptance`),
+        },
+        {
+          title: t("每个 issue 的机器时间", "Machine time per issue"),
+          value: time(m.machine_time.median_secs),
+          note: t(`中位数；九成在 ${time(m.machine_time.p90_secs)} 以内，共 ${m.machine_time.issues} 个`, `median; 9 of 10 within ${time(m.machine_time.p90_secs)}, ${m.machine_time.issues} issues`),
+        },
+        {
+          title: t("中断与环境失败", "Interrupted, environment"),
+          value: m.queue_attempts ? `${m.queue_attempts.interrupted} / ${m.queue_attempts.environment}` : none,
+          note: m.queue_attempts ? t(`后台任务 ${m.queue_attempts.attempts} 次尝试`, `${m.queue_attempts.attempts} background attempts`) : t("只有后台任务能区分", "only background jobs tell them apart"),
+        },
+      ]
+    : [];
+  return (
+    <div className="page space-y-5">
+      <div className="flex items-center justify-between">
+        <h1 className="page-title">{t("度量", "Metrics")}</h1>
+        <div className="segmented">
+          {[7, 30, 90, null].map((d) => (
+            <button key={d ?? "all"} type="button" className={d === days ? "on" : ""} onClick={() => setDays(d)}>
+              {d ? t(`${d} 天`, `${d} days`) : t("全部", "All")}
+            </button>
+          ))}
+        </div>
+      </div>
+      {error && <div className="error-box">{error}</div>}
+      {!m && !error && <div className="card empty">…</div>}
+      {m && (
+        <p className="text-[12.5px] text-[var(--text-muted)]">
+          {t(`${m.runs} 个 run，${m.issues} 个 issue。`, `${m.runs} runs of ${m.issues} issues.`)}
+        </p>
+      )}
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {facts.map((f) => (
+          <div key={f.title} className="card p-4">
+            <div className="text-[12px] text-[var(--text-muted)]">{f.title}</div>
+            <div className="text-[18px] font-semibold">{f.value}</div>
+            <div className="text-[12px] text-[var(--text-secondary)]">{f.note}</div>
+          </div>
+        ))}
+      </div>
+      {m && m.by_check.length > 0 && (
+        <section className="card overflow-x-auto">
+          <table className="w-full text-left text-[12.5px]">
+            {heads([t("检查", "Check"), t("执行", "Executed"), t("失败", "Failed"), t("第一次就过", "First pass"), t("改后才过", "Rework"), t("不稳定", "Unstable"), t("重复", "Repeated"), t("沿用", "Reused"), t("用时", "Time")])}
+            <tbody className="divide-y divide-[var(--border)]">
+              {m.by_check.map((c) => (
+                <tr key={c.check}>
+                  <td className="px-3 py-1.5 font-mono">{c.check}</td>
+                  <td className="px-3 py-1.5">{c.executions}</td>
+                  <td className="px-3 py-1.5">{c.failed}</td>
+                  <td className="whitespace-nowrap px-3 py-1.5">{rate(c.first_pass)}</td>
+                  <td className="px-3 py-1.5">{c.retries.rework}</td>
+                  <td className="px-3 py-1.5">{c.retries.unstable}</td>
+                  <td className="whitespace-nowrap px-3 py-1.5">
+                    {c.repeats.count}
+                    {c.repeats.count > 0 && ` · ${duration(c.repeats.secs)}`}
+                  </td>
+                  <td className="px-3 py-1.5">{c.reused}</td>
+                  <td className="px-3 py-1.5">{duration(c.run_secs)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+      {m && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          <section className="card p-4 text-[13px]">
+            <h2 className="mb-1 text-[14px] font-semibold">{t("用时最多的 issue", "Most machine time")}</h2>
+            {m.machine_time.most.length === 0 && none}
+            {m.machine_time.most.map((i) => (
+              <p key={i.issue} className="flex gap-2 py-0.5">
+                <span className="w-16 shrink-0 text-right">{duration(i.secs)}</span>
+                {issue(i.issue)}
+                <span className="truncate">{i.title}</span>
+              </p>
+            ))}
+          </section>
+          <section className="card space-y-3 p-4 text-[13px]">
+            <div>
+              <h2 className="text-[14px] font-semibold">{t("合并了还没关", "Merged but not closed")}</h2>
+              <p className="text-[12px] text-[var(--text-muted)]">
+                {m.merged_but_open.why_not ?? t(`按本地的 ${m.merged_but_open.branch}（${m.merged_but_open.as_of?.slice(0, 16)}）`, `by the local ${m.merged_but_open.branch} (${m.merged_but_open.as_of?.slice(0, 16)})`)}
+              </p>
+              {m.merged_but_open.issues?.length === 0 && t("没有。", "None.")}
+              {m.merged_but_open.issues?.map((i) => (
+                <p key={i.issue}>
+                  {issue(i.issue)} {i.title}
+                </p>
+              ))}
+            </div>
+            <div>
+              <h2 className="text-[14px] font-semibold">{t("可能漏检", "Perhaps missed")}</h2>
+              <p className="text-[12px] text-[var(--text-muted)]">{t("任务交付之后又有缺陷关联到它，要人判断。", "A later bug about a delivered task; for a person to judge.")}</p>
+              {m.perhaps_missed.bugs === 0 ? t("没有。", "None.") : t(`${m.perhaps_missed.bugs} 个缺陷：`, `${m.perhaps_missed.bugs} bug(s):`)}
+              {m.perhaps_missed.list.map((e) => (
+                <p key={`${e.bug}-${e.delivered_by}`}>
+                  {issue(e.bug)} ← {issue(e.delivered_by)} · <span className="font-mono text-[12px]">{e.tasks.join(" ")}</span>
+                </p>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+      <section className="space-y-2">
+        <h2 className="text-[17px] font-semibold">{t("技能包版本对照", "Pack versions")}</h2>
+        <p className="text-[12.5px] text-[var(--text-muted)]">
+          {t(
+            `只比同一条流水线、同一类 issue，两边都要有 ${packs.data?.pack_metrics.enough_runs ?? 5} 个完成的 run。任务难度不同，差值不一定来自版本。`,
+            `Only runs of the same pipeline and issue type, ${packs.data?.pack_metrics.enough_runs ?? 5} completed on each side. The work differs, so a difference need not come from the version.`
+          )}
+        </p>
+        {packs.error && <div className="error-box">{packs.error}</div>}
+        {packs.data?.pack_metrics.kinds.map((k) => (
+          <div key={`${k.pipeline}-${k.issue_type}`} className="card overflow-x-auto">
+            <h3 className="px-3 pt-3 text-[13px] font-semibold">
+              {k.pipeline} · {k.issue_type}
+            </h3>
+            <table className="w-full text-left text-[12.5px]">
+              {heads([t("版本", "Version"), "run", t("第一次就过", "First pass"), t("每 run 返工", "Rework per run"), t("可能漏检", "Perhaps missed"), t("机器时间", "Machine time"), t("历时", "Elapsed")])}
+              <tbody className="divide-y divide-[var(--border)]">
+                {k.versions.map((v) => (
+                  <tr key={v.pack ?? "?"}>
+                    <td className="px-3 py-1.5 font-mono">{v.pack ?? t("版本未知", "not known")}</td>
+                    <td className="px-3 py-1.5">{v.runs}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5">{rate(v.first_pass)}</td>
+                    <td className="px-3 py-1.5">{v.rework_per_run.toFixed(2)}</td>
+                    <td className="px-3 py-1.5">{v.perhaps_missed}</td>
+                    <td className="px-3 py-1.5">{time(v.machine_secs)}</td>
+                    <td className="px-3 py-1.5">{time(v.elapsed_secs)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {k.changes.map((c) => (
+              <p key={`${c.from}-${c.to}`} className="px-3 py-2 text-[12.5px] text-[var(--text-secondary)]">
+                <span className="font-mono">
+                  {c.from} → {c.to}
+                </span>
+                ：
+                {c.difference
+                  ? t(
+                      `第一次就过 ${c.difference.first_pass === null ? none : `${signed(c.difference.first_pass * 100, 0)} 个百分点`}，每 run 返工 ${signed(c.difference.rework_per_run, 2)}，机器时间 ${time(c.difference.machine_secs)}，历时 ${time(c.difference.elapsed_secs)}`,
+                      `first pass ${c.difference.first_pass === null ? none : `${signed(c.difference.first_pass * 100, 0)} points`}, rework ${signed(c.difference.rework_per_run, 2)} per run, machine time ${time(c.difference.machine_secs)}, elapsed ${time(c.difference.elapsed_secs)}`
+                    )
+                  : t(`不比：${c.why_not}`, `no comparison: ${c.why_not}`)}
+              </p>
+            ))}
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
