@@ -1,0 +1,116 @@
+// Product: cli-ux
+// Domain: pack（技能包、工作单与 issue 更正）
+// Source: PDR-021
+
+type PackLock {
+  runStarted: Bool
+  locked: Int            // run 锁定的包内容（用摘要编号代表），0 表示没有
+  selected: Int          // 当前选择的包内容
+  installed: Bool        // 锁定的内容在本机
+  contentMatches: Bool   // 本机内容的摘要与锁定的相同
+  complete: Bool         // 流水线用到的技能都在包里，requires 满足
+  used: Int              // 执行这一步用的包内容
+}
+
+type PackUse {
+  lockedByOpenRun: Bool
+  isDefault: Bool
+  installed: Bool
+}
+
+type WorkOrder {
+  hasStep: Bool          // 当前阶段有技能
+  textGiven: Bool        // 指引正文在回复里，不只给路径
+  goalGiven: Bool
+  boundsGiven: Bool      // 可改范围与禁改路径
+  versionRecorded: Bool  // 下发记录写了包的版本与摘要
+}
+
+type IssueText {
+  present: Bool
+  description: Int
+  key: Int
+  linkedTasks: Int
+  runs: Int
+}
+
+@capability("技能包与工作单")
+goal "全新的 Agent 环境也能照工作单做完，升级包不改变进行中的工作" {
+  rationale: "没有版本锁定时，升级会改变进行中的 run；缺包时跳过产物检查，等于没有检查"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "没有技能文件的环境里工作单含指引正文；安装新版本后进行中的 run 仍用原版本；删除或改动所需的包时明确报错；换一个极简的包不用改引擎"
+  realized_by: [LockPack, OpenLockedPack, RemovePack, DeliverStep, EditIssue]
+}
+
+@source("PDR-021", section: "Decision 4")
+@tobe
+@doc("run 开始时锁定当时选择的包；之后改选择不改变锁")
+intent LockPack(p: PackLock) {
+  modifies p.locked, p.runStarted
+  require not_started: !p.runStarted else reject
+  require chosen: p.selected > 0 && p.complete else reject
+  ensure locked: p.locked' == p.selected
+  ensure started: p.runStarted' == true
+}
+example LockPack "用内嵌包开始一个 run" {
+  given:  { p.runStarted: false, p.locked: 0, p.selected: 8, p.installed: true, p.contentMatches: true, p.complete: true, p.used: 0 }
+  expect: { p.locked': 8, p.runStarted': true }
+}
+
+@source("PDR-021", section: "Decision 4 / Decision 5")
+@tobe
+@doc("进行中的 run 只用它锁定的内容；包不在或内容不符时报错，不改用别的")
+intent OpenLockedPack(p: PackLock) {
+  modifies p.used
+  require locked: p.runStarted && p.locked > 0 else reject
+  require present: p.installed else reject
+  require intact: p.contentMatches else reject
+  ensure used: p.used' == p.locked
+}
+example OpenLockedPack "默认已经换成新版本，进行中的 run 仍用锁定的版本" {
+  given:  { p.runStarted: true, p.locked: 8, p.selected: 9, p.installed: true, p.contentMatches: true, p.complete: true, p.used: 0 }
+  expect: { p.used': 8 }
+}
+
+@source("PDR-021", section: "Decision 7")
+@tobe
+@doc("正在使用的版本不能移除")
+intent RemovePack(u: PackUse) {
+  modifies u.installed
+  require installed: u.installed else reject
+  require unused: !u.lockedByOpenRun && !u.isDefault else reject
+  ensure removed: u.installed' == false
+}
+example RemovePack "没有 run 用的旧版本可以移除" {
+  given:  { u.lockedByOpenRun: false, u.isDefault: false, u.installed: true }
+  expect: { u.installed': false }
+}
+
+@source("PDR-021", section: "Decision 9 / Decision 10")
+@tobe
+@doc("工作单给出目标、范围与当前步骤的正文，并记录下发的是哪个版本")
+intent DeliverStep(w: WorkOrder) {
+  modifies w.textGiven, w.goalGiven, w.boundsGiven, w.versionRecorded
+  require has_step: w.hasStep else reject
+  ensure text: w.textGiven' == true
+  ensure purpose: w.goalGiven' == true
+  ensure bounds: w.boundsGiven' == true
+  ensure recorded: w.versionRecorded' == true
+}
+example DeliverStep "全新环境里取 prd 阶段的工作单" {
+  given:  { w.hasStep: true, w.textGiven: false, w.goalGiven: false, w.boundsGiven: false, w.versionRecorded: false }
+  expect: { w.textGiven': true, w.goalGiven': true, w.boundsGiven': true, w.versionRecorded': true }
+}
+
+@source("PDR-021", section: "Decision 11")
+@tobe
+@doc("更正描述不改变编号、任务关联与已有的 run")
+intent EditIssue(i: IssueText, newDescription: Int) {
+  modifies i.description
+  require known: i.present else reject
+  ensure corrected: i.description' == newDescription
+}
+example EditIssue "更正写错的描述" {
+  given:  { i.present: true, i.description: 1, i.key: 23, i.linkedTasks: 2, i.runs: 1, newDescription: 2 }
+  expect: { i.description': 2, i.key': 23, i.linkedTasks': 2, i.runs': 1 }
+}

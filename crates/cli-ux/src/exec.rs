@@ -54,6 +54,14 @@ pub fn execute(command: Command, project: Option<&str>) -> Result<CommandRespons
     if let Command::Queue(action) = &command {
         return crate::queue::execute(action);
     }
+    // What is installed is the machine's; only choosing needs a project.
+    if let Command::Pack(action) = &command {
+        if !matches!(action, crate::packs::PackAction::Use { .. }) {
+            let workspace = WorkspaceDomain::open_with(project).ok();
+            return crate::packs::run(action, workspace.as_ref().map(|d| &d.store().workspace))
+                .map_err(crate::workspace::ws_err);
+        }
+    }
     if !needs_workspace(&command) {
         return run_command_stateless(command);
     }

@@ -218,7 +218,8 @@ fn tsv_doc_check_fails_stub_and_passes_filled_doc() {
         .start_issue(&issue.key, "", "test-open")
         .expect("start issue");
     let doc = store
-        .create_doc("shadow-implementer", "artifact", &run.run_id)
+        // No pack has this skill, so there is no template and no guard.
+        .create_doc("plain-note", "artifact", &run.run_id)
         .expect("create doc");
 
     // Fresh stub: frontmatter ok, body is just the heading.
@@ -733,33 +734,7 @@ fn slice_delivery_create_rejects_proposed_with_delivery_pipeline() {
 }
 
 #[test]
-fn slice_delivery_start_requires_task_id_in_description() {
-    let root = temp_workspace();
-    write_slice_delivery_gate_product(&root);
-    let mut store = LocalWorkspace::open_at(root.clone()).expect("open");
-    let issue = store
-        .create_issue(
-            "technical",
-            "gate",
-            "cli-ux",
-            Some("migration-slice-delivery"),
-            "medium",
-            "no task id in body",
-            &["T-CU-0098"],
-            &[],
-        )
-        .expect("create");
-    let err = store.start_issue(&issue.key, "", "");
-    assert!(err.is_err());
-    assert!(err
-        .unwrap_err()
-        .to_string()
-        .contains("description-missing-task"));
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn slice_delivery_start_passes_with_valid_links_and_description() {
+fn slice_delivery_start_passes_with_valid_links() {
     let root = temp_workspace();
     // References resolve through `intent symbols` (intent >= 0.3).
     if cli_ux::intent_cli::require_intent(&root).is_err() {
@@ -959,7 +934,18 @@ stages:
 
     let path = root.join(&doc.file_path);
     let content = fs::read_to_string(&path).unwrap();
-    fs::write(&path, format!("{content}\n实现了产品更新接口。\n")).unwrap();
+    // The pack's template asks for more than prose: every placeholder and box.
+    assert!(content.contains("[TBD") && content.contains("- [ ]"));
+    let filled: Vec<String> = content
+        .replace("- [ ]", "- [x]")
+        .split("[TBD")
+        .enumerate()
+        .map(|(i, part)| match part.split_once(']') {
+            Some((_, rest)) if i > 0 => format!("已填写{rest}"),
+            _ => part.to_string(),
+        })
+        .collect();
+    fs::write(&path, filled.concat()).unwrap();
     store
         .complete_stage("implement", &run.run_id, false)
         .expect("a filled document lets the stage complete");
@@ -1417,6 +1403,7 @@ fn without_a_git_base_a_matching_file_is_enough() {
         skills[0]["templates"],
         serde_json::json!([{
             "artifact": "pdr",
+            "doc": "templates/pdr.md",
             "path": "intent-coder/skills/test-lander/templates/pdr.md",
             "lands_at": ["products/cli-ux/decisions/pdr/PDR-*.md"],
         }])

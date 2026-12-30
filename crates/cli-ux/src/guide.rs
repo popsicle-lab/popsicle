@@ -7,9 +7,9 @@ use std::path::Path;
 
 use skill_runtime::{IssueType, PipelineDef};
 
-use crate::intent_coder_resolve::{
-    intent_coder_skills_dir, list_pipeline_template_names, resolve_pipeline,
-};
+use crate::intent_coder_resolve::{list_pipeline_template_names, resolve_pipeline};
+use crate::packs::{self, Pack};
+use crate::workspace::ws_err;
 use crate::{CliError, CommandResponse};
 
 /// The embedded command reference (`intent-coder/guides/commands.md`).
@@ -25,7 +25,7 @@ fn need_root(topic: &str) -> CliError {
         "invalid-args",
         "guide",
         "run it inside a popsicle workspace (`popsicle init`), or use `popsicle guide commands`",
-        format!("`popsicle guide {topic}` reads the workspace's effective intent-coder"),
+        format!("`popsicle guide {topic}` reads the pack the workspace uses"),
     )
 }
 
@@ -36,11 +36,18 @@ const TYPES: [(IssueType, &str); 4] = [
     (IssueType::Idea, "idea"),
 ];
 
-fn pipelines_md(root: &Path) -> (String, serde_json::Value) {
-    let mut md = String::from("# Pipelines\n\n> Choose with `intent-coder/skills/issue-author/guide.md`.\n\n| Pipeline | Default for | Stages | Description |\n|---|---|---|---|\n");
+fn pipelines_md(root: &Path, pack: &Pack) -> (String, serde_json::Value) {
+    let manifest = pack.manifest().unwrap_or_default();
+    let mut md = format!("# Pipelines\n\nPack {}.", pack.lock.label());
+    if let Some(skill) = &manifest.start_with {
+        md.push_str(&format!(
+            " To choose one, read `popsicle guide skills/{skill}` first."
+        ));
+    }
+    md.push_str("\n\n| Pipeline | Default for | Stages | Description |\n|---|---|---|---|\n");
     let mut list = Vec::new();
-    for name in list_pipeline_template_names(root) {
-        let Some((source, yaml)) = resolve_pipeline(root, &name) else {
+    for name in list_pipeline_template_names(root, pack) {
+        let Some((source, yaml)) = resolve_pipeline(root, pack, &name) else {
             continue;
         };
         let Ok(def) = PipelineDef::parse(&yaml, &source.describe()) else {
@@ -48,7 +55,10 @@ fn pipelines_md(root: &Path) -> (String, serde_json::Value) {
         };
         let defaults: Vec<&str> = TYPES
             .iter()
-            .filter(|(t, _)| t.default_pipeline() == Some(def.name.as_str()))
+            .filter(|(t, name)| {
+                let default = manifest.default_pipelines.get(*name).map(String::as_str);
+                default.or(t.default_pipeline()) == Some(def.name.as_str())
+            })
             .map(|(_, n)| *n)
             .collect();
         let stages: Vec<String> = def
@@ -89,13 +99,12 @@ fn pipelines_md(root: &Path) -> (String, serde_json::Value) {
     (md, serde_json::Value::Array(list))
 }
 
-fn skills_md(root: &Path) -> Result<(String, serde_json::Value), CliError> {
+fn skills_md(pack: &Pack) -> Result<(String, serde_json::Value), CliError> {
     let mut loaded = Vec::new();
-    skill_runtime::load_skills_dir(&intent_coder_skills_dir(root), &mut loaded).map_err(|e| {
-        CliError::actionable("io", "guide", "check intent-coder/skills", e.to_string())
-    })?;
+    skill_runtime::load_skills_dir(&pack.skills_dir(), &mut loaded)
+        .map_err(|e| CliError::actionable("io", "guide", "popsicle pack list", e.to_string()))?;
     loaded.sort_by(|a, b| a.load_result.name.cmp(&b.load_result.name));
-    let mut md = String::from("# Skills\n\nUse the name with `popsicle doc create <skill>`; each skill's `guide.md` says how to fill its document.\n\n| Skill | Produces | Description |\n|---|---|---|\n");
+    let mut md = String::from("# Skills\n\nUse the name with `popsicle doc create <skill>`; `popsicle guide skills/<name>` prints how to do its work.\n\n| Skill | Produces | Description |\n|---|---|---|\n");
     let mut list = Vec::new();
     for s in &loaded {
         let artifacts: Vec<&str> = s
@@ -123,20 +132,32 @@ fn skills_md(root: &Path) -> Result<(String, serde_json::Value), CliError> {
 
 /// `topic` ∈ commands | pipelines | skills; `root` is the workspace, if any.
 pub fn guide_response(topic: &str, root: Option<&Path>) -> Result<CommandResponse, CliError> {
+    let pack = |topic: &str| -> Result<(std::path::PathBuf, Pack), CliError> {
+        let root = root.ok_or_else(|| need_root(topic))?;
+        let ws = crate::Workspace::at(root.to_path_buf()).map_err(ws_err)?;
+        let pack = packs::selected(&ws, None).map_err(ws_err)?;
+        Ok((ws.root, pack))
+    };
     let (md, items) = match topic {
         "" | "commands" => (commands_md().to_string(), None),
         "pipelines" => {
-            let (md, v) = pipelines_md(root.ok_or_else(|| need_root(topic))?);
+            let (root, pack) = pack(topic)?;
+            let (md, v) = pipelines_md(&root, &pack);
             (md, Some(v))
         }
         "skills" => {
-            let (md, v) = skills_md(root.ok_or_else(|| need_root(topic))?)?;
+            let (md, v) = skills_md(&pack(topic)?.1)?;
             (md, Some(v))
+        }
+        skill if skill.starts_with("skills/") => {
+            let name = &skill["skills/".len()..];
+            let text = packs::instructions(&pack(topic)?.1, name).map_err(ws_err)?;
+            (text, None)
         }
         other => return Err(CliError::actionable(
             "invalid-args",
             other,
-            "use `popsicle guide commands`, `popsicle guide pipelines` or `popsicle guide skills`",
+            "use `popsicle guide commands`, `popsicle guide pipelines`, `popsicle guide skills` or `popsicle guide skills/<name>`",
             format!("unknown guide topic `{other}`"),
         )),
     };

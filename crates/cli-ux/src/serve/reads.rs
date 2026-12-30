@@ -130,7 +130,7 @@ pub fn handle(read: Read, project: Option<&str>) -> Result<Value, CliError> {
                 "default_product": default_product,
                 "product_options": products,
                 "pipeline_options": crate::workspace::list_installed_pipeline_names(&store.workspace),
-                "default_pipeline_by_type": crate::project_config::default_pipelines_by_type(cfg.workflow.profile),
+                "default_pipeline_by_type": default_pipelines(&store.workspace, cfg.workflow.profile),
                 "workflow_profile": cfg.workflow.profile.as_str(),
                 "task_options": tasks,
             })
@@ -241,4 +241,19 @@ fn merge(base: &mut Value, patch: &Value) {
         }
         (b, p) => *b = p.clone(),
     }
+}
+
+/// Per issue type: the pack's own default, else the workflow profile's when
+/// the pack has that pipeline.
+fn default_pipelines(
+    workspace: &crate::Workspace,
+    profile: crate::project_config::WorkflowProfile,
+) -> std::collections::BTreeMap<String, String> {
+    let known = crate::workspace::list_installed_pipeline_names(workspace);
+    let mut out = crate::project_config::default_pipelines_by_type(profile);
+    if let Ok(manifest) = crate::packs::selected(workspace, None).and_then(|p| p.manifest()) {
+        out.extend(manifest.default_pipelines);
+    }
+    out.retain(|_, name| known.contains(name));
+    out
 }

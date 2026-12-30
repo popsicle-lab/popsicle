@@ -50,8 +50,8 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/workflow_catalog.rs` | Pipeline/Skill catalog 读模型 | cutover-done（ADR-027）|
 | `ui/src/pages/WorkflowsView.tsx` | 工作流帮助中心 | cutover-done（ADR-027）|
 | `products/cli-ux/decisions/adr/ADR-027-workflow-help-center-ui.md` | 工作流帮助 UI cutover | Accepted |
-| `crates/cli-ux/src/intent_coder_resolve.rs` | intent-coder skills/pipelines 统一路径解析 | cutover-done（ADR-028）|
-| `crates/cli-ux/src/intent_coder_bundle.rs` | 嵌入包 pipeline 读取 API | cutover-done（ADR-028）|
+| `crates/cli-ux/src/intent_coder_resolve.rs` | 给定技能包时流水线取自包、项目覆盖还是项目自有 | implemented（ADR-028、PDR-021）|
+| `crates/cli-ux/src/intent_coder_bundle.rs` | 编译期嵌入的 intent-coder | implemented（ADR-017、PDR-021）|
 | `products/cli-ux/decisions/adr/ADR-028-intent-coder-unified-resolution.md` | 数据源统一 cutover | Accepted |
 | `crates/cli-ux/src/pipeline_taxonomy.rs` | Pipeline canonical 名 + alias 解析 | cutover-done（ADR-029）|
 | `crates/cli-ux/src/pipeline_gate.rs` | migration-slice-delivery / fix-regression 门禁 | cutover-done（ADR-029）|
@@ -62,6 +62,8 @@ cli-ux (bin: popsicle)
 | `crates/storage/src/resources.rs` | 机器能力与名额、执行器、资源池；`reserve` 在一个事务里判断并占用，`denials` 给出全部原因 | implemented（PDR-019）|
 | `crates/storage/src/queue.rs` | 后台检查的任务与尝试（登记库格式 3）；`plan` 决定谁先跑、谁等、为什么 | implemented（PDR-020）|
 | `crates/cli-ux/src/queue.rs` · `process.rs` | 提交、调度进程、执行进程、专用检出、对账；`popsicle queue …` 与 `/v1/queue` | implemented（PDR-020）|
+| `crates/cli-ux/src/packs.rs` | 技能包仓库 `$POPSICLE_HOME/packs/`：安装、选择、run 锁、内容核对、团队同步、按节读取 | implemented（PDR-021）|
+| `crates/cli-ux/src/work_order.rs` | `pipeline next` 的文字形式；列表的逐行输出 | implemented（PDR-021）|
 | `crates/cli-ux/src/check_reuse.rs` · `crates/cli-ux/src/gate.rs` `eval_check` | 门禁结果按提交复用：检查指纹、`scope` 单位、在全部 `runs/*.evidence.json` 里找可沿用的结果、按状态目录定位证据；执行前后核对 `HEAD` 与工作区；`environment` 输出或执行机器相同才沿用 | implemented（PDR-015、PDR-017）|
 | `crates/storage/src/machines.rs` | 机器登记库 `$POPSICLE_HOME/machines.db`：身份、资源观察、管理状态、项目关联；`refusals` 是唯一的可用判定 | implemented（ADR-044）|
 | `crates/cli-ux/src/machine.rs` | `popsicle machine …` 与 `/v1/machines` 的共同实现、JSON 与文字展示 | implemented（ADR-044）|

@@ -1,7 +1,6 @@
 //! intent-coder module embedded at compile time (ADR-017).
 //!
-//! Workspace-root `intent-coder/` overrides the bundle when present (dogfood).
-//! `popsicle init` extracts this tree into the state directory's `cache/modules/intent-coder/`.
+//! `packs` takes it into `$POPSICLE_HOME/packs/` like any other pack (PDR-021).
 
 use std::path::Path;
 
@@ -37,29 +36,11 @@ pub fn embedded_pipeline_names() -> Vec<String> {
         .collect()
 }
 
-/// Raw YAML bytes for a bundled pipeline template.
-pub fn embedded_pipeline_content(name: &str) -> Option<&'static [u8]> {
-    let rel = format!("pipelines/{name}.pipeline.yaml");
-    EMBEDDED_INTENT_CODER
-        .get_file(rel.as_str())
-        .map(|file| file.contents())
-}
-
 /// The managed `AGENTS.md` block (`intent-coder/templates/AGENTS.md`, PDR-010).
 pub fn embedded_agents_md_template() -> Option<&'static str> {
     EMBEDDED_INTENT_CODER
         .get_file("templates/AGENTS.md")
         .and_then(|file| file.contents_utf8())
-}
-
-pub fn embedded_module_version() -> Option<String> {
-    let content = EMBEDDED_INTENT_CODER
-        .get_file("module.yaml")?
-        .contents_utf8()?;
-    content
-        .lines()
-        .find(|line| line.starts_with("version:"))
-        .and_then(|line| line.split('"').nth(1).map(str::to_string))
 }
 
 pub fn extract_embedded_intent_coder(dest: &Path) -> Result<(), WorkspaceError> {

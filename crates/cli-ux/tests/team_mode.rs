@@ -116,6 +116,65 @@ fn two_machines(host: &TestHost) -> (Machine, Machine) {
     (a, b)
 }
 
+/// PDR-021 Decision 6: the second machine never installed the pack; its
+/// content comes with the state and is used only when it is what was locked.
+#[test]
+fn a_teammate_gets_the_pack_a_run_is_locked_to() {
+    let host = TestHost::start(TOKEN);
+    let (a, b) = two_machines(&host);
+    let src = temp_dir("pack");
+    let write = |rel: &str, text: &str| {
+        let path = src.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("module.yaml", "name: tiny\nversion: \"1\"\n");
+    write(
+        "pipelines/jot.pipeline.yaml",
+        "name: jot\ndescription: d\nstages:\n  - {name: note, skill: jotter, description: d}\n",
+    );
+    write(
+        "skills/jotter/skill.yaml",
+        "name: jotter\nworkflow: {initial: a, states: {a: {transitions: []}}}\n",
+    );
+    write("skills/jotter/guide.md", "# Jot\n\nOnly here.\n");
+    a.ok(&["pack", "install", src.to_str().unwrap()]);
+    a.ok(&["pack", "use", "tiny"]);
+    let start = || {
+        let create = [
+            "issue",
+            "create",
+            "--type",
+            "technical",
+            "--title",
+            "t",
+            "--product",
+            "demo",
+            "--pipeline",
+            "jot",
+        ];
+        let key = s(&a.ok(&create), "key");
+        s(&a.ok(&["issue", "start", &key]), "run_id")
+    };
+    let run = start();
+    std::fs::remove_dir_all(&src).unwrap();
+    let next = b.ok(&["pipeline", "next", "--run", &run]);
+    let text = s(&next["skills"][0], "instructions");
+    assert!(text.contains("Only here."), "{next}");
+    // The project's choice is the team's.
+    assert_eq!(b.ok(&["pack", "list"])["selected"]["name"], "tiny");
+
+    // A shared copy that is not what was locked is not used.
+    std::fs::remove_dir_all(b.home.join("packs/tiny")).unwrap();
+    let digest = s(&next["pack"], "digest");
+    let shared = format!("artifacts/_packs/content/tiny/{}", &digest[..16]);
+    let guide = b.state_dir().join(shared).join("skills/jotter/guide.md");
+    std::fs::write(guide, "# Changed\n").unwrap();
+    let (v, code) = b.run(&["pipeline", "next", "--run", &run]);
+    assert_ne!(code, 0);
+    assert_eq!(s(&v, "category"), "pack", "{v}");
+}
+
 #[test]
 fn two_machines_share_numbers_runs_and_documents() {
     let host = TestHost::start(TOKEN);
@@ -163,7 +222,7 @@ fn two_machines_share_numbers_runs_and_documents() {
         &run,
     ]);
     let listed = b.ok(&["doc", "list", "--run", &run]);
-    let b_doc = PathBuf::from(s(&listed, "doc_0_file_path"));
+    let b_doc = PathBuf::from(s(&listed["docs"][0], "file_path"));
     assert!(b_doc.starts_with(b.state_dir()), "{}", b_doc.display());
     let a_doc = a
         .state_dir()
@@ -197,7 +256,7 @@ fn two_machines_share_numbers_runs_and_documents() {
     assert!(std::fs::read_to_string(&b_doc).unwrap().contains("from A"));
 
     // B fills the document and completes the stage A started; A sees both.
-    let doc_id = s(&listed, "doc_0_id");
+    let doc_id = s(&listed["docs"][0], "id");
     let current = std::fs::read_to_string(&b_doc).unwrap();
     let front = &current[..current[3..].find("---").unwrap() + 6];
     assert!(front.contains(&doc_id), "{front}");

@@ -48,7 +48,7 @@ Workspace members：`crates/*`（ADR-003）。
 
 | 层 | 路径 | 谁读 | 内容 |
 |---|---|---|---|
-| **Module tool guide** | `intent-coder/tools/<tool>/guide.md` → `init` 后工作目录 `cache/modules/intent-coder/...` | 任意已 init 项目的 Agent | **自包含**操作约定；`action=guide` 打印全文 |
+| **Module tool guide** | `intent-coder/tools/<tool>/guide.md` → 随技能包在 `$POPSICLE_HOME/packs/...` | 任意已 init 项目的 Agent | **自包含**操作约定；`action=guide` 打印全文 |
 | **本仓库 product spec** | `products/<product>/`（如 `SPAN_SCHEMA.md`） | 仅 popsicle monorepo dogfood | IDD 字段表、ARCHITECTURE manifest、intent 追溯 |
 
 **反例（PROJ-75）**：在 `intent-coder/tools/telemetry/guide.md` 里写「monorepo 另有 `products/telemetry/SPAN_SCHEMA.md`」——会把**本仓库路径**塞进**公共分发物**，init 后的外部项目无法解析，且与「span schema 留在 products/」的定案矛盾。

@@ -40,7 +40,7 @@ pub fn intent_binary() -> Option<PathBuf> {
 }
 
 /// `0.3`, `0.3.1`, `v1.12.4` → (major, minor, patch); a missing patch is 0.
-fn parse_version(s: &str) -> Option<Version> {
+pub(crate) fn parse_version(s: &str) -> Option<Version> {
     let v = s.trim().trim_start_matches('v');
     let mut parts = v.split('.');
     let major = parts.next()?.trim().parse().ok()?;

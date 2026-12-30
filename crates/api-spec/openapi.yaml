@@ -225,6 +225,54 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
+  /v1/packs:
+    get:
+      summary: "pack list：已安装的技能包、谁在用、是否完好"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      summary: "pack install（source、ref；不给 source 时为内嵌包）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/packs/{id}:
+    delete:
+      summary: "pack remove（id 为 <包>@<版本或摘要>）"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/packs/{id}/update:
+    post:
+      summary: "pack update"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/pack-choice:
+    post:
+      summary: "pack use（pack、issue；不给 pack 时为内嵌包）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
   /v1/queue:
     get:
       summary: "queue list：排队、在跑与最近结束的后台检查"
@@ -304,6 +352,16 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
+    patch:
+      summary: "issue edit（title、description、priority、scope）"
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
   /v1/issues/{key}/guidance:
     get:
       summary: "issue 指引"
@@ -371,6 +429,19 @@ paths:
       summary: "pipeline next"
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/runs/{id}/step:
+    get:
+      summary: "pipeline read：当前步骤指引的一节，或技能的一份文件"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: skill, in: query, required: false, schema: {type: string}}
+        - {name: doc, in: query, required: false, schema: {type: string}}
+        - {name: section, in: query, required: false, schema: {type: string}}
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"
       responses:

@@ -43,6 +43,9 @@ struct SkillYaml {
     #[serde(default)]
     method: Option<SkillMethod>,
     workflow: WorkflowYaml,
+    /// Workflow state → what to do in it, in file order.
+    #[serde(default)]
+    prompts: serde_yaml::Mapping,
 }
 
 /// Where a skill's method comes from (`method.upstream`): a vendored
@@ -356,6 +359,8 @@ pub struct LoadedSkill {
     pub artifacts: Vec<SkillArtifact>,
     /// Vendored upstream method (`vendor/.../SKILL.md`), module-relative.
     pub method_upstream: Option<String>,
+    /// `(state, what to do in it)`, in the order the file has them.
+    pub prompts: Vec<(String, String)>,
 }
 
 /// Load `skill.yaml` at `path` into ADR-002 [`SkillLoadResult`].
@@ -393,6 +398,13 @@ pub fn load_skill(path: &Path) -> Result<LoadedSkill, LoadError> {
         description: yaml.description,
         artifacts: yaml.artifacts,
         method_upstream: yaml.method.map(|m| m.upstream),
+        prompts: yaml
+            .prompts
+            .into_iter()
+            .filter_map(|(state, text)| {
+                Some((state.as_str()?.to_string(), text.as_str()?.to_string()))
+            })
+            .collect(),
         load_result,
         source_dir,
     })

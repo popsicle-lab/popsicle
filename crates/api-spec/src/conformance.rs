@@ -290,7 +290,7 @@ fn documents(api: &Api) -> Result<(), String> {
     let id = field(&doc, "id");
     let listed = api.ok("GET", &format!("/v1/runs/{run}/docs"), None, None)?;
     check(
-        field(&listed, "doc_0_id") == id,
+        field(&listed["docs"][0], "id") == id,
         format!("doc list: {listed}"),
     )?;
     let content = api.ok("GET", &format!("/v1/docs/{id}/content"), None, None)?;
