@@ -28,8 +28,8 @@ type Retry {
 type Comparison {
   sameKind: Bool           // 同一条流水线、同一类 issue
   versionsKnown: Bool
-  before: Int              // 旧版本已完成的 run 数
-  after: Int
+  older: Int               // 旧版本已完成的 run 数
+  newer: Int               // 新版本已完成的 run 数
   compared: Bool           // 给出了差值
 }
 
@@ -98,11 +98,11 @@ intent ComparePacks(c: Comparison) {
   modifies c.compared
   require similar: c.sameKind else reject
   require versions: c.versionsKnown else reject
-  require enough: c.before >= 5 && c.after >= 5 else reject
+  require enough: c.older >= 5 && c.newer >= 5 else reject
   ensure compared: c.compared' == true
 }
 example ComparePacks "各有五个" {
-  given:  { c.sameKind: true, c.versionsKnown: true, c.before: 5, c.after: 5, c.compared: false }
+  given:  { c.sameKind: true, c.versionsKnown: true, c.older: 5, c.newer: 5, c.compared: false }
   expect: { c.compared': true }
 }
 
