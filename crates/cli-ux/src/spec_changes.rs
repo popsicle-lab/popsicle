@@ -193,6 +193,31 @@ fn is_operation(change: &Value) -> bool {
     )
 }
 
+/// One difference, in words.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Change {
+    pub name: String,
+    pub file: String,
+    pub text: String,
+    pub goals: Vec<String>,
+}
+
+/// The differences by what they mean for whoever relies on the product.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Groups {
+    pub refuses: Vec<Change>,
+    pub weaker: Vec<Change>,
+    pub undetermined: Vec<Change>,
+    pub accepts: Vec<Change>,
+    pub stronger: Vec<Change>,
+    pub reworded: Vec<Change>,
+    pub other: Vec<Change>,
+}
+
+pub fn groups(_artifact: &Value, _language: AgentLanguage) -> Groups {
+    Groups::default()
+}
+
 /// The comparison as Markdown. `from` and `to` name the compared versions;
 /// `to: None` is the working tree.
 pub fn markdown(

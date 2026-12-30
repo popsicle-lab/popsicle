@@ -16,6 +16,7 @@ pub mod packs;
 mod pipeline_gate;
 mod pipeline_taxonomy;
 pub mod process;
+pub mod product_map;
 pub mod progress;
 pub mod project_config;
 pub mod project_context;

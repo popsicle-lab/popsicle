@@ -1,0 +1,11 @@
+{
+  "map::tests::a_rule_without_a_promise_is_listed_on_its_own": [
+    "PlaceRules/promised",
+    "PlaceRules/rest"
+  ],
+  "map::tests::one_clause_without_evidence_is_enough_for_unproven": [
+    "SummarizeRules/holds",
+    "SummarizeRules/unproven",
+    "SummarizeRules/violated"
+  ]
+}
