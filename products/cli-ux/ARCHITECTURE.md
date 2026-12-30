@@ -57,7 +57,7 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/pipeline_gate.rs` | migration-slice-delivery / fix-regression 门禁 | cutover-done（ADR-029）|
 | `crates/cli-ux/src/workspace.rs` `require_landed_artifacts` · `crates/cli-ux/src/gate.rs` `any_file_matches` | `stage complete` 核对技能 `artifacts[].lands_at` 声明的落盘产物（本 run 写的匹配文件；无 git 基线时只核对存在）；`pipeline next` 列出 `lands_at` | implemented（PDR-014）|
 | `crates/skill-runtime/src/loader.rs` `SkillArtifact.lands_at` | 技能产物的落盘路径模式（`{product}`、`*`、`**`） | implemented（PDR-014）|
-| `crates/cli-ux/src/check_reuse.rs` · `crates/cli-ux/src/gate.rs` `eval_check` | 门禁结果按提交复用：检查指纹、`scope` 单位、在全部 `runs/*.evidence.json` 里找可沿用的结果、按状态目录定位证据；执行前后核对 `HEAD` 与工作区 | implemented（PDR-015）|
+| `crates/cli-ux/src/check_reuse.rs` · `crates/cli-ux/src/gate.rs` `eval_check` | 门禁结果按提交复用：检查指纹、`scope` 单位、在全部 `runs/*.evidence.json` 里找可沿用的结果、按状态目录定位证据；执行前后核对 `HEAD` 与工作区；`environment` 输出或执行机器相同才沿用 | implemented（PDR-015、PDR-017）|
 | `crates/storage/src/machines.rs` | 机器登记库 `$POPSICLE_HOME/machines.db`：身份、资源观察、管理状态、项目关联；`refusals` 是唯一的可用判定 | implemented（ADR-044）|
 | `crates/cli-ux/src/machine.rs` | `popsicle machine …` 与 `/v1/machines` 的共同实现、JSON 与文字展示 | implemented（ADR-044）|
 | `intent-coder/pipelines/*.pipeline.yaml` | 域前缀 canonical pipeline 定义 | cutover-done（ADR-029）|
