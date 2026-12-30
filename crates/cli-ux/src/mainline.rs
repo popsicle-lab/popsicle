@@ -129,6 +129,8 @@ pub struct Open {
     pub mergeable: Option<bool>,
     pub behind_by: Option<u64>,
     pub checks: BTreeMap<String, State>,
+    /// Why it has no independent review; `None`: it has one, or needs none.
+    pub unreviewed: Option<String>,
     /// What it has to wait for: `#12`, or an issue without a pull request.
     pub waits_for: Vec<String>,
 }
@@ -140,6 +142,9 @@ pub fn obstacles(pr: &Open) -> Vec<String> {
     let mut out = Vec::new();
     if !pr.waits_for.is_empty() {
         out.push(format!("merge {} first", pr.waits_for.join(", ")));
+    }
+    if let Some(why) = &pr.unreviewed {
+        out.push(format!("it needs an independent review: {why}"));
     }
     if pr.draft {
         out.push("it is a draft".into());
@@ -274,6 +279,7 @@ fn ask(host: &dyn Host) -> Result<(Vec<Step>, Vec<Open>), WorkspaceError> {
             },
             behind_by: compared.and_then(|c| c["behind_by"].as_u64()),
             checks: states(&pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]),
+            unreviewed: None,
             waits_for: Vec::new(),
         });
     }
@@ -354,6 +360,14 @@ fn order(store: &LocalWorkspace, open: &mut [Open]) -> Result<(), WorkspaceError
 /// Everything `popsicle mainline` shows.
 pub fn look(host: &dyn Host, store: &LocalWorkspace) -> Result<Value, WorkspaceError> {
     let (steps, mut open) = ask(host)?;
+    if crate::wrapup::review_required(&store.workspace.root) {
+        for pr in &mut open {
+            pr.unreviewed = match crate::wrapup::read_pull(host, pr.number) {
+                Ok(pull) => crate::wrapup::unreviewed(&pull),
+                Err(_) => Some("its reviews could not be read".into()),
+            };
+        }
+    }
     order(store, &mut open)?;
     let open: Vec<Value> = open
         .iter()

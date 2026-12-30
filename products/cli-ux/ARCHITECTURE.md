@@ -79,6 +79,12 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/mainline.rs` | 默认分支各项检查的健康与归因、PR 的合并建议 | implemented（PDR-025）|
 | `crates/cli-ux/src/check_cli.rs` | `check run | delegate | results` 命令 | implemented（PDR-025）|
 | `.github/workflows/delegate.yml` | 本仓库的委托工作流 | implemented（PDR-025）|
+| `crates/cli-ux/src/decisions.rs` | 待答问题与决定（状态目录文件，随团队同步）；未决定时挡住关联的 issue | implemented（PDR-026）|
+| `crates/cli-ux/src/events.rs` | `popsicle events`：事实第一次被看到，本机递增序号 | implemented（PDR-026）|
+| `crates/cli-ux/src/wrapup.rs` | `popsicle wrapup`：收尾核对与独立复查 | implemented（PDR-026）|
+| `crates/cli-ux/src/traces.rs` | 推演与回放工件：判定、按产品汇总，不并入子句证据 | implemented（PDR-026）|
+| `crates/cli-ux/src/coordination_cli.rs` | `decision`、`events`、`wrapup` 命令 | implemented（PDR-026）|
+| `ui/src/pages/{Decisions,TracesView}.tsx` | 决定；推演与回放 | implemented（PDR-026）|
 | `crates/cli-ux/src/check_reuse.rs` · `crates/cli-ux/src/gate.rs` `eval_check` | 门禁结果按提交复用：检查指纹、`scope` 单位、在全部 `runs/*.evidence.json` 里找可沿用的结果、按状态目录定位证据；执行前后核对 `HEAD` 与工作区；`environment` 输出或执行机器相同才沿用 | implemented（PDR-015、PDR-017）|
 | `crates/storage/src/machines.rs` | 机器登记库 `$POPSICLE_HOME/machines.db`：身份、资源观察、管理状态、项目关联；`refusals` 是唯一的可用判定 | implemented（ADR-044）|
 | `crates/cli-ux/src/machine.rs` | `popsicle machine …` 与 `/v1/machines` 的共同实现、JSON 与文字展示 | implemented（ADR-044）|

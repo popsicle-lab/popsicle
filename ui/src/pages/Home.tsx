@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Clock, GitPullRequestArrow, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, GitPullRequestArrow, ShieldCheck, Sparkles, Users, HelpCircle } from "lucide-react";
 import type { Page } from "../app/router";
 import { call } from "../lib/api";
 import { formatTime } from "../lib/time";
@@ -41,6 +41,7 @@ const KIND: Record<InboxItem["kind"], { icon: typeof ShieldCheck; tone: string }
   gate_failed: { icon: AlertTriangle, tone: "var(--accent-red)" },
   rebase_required: { icon: GitPullRequestArrow, tone: "var(--accent-yellow)" },
   claim_expired: { icon: Clock, tone: "var(--text-secondary)" },
+  decision: { icon: HelpCircle, tone: "var(--accent)" },
 };
 
 /** Home: what needs me, and what every session is doing (PDR-009, T-CU-0023). */
@@ -80,7 +81,10 @@ export function Home({ navigate, onApprove }: Props) {
       gate_failed: t("门禁失败", "Gate failed"),
       rebase_required: t("需要 rebase", "Rebase required"),
       claim_expired: t("认领过期", "Claim expired"),
+      decision: t("等你决定", "Needs a decision"),
     })[k];
+
+  const pageOf = (item: InboxItem): Page => (item.kind === "decision" ? { kind: "decisions" } : { kind: "pipeline", runId: item.run_id });
 
   if (error) return <div className="page error-box">{error}</div>;
 
@@ -109,9 +113,9 @@ export function Home({ navigate, onApprove }: Props) {
               {inbox.map((item) => {
                 const { icon: Icon, tone } = KIND[item.kind];
                 return (
-                  <div key={`${item.kind}-${item.run_id}-${item.stage}`} className="flex items-center gap-3 px-4 py-3">
+                  <div key={`${item.kind}-${item.run_id}-${item.stage}-${item.detail}`} className="flex items-center gap-3 px-4 py-3">
                     <Icon className="h-4 w-4 shrink-0" style={{ color: tone }} />
-                    <button type="button" className="min-w-0 flex-1 text-left" onClick={() => navigate({ kind: "pipeline", runId: item.run_id })}>
+                    <button type="button" className="min-w-0 flex-1 text-left" onClick={() => navigate(pageOf(item))}>
                       <div className="flex items-center gap-2 text-[12px]">
                         <span className="font-medium" style={{ color: tone }}>{label(item.kind)}</span>
                         <span className="text-[var(--text-muted)]">·</span>
@@ -129,7 +133,7 @@ export function Home({ navigate, onApprove }: Props) {
                         {t("审批", "Approve")}
                       </button>
                     ) : (
-                      <button type="button" className="btn btn-secondary shrink-0" onClick={() => navigate({ kind: "pipeline", runId: item.run_id })}>
+                      <button type="button" className="btn btn-secondary shrink-0" onClick={() => navigate(pageOf(item))}>
                         {t("查看", "Open")}
                       </button>
                     )}

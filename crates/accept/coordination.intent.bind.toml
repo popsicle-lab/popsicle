@@ -1,0 +1,152 @@
+# Bindings of products/cli-ux/intents/coordination.intent; the functions are in src/coordination.rs.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/coordination.intent"
+adapter = "rust-cargo"
+target = "."
+name = "coordination"
+
+[enums.Standing]
+variant = "accept::coordination::Standing::{variant}"
+
+[types.Decision]
+construct = "accept::coordination::Decision { standing: {standing}, named: {named}, choice: {choice}, options: {options}, same_session: {sameSession}, marked_self_answered: {markedSelfAnswered}, reason_given: {reasonGiven}, condition_given: {conditionGiven} }"
+
+[state."Decision.standing"]
+read = "{self}.standing"
+
+[state."Decision.named"]
+read = "{self}.named"
+
+[state."Decision.choice"]
+read = "{self}.choice"
+
+[state."Decision.options"]
+read = "{self}.options"
+
+[state."Decision.sameSession"]
+read = "{self}.same_session"
+
+[state."Decision.markedSelfAnswered"]
+read = "{self}.marked_self_answered"
+
+[state."Decision.reasonGiven"]
+read = "{self}.reason_given"
+
+[state."Decision.conditionGiven"]
+read = "{self}.condition_given"
+
+[types.Issue]
+construct = "accept::coordination::Issue { undecided: {undecided}, proceeds: {proceeds} }"
+
+[state."Issue.undecided"]
+read = "{self}.undecided"
+
+[state."Issue.proceeds"]
+read = "{self}.proceeds"
+
+[types.Fact]
+construct = "accept::coordination::Fact { holds: {holds}, known: {known}, events: {events} }"
+
+[state."Fact.holds"]
+read = "{self}.holds"
+
+[state."Fact.known"]
+read = "{self}.known"
+
+[state."Fact.events"]
+read = "{self}.events"
+
+[types.Review]
+construct = "accept::coordination::Review { authenticated: {authenticated}, is_author: {isAuthor}, on_current_head: {onCurrentHead}, approves: {approves}, counted: {counted} }"
+
+[state."Review.authenticated"]
+read = "{self}.authenticated"
+
+[state."Review.isAuthor"]
+read = "{self}.is_author"
+
+[state."Review.onCurrentHead"]
+read = "{self}.on_current_head"
+
+[state."Review.approves"]
+read = "{self}.approves"
+
+[state."Review.counted"]
+read = "{self}.counted"
+
+[types.Delivery]
+construct = "accept::coordination::Delivery { stages_done: {stagesDone}, committed: {committed}, pushed: {pushed}, merged: {merged}, undecided: {undecided}, reviewed: {reviewed}, finished: {finished} }"
+
+[state."Delivery.stagesDone"]
+read = "{self}.stages_done"
+
+[state."Delivery.committed"]
+read = "{self}.committed"
+
+[state."Delivery.pushed"]
+read = "{self}.pushed"
+
+[state."Delivery.merged"]
+read = "{self}.merged"
+
+[state."Delivery.undecided"]
+read = "{self}.undecided"
+
+[state."Delivery.reviewed"]
+read = "{self}.reviewed"
+
+[state."Delivery.finished"]
+read = "{self}.finished"
+
+[types.Traces]
+construct = "accept::coordination::Traces { readable: {readable}, found: {found}, search_done: {searchDone}, reproduced: {reproduced}, replay_done: {replayDone}, passed: {passed}, clauses_proven: {clausesProven} }"
+
+[state."Traces.readable"]
+read = "{self}.readable"
+
+[state."Traces.found"]
+read = "{self}.found"
+
+[state."Traces.searchDone"]
+read = "{self}.search_done"
+
+[state."Traces.reproduced"]
+read = "{self}.reproduced"
+
+[state."Traces.replayDone"]
+read = "{self}.replay_done"
+
+[state."Traces.passed"]
+read = "{self}.passed"
+
+[state."Traces.clausesProven"]
+read = "{self}.clauses_proven"
+
+[ops.AnswerDecision]
+call = "accept::coordination::answer(&mut {d}, {option})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ShelveDecision]
+call = "accept::coordination::shelve(&mut {d})"
+reject_signal = "err:accept::Rejected"
+
+[ops.WorkOnIssue]
+call = "accept::coordination::work(&mut {i})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ReportEvent]
+call = "accept::coordination::report(&mut {f})"
+reject_signal = "err:accept::Rejected"
+
+[ops.CountReview]
+call = "accept::coordination::count_review(&mut {r})"
+reject_signal = "err:accept::Rejected"
+
+[ops.FinishDelivery]
+call = "accept::coordination::finish(&mut {d})"
+reject_signal = "err:accept::Rejected"
+
+[ops.AcceptTraces]
+call = "accept::coordination::accept_traces(&mut {t})"
+reject_signal = "err:accept::Rejected"

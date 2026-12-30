@@ -1,0 +1,650 @@
+{
+  "kind": "intent.exploration",
+  "schema_version": 1,
+  "tool": {
+    "name": "intent",
+    "version": "0.5.0",
+    "commit": "40a4c63"
+  },
+  "file": "estop.intent",
+  "config": "estop.intent.explore.toml",
+  "fingerprint": "sha256:6344b66b91c353d40eb9b65ba62ed3c785b3d0161372384e864a8b025b06610b",
+  "bounds": {
+    "max_depth": 9,
+    "max_states": 200000
+  },
+  "verdict": "violated",
+  "reason": null,
+  "complete": true,
+  "limits_hit": [
+    "actions.PressRelease.max",
+    "actions.PressStop.max",
+    "channels.control.capacity",
+    "channels.control.duplicates"
+  ],
+  "faults_off": [
+    "channels.control.drops",
+    "channels.control.disconnects"
+  ],
+  "without": [
+    "ApplyControl/newer"
+  ],
+  "not_modeled": [],
+  "objects": {
+    "console1": "Console",
+    "console2": "Console",
+    "device1": "Device",
+    "device2": "Device"
+  },
+  "properties": [
+    {
+      "rule": "StopIsNotUndone/invariant[0]",
+      "text": "((((d.id == c.target) && c.wantsStop)) ==> d.stopped)",
+      "scope": "quiescent",
+      "violated": true,
+      "checked": 155
+    },
+    {
+      "rule": "LastCommandWins/invariant[0]",
+      "text": "((d.id == c.target) ==> (d.stopped == c.wantsStop))",
+      "scope": "quiescent",
+      "violated": true,
+      "checked": 155
+    }
+  ],
+  "counterexamples": [
+    {
+      "kind": "property",
+      "rule": "LastCommandWins/invariant[0]",
+      "text": "((d.id == c.target) ==> (d.stopped == c.wantsStop))",
+      "objects": {
+        "c": "console1",
+        "d": "device1"
+      },
+      "initial": [
+        {
+          "path": "console1.target",
+          "value": "1"
+        },
+        {
+          "path": "console1.seq",
+          "value": "0"
+        },
+        {
+          "path": "console1.wantsStop",
+          "value": "false"
+        },
+        {
+          "path": "console2.target",
+          "value": "2"
+        },
+        {
+          "path": "console2.seq",
+          "value": "0"
+        },
+        {
+          "path": "console2.wantsStop",
+          "value": "false"
+        },
+        {
+          "path": "device1.id",
+          "value": "1"
+        },
+        {
+          "path": "device1.stopped",
+          "value": "false"
+        },
+        {
+          "path": "device1.lastSeq",
+          "value": "0"
+        },
+        {
+          "path": "device2.id",
+          "value": "2"
+        },
+        {
+          "path": "device2.stopped",
+          "value": "false"
+        },
+        {
+          "path": "device2.lastSeq",
+          "value": "0"
+        }
+      ],
+      "steps": [
+        {
+          "n": 1,
+          "kind": "action",
+          "operation": "PressStop",
+          "channel": null,
+          "objects": {
+            "c": "console1",
+            "m": "control#1"
+          },
+          "inputs": [],
+          "message": null,
+          "sent": {
+            "label": "control#1",
+            "fields": [
+              {
+                "path": "device",
+                "value": "1"
+              },
+              {
+                "path": "command",
+                "value": "Stop"
+              },
+              {
+                "path": "seq",
+                "value": "1"
+              }
+            ]
+          },
+          "repeats": false,
+          "rejected_by": [],
+          "changes": [
+            {
+              "path": "console1.seq",
+              "pre": "0",
+              "post": "1"
+            },
+            {
+              "path": "console1.wantsStop",
+              "pre": "false",
+              "post": "true"
+            }
+          ],
+          "pending": [
+            "control#1"
+          ]
+        },
+        {
+          "n": 2,
+          "kind": "action",
+          "operation": "PressRelease",
+          "channel": null,
+          "objects": {
+            "c": "console1",
+            "m": "control#2"
+          },
+          "inputs": [],
+          "message": null,
+          "sent": {
+            "label": "control#2",
+            "fields": [
+              {
+                "path": "device",
+                "value": "1"
+              },
+              {
+                "path": "command",
+                "value": "Release"
+              },
+              {
+                "path": "seq",
+                "value": "2"
+              }
+            ]
+          },
+          "repeats": false,
+          "rejected_by": [],
+          "changes": [
+            {
+              "path": "console1.seq",
+              "pre": "1",
+              "post": "2"
+            },
+            {
+              "path": "console1.wantsStop",
+              "pre": "true",
+              "post": "false"
+            }
+          ],
+          "pending": [
+            "control#1",
+            "control#2"
+          ]
+        },
+        {
+          "n": 3,
+          "kind": "deliver",
+          "operation": "ApplyControl",
+          "channel": "control",
+          "objects": {
+            "d": "device1",
+            "m": "control#2"
+          },
+          "inputs": [],
+          "message": {
+            "label": "control#2",
+            "fields": [
+              {
+                "path": "device",
+                "value": "1"
+              },
+              {
+                "path": "command",
+                "value": "Release"
+              },
+              {
+                "path": "seq",
+                "value": "2"
+              }
+            ]
+          },
+          "sent": null,
+          "repeats": false,
+          "rejected_by": [],
+          "changes": [
+            {
+              "path": "device1.lastSeq",
+              "pre": "0",
+              "post": "2"
+            }
+          ],
+          "pending": [
+            "control#1"
+          ]
+        },
+        {
+          "n": 4,
+          "kind": "deliver",
+          "operation": "ApplyControl",
+          "channel": "control",
+          "objects": {
+            "d": "device1",
+            "m": "control#1"
+          },
+          "inputs": [],
+          "message": {
+            "label": "control#1",
+            "fields": [
+              {
+                "path": "device",
+                "value": "1"
+              },
+              {
+                "path": "command",
+                "value": "Stop"
+              },
+              {
+                "path": "seq",
+                "value": "1"
+              }
+            ]
+          },
+          "sent": null,
+          "repeats": false,
+          "rejected_by": [],
+          "changes": [
+            {
+              "path": "device1.stopped",
+              "pre": "false",
+              "post": "true"
+            },
+            {
+              "path": "device1.lastSeq",
+              "pre": "2",
+              "post": "1"
+            }
+          ],
+          "pending": []
+        }
+      ]
+    },
+    {
+      "kind": "property",
+      "rule": "StopIsNotUndone/invariant[0]",
+      "text": "((((d.id == c.target) && c.wantsStop)) ==> d.stopped)",
+      "objects": {
+        "c": "console1",
+        "d": "device1"
+      },
+      "initial": [
+        {
+          "path": "console1.target",
+          "value": "1"
+        },
+        {
+          "path": "console1.seq",
+          "value": "0"
+        },
+        {
+          "path": "console1.wantsStop",
+          "value": "false"
+        },
+        {
+          "path": "console2.target",
+          "value": "2"
+        },
+        {
+          "path": "console2.seq",
+          "value": "0"
+        },
+        {
+          "path": "console2.wantsStop",
+          "value": "false"
+        },
+        {
+          "path": "device1.id",
+          "value": "1"
+        },
+        {
+          "path": "device1.stopped",
+          "value": "false"
+        },
+        {
+          "path": "device1.lastSeq",
+          "value": "0"
+        },
+        {
+          "path": "device2.id",
+          "value": "2"
+        },
+        {
+          "path": "device2.stopped",
+          "value": "false"
+        },
+        {
+          "path": "device2.lastSeq",
+          "value": "0"
+        }
+      ],
+      "steps": [
+        {
+          "n": 1,
+          "kind": "action",
+          "operation": "PressStop",
+          "channel": null,
+          "objects": {
+            "c": "console1",
+            "m": "control#1"
+          },
+          "inputs": [],
+          "message": null,
+          "sent": {
+            "label": "control#1",
+            "fields": [
+              {
+                "path": "device",
+                "value": "1"
+              },
+              {
+                "path": "command",
+                "value": "Stop"
+              },
+              {
+                "path": "seq",
+                "value": "1"
+              }
+            ]
+          },
+          "repeats": false,
+          "rejected_by": [],
+          "changes": [
+            {
+              "path": "console1.seq",
+              "pre": "0",
+              "post": "1"
+            },
+            {
+              "path": "console1.wantsStop",
+              "pre": "false",
+              "post": "true"
+            }
+          ],
+          "pending": [
+            "control#1"
+          ]
+        },
+        {
+          "n": 2,
+          "kind": "action",
+          "operation": "PressRelease",
+          "channel": null,
+          "objects": {
+            "c": "console1",
+            "m": "control#2"
+          },
+          "inputs": [],
+          "message": null,
+          "sent": {
+            "label": "control#2",
+            "fields": [
+              {
+                "path": "device",
+                "value": "1"
+              },
+              {
+                "path": "command",
+                "value": "Release"
+              },
+              {
+                "path": "seq",
+                "value": "2"
+              }
+            ]
+          },
+          "repeats": false,
+          "rejected_by": [],
+          "changes": [
+            {
+              "path": "console1.seq",
+              "pre": "1",
+              "post": "2"
+            },
+            {
+              "path": "console1.wantsStop",
+              "pre": "true",
+              "post": "false"
+            }
+          ],
+          "pending": [
+            "control#1",
+            "control#2"
+          ]
+        },
+        {
+          "n": 3,
+          "kind": "action",
+          "operation": "PressStop",
+          "channel": null,
+          "objects": {
+            "c": "console1",
+            "m": "control#3"
+          },
+          "inputs": [],
+          "message": null,
+          "sent": {
+            "label": "control#3",
+            "fields": [
+              {
+                "path": "device",
+                "value": "1"
+              },
+              {
+                "path": "command",
+                "value": "Stop"
+              },
+              {
+                "path": "seq",
+                "value": "3"
+              }
+            ]
+          },
+          "repeats": false,
+          "rejected_by": [],
+          "changes": [
+            {
+              "path": "console1.seq",
+              "pre": "2",
+              "post": "3"
+            },
+            {
+              "path": "console1.wantsStop",
+              "pre": "false",
+              "post": "true"
+            }
+          ],
+          "pending": [
+            "control#1",
+            "control#2",
+            "control#3"
+          ]
+        },
+        {
+          "n": 4,
+          "kind": "deliver",
+          "operation": "ApplyControl",
+          "channel": "control",
+          "objects": {
+            "d": "device1",
+            "m": "control#1"
+          },
+          "inputs": [],
+          "message": {
+            "label": "control#1",
+            "fields": [
+              {
+                "path": "device",
+                "value": "1"
+              },
+              {
+                "path": "command",
+                "value": "Stop"
+              },
+              {
+                "path": "seq",
+                "value": "1"
+              }
+            ]
+          },
+          "sent": null,
+          "repeats": false,
+          "rejected_by": [],
+          "changes": [
+            {
+              "path": "device1.stopped",
+              "pre": "false",
+              "post": "true"
+            },
+            {
+              "path": "device1.lastSeq",
+              "pre": "0",
+              "post": "1"
+            }
+          ],
+          "pending": [
+            "control#2",
+            "control#3"
+          ]
+        },
+        {
+          "n": 5,
+          "kind": "deliver",
+          "operation": "ApplyControl",
+          "channel": "control",
+          "objects": {
+            "d": "device1",
+            "m": "control#3"
+          },
+          "inputs": [],
+          "message": {
+            "label": "control#3",
+            "fields": [
+              {
+                "path": "device",
+                "value": "1"
+              },
+              {
+                "path": "command",
+                "value": "Stop"
+              },
+              {
+                "path": "seq",
+                "value": "3"
+              }
+            ]
+          },
+          "sent": null,
+          "repeats": false,
+          "rejected_by": [],
+          "changes": [
+            {
+              "path": "device1.lastSeq",
+              "pre": "1",
+              "post": "3"
+            }
+          ],
+          "pending": [
+            "control#2"
+          ]
+        },
+        {
+          "n": 6,
+          "kind": "deliver",
+          "operation": "ApplyControl",
+          "channel": "control",
+          "objects": {
+            "d": "device1",
+            "m": "control#2"
+          },
+          "inputs": [],
+          "message": {
+            "label": "control#2",
+            "fields": [
+              {
+                "path": "device",
+                "value": "1"
+              },
+              {
+                "path": "command",
+                "value": "Release"
+              },
+              {
+                "path": "seq",
+                "value": "2"
+              }
+            ]
+          },
+          "sent": null,
+          "repeats": false,
+          "rejected_by": [],
+          "changes": [
+            {
+              "path": "device1.stopped",
+              "pre": "true",
+              "post": "false"
+            },
+            {
+              "path": "device1.lastSeq",
+              "pre": "3",
+              "post": "2"
+            }
+          ],
+          "pending": []
+        }
+      ]
+    }
+  ],
+  "stats": {
+    "states": 1384,
+    "transitions": 3612,
+    "depth": 9,
+    "quiescent_states": 155,
+    "operations": {
+      "ApplyControl": {
+        "applied": 2858,
+        "rejected": 0
+      },
+      "PressRelease": {
+        "applied": 258,
+        "rejected": 0
+      },
+      "PressStop": {
+        "applied": 568,
+        "rejected": 0
+      }
+    }
+  }
+}

@@ -173,7 +173,7 @@ export interface PipelineStatusFull {
 }
 
 export interface InboxItem {
-  kind: "approval" | "gate_failed" | "rebase_required" | "claim_expired";
+  kind: "approval" | "gate_failed" | "rebase_required" | "claim_expired" | "decision";
   issue_key: string;
   title: string;
   run_id: string;

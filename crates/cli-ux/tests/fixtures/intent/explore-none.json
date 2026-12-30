@@ -1,0 +1,74 @@
+{
+  "kind": "intent.exploration",
+  "schema_version": 1,
+  "tool": {
+    "name": "intent",
+    "version": "0.5.0",
+    "commit": "40a4c63"
+  },
+  "file": "estop.intent",
+  "config": "estop.intent.explore.toml",
+  "fingerprint": "sha256:6344b66b91c353d40eb9b65ba62ed3c785b3d0161372384e864a8b025b06610b",
+  "bounds": {
+    "max_depth": 9,
+    "max_states": 200000
+  },
+  "verdict": "none-found",
+  "reason": null,
+  "complete": true,
+  "limits_hit": [
+    "actions.PressRelease.max",
+    "actions.PressStop.max",
+    "channels.control.capacity",
+    "channels.control.duplicates"
+  ],
+  "faults_off": [
+    "channels.control.drops",
+    "channels.control.disconnects"
+  ],
+  "without": [],
+  "not_modeled": [],
+  "objects": {
+    "console1": "Console",
+    "console2": "Console",
+    "device1": "Device",
+    "device2": "Device"
+  },
+  "properties": [
+    {
+      "rule": "StopIsNotUndone/invariant[0]",
+      "text": "((((d.id == c.target) && c.wantsStop)) ==> d.stopped)",
+      "scope": "quiescent",
+      "violated": false,
+      "checked": 55
+    },
+    {
+      "rule": "LastCommandWins/invariant[0]",
+      "text": "((d.id == c.target) ==> (d.stopped == c.wantsStop))",
+      "scope": "quiescent",
+      "violated": false,
+      "checked": 55
+    }
+  ],
+  "counterexamples": [],
+  "stats": {
+    "states": 806,
+    "transitions": 2482,
+    "depth": 9,
+    "quiescent_states": 55,
+    "operations": {
+      "ApplyControl": {
+        "applied": 968,
+        "rejected": 996
+      },
+      "PressRelease": {
+        "applied": 194,
+        "rejected": 0
+      },
+      "PressStop": {
+        "applied": 396,
+        "rejected": 0
+      }
+    }
+  }
+}

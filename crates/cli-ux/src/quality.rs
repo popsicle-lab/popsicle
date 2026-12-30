@@ -401,24 +401,27 @@ pub struct Baseline {
     pub file: FileClauses,
 }
 
-/// Results of executed checks with clauses, on HEAD or its ancestors: those of
+/// Results of executed checks that are `wanted`, on HEAD or its ancestors: those of
 /// the nearest commit first, there the latest first (a failure before a pass
 /// of the same second). Verifying an old commit again, as another worktree
 /// may, does not hide what is known about a newer one.
-fn history(root: &Path, state: &Path) -> Vec<(String, CheckRecord)> {
+pub(crate) fn history(
+    root: &Path,
+    state: &Path,
+    wanted: impl Fn(&CheckRecord) -> bool,
+) -> Vec<(String, CheckRecord)> {
     let mut records: Vec<(String, CheckRecord)> = std::fs::read_dir(state.join(RUNS_DIR))
         .into_iter()
         .flatten()
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().ends_with(".evidence.json"))
         .filter_map(|e| std::fs::read_to_string(e.path()).ok())
-        .filter(|text| text.contains("\"clauses\""))
         .filter_map(|text| serde_json::from_str::<RunEvidence>(&text).ok())
         .flat_map(|run| {
             let id = run.run_id;
             run.checks.into_iter().map(move |c| (id.clone(), c))
         })
-        .filter(|(_, c)| c.clauses.is_some())
+        .filter(|(_, c)| wanted(c))
         .collect();
     if records.is_empty() {
         return records;
@@ -454,7 +457,10 @@ pub(crate) struct Recorded {
 /// whatever it came to.
 pub(crate) fn recorded(root: &Path, state: &Path) -> BTreeMap<String, Recorded> {
     let mut out = BTreeMap::new();
-    for (run_id, record) in history(root, state).into_iter().take(HISTORY) {
+    for (run_id, record) in history(root, state, |c| c.clauses.is_some())
+        .into_iter()
+        .take(HISTORY)
+    {
         let found = clauses_at(root, state, &run_id, &record).map(|c| c.files);
         for (file, clauses) in found.unwrap_or_default() {
             out.entry(file).or_insert_with(|| Recorded {
@@ -478,7 +484,7 @@ fn baselines(ctx: &GateContext, check: &str) -> BTreeMap<String, Baseline> {
     let usable = |run_id: &str, c: &CheckRecord| {
         run_id != ctx.run_id && c.check == check && c.status == "passed" && !c.dirty
     };
-    for (run_id, record) in history(ctx.root, ctx.state_dir)
+    for (run_id, record) in history(ctx.root, ctx.state_dir, |c| c.clauses.is_some())
         .into_iter()
         .filter(|(run_id, c)| usable(run_id, c))
         .take(HISTORY)

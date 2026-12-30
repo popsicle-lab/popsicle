@@ -119,7 +119,9 @@ impl Topic {
 
 // ---- files ----
 
-fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, WorkspaceError> {
+pub(crate) fn read<T: serde::de::DeserializeOwned>(
+    path: &Path,
+) -> Result<Option<T>, WorkspaceError> {
     match std::fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes)
             .map(Some)
@@ -129,7 +131,7 @@ fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, Worksp
     }
 }
 
-fn write(path: &Path, value: &impl Serialize) -> Result<(), WorkspaceError> {
+pub(crate) fn write(path: &Path, value: &impl Serialize) -> Result<(), WorkspaceError> {
     let parent = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(parent).map_err(io)?;
     // `.tmp` files are not synchronized.
@@ -139,7 +141,7 @@ fn write(path: &Path, value: &impl Serialize) -> Result<(), WorkspaceError> {
 }
 
 /// One change at a time to the topic and dependency files of this machine.
-fn locked<T>(
+pub(crate) fn locked<T>(
     ws: &Workspace,
     f: impl FnOnce() -> Result<T, WorkspaceError>,
 ) -> Result<T, WorkspaceError> {

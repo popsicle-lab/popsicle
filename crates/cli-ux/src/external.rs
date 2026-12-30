@@ -438,6 +438,14 @@ fn take(
         Ok(found.map(|(path, sha256)| EvidenceFile { path, sha256 }))
     };
     let log = record.log.as_deref().map(here).transpose();
+    let mut traces = record.traces.take();
+    for f in traces.iter_mut().flat_map(|t| &mut t.files) {
+        match here(&f.path) {
+            Ok((path, _)) => f.path = path,
+            Err(why) => return Ok(Err(why)),
+        }
+    }
+    record.traces = traces;
     match (file(&record.evidence), file(&record.clauses), log) {
         (Ok(evidence), Ok(clauses), Ok(log)) => {
             record.evidence = evidence;

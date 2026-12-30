@@ -1,0 +1,352 @@
+//! `coordination.intent` on decisions, events, the wrap-up and traces.
+
+use cli_ux::decisions::{self, Question};
+use cli_ux::events::{self, Fact as Seen, Ledger};
+use cli_ux::wrapup::{self, Answer, Pull};
+use cli_ux::LocalWorkspace;
+use storage::WorkspaceStore;
+
+use crate::artifacts::{check, fixture};
+use crate::{Dir, Outcome, Rejected};
+
+pub use cli_ux::decisions::Standing;
+
+#[derive(Debug, Clone)]
+pub struct Decision {
+    pub standing: Standing,
+    pub named: bool,
+    pub choice: i64,
+    pub options: i64,
+    pub same_session: bool,
+    pub marked_self_answered: bool,
+    pub reason_given: bool,
+    pub condition_given: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct Issue {
+    pub undecided: i64,
+    pub proceeds: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct Fact {
+    pub holds: bool,
+    pub known: bool,
+    pub events: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Review {
+    pub authenticated: bool,
+    pub is_author: bool,
+    pub on_current_head: bool,
+    pub approves: bool,
+    pub counted: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct Delivery {
+    pub stages_done: bool,
+    pub committed: bool,
+    pub pushed: bool,
+    pub merged: bool,
+    pub undecided: i64,
+    pub reviewed: bool,
+    pub finished: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct Traces {
+    pub readable: bool,
+    pub found: i64,
+    pub search_done: bool,
+    pub reproduced: i64,
+    pub replay_done: bool,
+    pub passed: bool,
+    pub clauses_proven: i64,
+}
+
+struct World {
+    _dir: Dir,
+    store: LocalWorkspace,
+}
+
+impl World {
+    fn new() -> Self {
+        let dir = Dir::new("coordination");
+        let root = dir.0.join("repo");
+        for d in ["products/demo", ".popsicle/pipelines"] {
+            std::fs::create_dir_all(root.join(d)).expect("dir");
+        }
+        cli_ux::test_support::write_project_yaml(&root, "");
+        std::fs::write(
+            root.join(".popsicle/pipelines/one.pipeline.yaml"),
+            "name: one\ndescription: d\nstages:\n  - {name: work, description: d}\n",
+        )
+        .expect("pipeline");
+        let store = LocalWorkspace::open_at(root).expect("store");
+        Self { _dir: dir, store }
+    }
+
+    fn issue(&mut self) -> String {
+        self.store
+            .create_issue(
+                "technical",
+                "t",
+                "demo",
+                Some("one"),
+                "medium",
+                "",
+                &[],
+                &[],
+            )
+            .expect("issue")
+            .key
+    }
+
+    fn question(&self, issue: &str, options: i64) -> Question {
+        Question {
+            question: "which?".into(),
+            options: (0..options.clamp(0, 5)).map(|i| format!("o{i}")).collect(),
+            issues: vec![issue.into()],
+            ..Default::default()
+        }
+    }
+}
+
+/// A decision in the state `d` says, asked by the session `asker`.
+fn stand(w: &mut World, d: &Decision) -> Result<String, Rejected> {
+    let key = w.issue();
+    // Deciding or shelving as set-up needs something to choose from.
+    let options = if d.standing == Standing::Decided {
+        d.options.max(1)
+    } else {
+        d.options
+    };
+    let asked = decisions::ask(&w.store, &w.question(&key, options), Some("asker"))?;
+    match d.standing {
+        Standing::Asked => {}
+        Standing::Shelved => {
+            decisions::shelve(&w.store, &asked.id, "why", "when", None).expect("set-up");
+        }
+        Standing::Decided => {
+            decisions::answer(&w.store, &asked.id, 1, "x", "", None).expect("set-up");
+        }
+    }
+    Ok(asked.id)
+}
+
+pub fn answer(d: &mut Decision, option: i64) -> Outcome {
+    let mut w = World::new();
+    let id = stand(&mut w, d)?;
+    let by = if d.named { "somebody" } else { "" };
+    let session = if d.same_session { "asker" } else { "other" };
+    let option = u32::try_from(option)?;
+    let decided = decisions::answer(&w.store, &id, option, by, "", Some(session))?;
+    d.standing = decided.standing;
+    d.choice = i64::from(decided.choice.unwrap_or(0));
+    d.marked_self_answered = decided.self_answered;
+    Ok(())
+}
+
+pub fn shelve(d: &mut Decision) -> Outcome {
+    let mut w = World::new();
+    let id = stand(&mut w, d)?;
+    let reason = if d.reason_given { "why" } else { " " };
+    let until = if d.condition_given { "when" } else { "" };
+    d.standing = decisions::shelve(&w.store, &id, reason, until, None)?.standing;
+    Ok(())
+}
+
+pub fn work(i: &mut Issue) -> Outcome {
+    let mut w = World::new();
+    let key = w.issue();
+    let undecided = u32::try_from(i.undecided)?.min(3);
+    for n in 0..undecided {
+        let q = w.question(&key, 2);
+        let asked = decisions::ask(&w.store, &q, None).expect("set-up");
+        if n == 1 {
+            decisions::shelve(&w.store, &asked.id, "why", "when", None).expect("set-up");
+        }
+    }
+    let run = w.store.start_issue(&key, "", "")?.run_id;
+    w.store.complete_stage("work", &run, false)?;
+    i.proceeds = w.store.active_run_id(&key)?.is_none();
+    Ok(())
+}
+
+pub fn report(f: &mut Fact) -> Outcome {
+    let fact = Seen {
+        kind: "ready".into(),
+        id: "ready:X".into(),
+        ..Default::default()
+    };
+    let mut ledger = Ledger::default();
+    let look = |ledger: &mut Ledger, holds: bool| {
+        let facts = if holds { vec![fact.clone()] } else { vec![] };
+        events::observe(ledger, &facts, &["ready"], "");
+    };
+    if f.known {
+        look(&mut ledger, true);
+    }
+    let before = ledger.events.len();
+    look(&mut ledger, f.holds);
+    f.events += (ledger.events.len() - before) as i64;
+    // Known now: seeing it once more says nothing.
+    let now = ledger.events.len();
+    look(&mut ledger, true);
+    f.known = ledger.events.len() == now;
+    Ok(())
+}
+
+fn pull(r: &Review) -> Pull {
+    let by = match (r.authenticated, r.is_author) {
+        (false, _) => "",
+        (_, true) => "writer",
+        _ => "reviewer",
+    };
+    Pull {
+        head: "h1".into(),
+        authors: vec!["opener".into(), "writer".into()],
+        reviews: vec![wrapup::Review {
+            by: by.into(),
+            approves: r.approves,
+            commit: if r.on_current_head { "h1" } else { "h0" }.into(),
+        }],
+        ..Default::default()
+    }
+}
+
+pub fn count_review(r: &mut Review) -> Outcome {
+    if wrapup::unreviewed(&pull(r)).is_some() {
+        return Err(Rejected);
+    }
+    r.counted = true;
+    Ok(())
+}
+
+pub fn finish(d: &mut Delivery) -> Outcome {
+    let undecided = u32::try_from(d.undecided)?.min(3);
+    let pull = Pull {
+        merged: d.merged,
+        ..pull(&Review {
+            authenticated: true,
+            is_author: !d.reviewed,
+            on_current_head: true,
+            approves: true,
+            counted: false,
+        })
+    };
+    let seen = wrapup::Seen {
+        open_stages: Some(if d.stages_done {
+            vec![]
+        } else {
+            vec!["s".into()]
+        }),
+        uncommitted: Some(!d.committed),
+        unpushed: Some(u64::from(!d.pushed)),
+        pull: Some(Some(pull)),
+        may_merge: Some(true),
+        undecided: Some((0..undecided).map(|i| format!("d-{i}")).collect()),
+        review_required: true,
+    };
+    let items = wrapup::items(&seen);
+    if items.is_empty() || items.iter().any(|i| i.answer != Answer::Good) {
+        return Err(Rejected);
+    }
+    d.finished = true;
+    Ok(())
+}
+
+pub fn accept_traces(t: &mut Traces) -> Outcome {
+    let (found, reproduced) = (u32::try_from(t.found)?, u32::try_from(t.reproduced)?);
+    let mut exploration = fixture(if found > 0 {
+        "explore-violated.json"
+    } else {
+        "explore-none.json"
+    });
+    // Nothing was left out on purpose.
+    exploration["without"] = serde_json::json!([]);
+    if !t.search_done {
+        exploration["verdict"] = "resource-exhausted".into();
+        exploration["complete"] = false.into();
+    }
+    if !t.readable {
+        exploration["schema_version"] = 99.into();
+    }
+    let mut replay = fixture(if reproduced > 0 {
+        "replay-reproduced.json"
+    } else {
+        "replay-clean.json"
+    });
+    if !t.replay_done {
+        replay["replays"][0]["verdict"] = "error".into();
+    }
+    let acceptance = fixture("pass.json");
+    let proven = |reports: &[serde_json::Value]| {
+        let record = check(reports, true);
+        let clauses = record.acceptance.as_ref().map_or(0, |a| a.passed);
+        (record, i64::from(clauses))
+    };
+    let (_, before) = proven(std::slice::from_ref(&acceptance));
+    let (record, after) = proven(&[acceptance, exploration, replay]);
+    if record.status != "passed" {
+        return Err(Rejected);
+    }
+    t.clauses_proven += after - before;
+    t.passed = record.traces.is_some();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_by_the_asking_session_is_marked_and_only_that() {
+        for same_session in [true, false] {
+            let mut d = Decision {
+                standing: Standing::Asked,
+                named: true,
+                choice: 0,
+                options: 2,
+                same_session,
+                marked_self_answered: !same_session,
+                reason_given: false,
+                condition_given: false,
+            };
+            answer(&mut d, 1).expect("answered");
+            assert_eq!(d.marked_self_answered, same_session);
+        }
+    }
+
+    #[test]
+    fn a_fact_that_goes_on_is_reported_once() {
+        for (holds, known, events) in [
+            (true, false, 1),
+            (true, true, 0),
+            (false, true, 0),
+            (false, false, 0),
+        ] {
+            let mut f = Fact {
+                holds,
+                known,
+                events: 0,
+            };
+            report(&mut f).expect("looked");
+            assert_eq!((f.events, f.known), (events, holds), "{holds} {known}");
+        }
+    }
+
+    #[test]
+    fn a_shelved_question_still_holds_its_issue_up() {
+        for undecided in [1, 2] {
+            let mut i = Issue {
+                undecided,
+                proceeds: false,
+            };
+            assert!(work(&mut i).is_err() && !i.proceeds);
+        }
+    }
+}

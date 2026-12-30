@@ -212,6 +212,60 @@ MUTANTS = {
         "    if false {",
         "external", "SuggestMerge/dependencies",
     ),
+    "a decision is changed after the fact": (
+        f"{CLI}/decisions.rs",
+        "        if d.standing == Standing::Decided {\n            return refuse",
+        "        if false {\n            return refuse",
+        "coordination", "AnswerDecision/open",
+    ),
+    "answering oneself is not marked": (
+        f"{CLI}/decisions.rs",
+        "        d.self_answered = session.is_some() && d.asked_by.as_deref() == session;",
+        "        d.self_answered = false;",
+        "coordination", "AnswerDecision/marked",
+    ),
+    "a shelved question holds nothing up": (
+        f"{CLI}/decisions.rs",
+        "d.blocking && d.standing != Standing::Decided &&",
+        "d.blocking && d.standing == Standing::Asked && false &&",
+        "coordination", "WorkOnIssue/decided",
+    ),
+    "an event is repeated": (
+        f"{CLI}/events.rs",
+        "        if ledger.holding.contains_key(&fact.id) {",
+        "        if false {",
+        "coordination", "ReportEvent/not_again",
+    ),
+    "authors approve their own work": (
+        f"{CLI}/wrapup.rs",
+        "        } else if pull.authors.contains(&r.by) {",
+        "        } else if false {",
+        "coordination", "CountReview/independent",
+    ),
+    "an approval of an older commit counts": (
+        f"{CLI}/wrapup.rs",
+        "        } else if r.commit != pull.head {",
+        "        } else if false {",
+        "coordination", "CountReview/current",
+    ),
+    "unpushed commits are overlooked": (
+        f"{CLI}/wrapup.rs",
+        '                n => Err(format!("{n} commit(s) are only here")),',
+        '                n => Ok(format!("{n} commit(s) are only here")),',
+        "coordination", "FinishDelivery/nothing_left",
+    ),
+    "a reproduced counterexample passes": (
+        f"{CLI}/traces.rs",
+        '                "not-reproduced" => continue,\n                "reproduced" =>',
+        '                "not-reproduced" | "reproduced" => continue,\n                "never" =>',
+        "coordination", "AcceptTraces/replay",
+    ),
+    "a search that did not finish passes": (
+        f"{CLI}/traces.rs",
+        '                "none-found" => continue,',
+        '                "none-found" | "resource-exhausted" => continue,',
+        "coordination", "AcceptTraces/search",
+    ),
 }
 
 

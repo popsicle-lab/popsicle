@@ -242,6 +242,10 @@ fn change_feed_reports_cli_writes() {
     ]);
     let changed = socket.read().unwrap();
     assert!(changed.to_string().contains("changed"), "{changed}");
+    // What is kept in files beside the db is a change, too.
+    d.cli(&["decision", "ask", "Which one?"]);
+    let changed = socket.read().unwrap();
+    assert!(changed.to_string().contains("changed"), "{changed}");
     // Without the token the upgrade is refused.
     let bare = format!("{}/v1/ws", d.url.replacen("http", "ws", 1));
     assert!(tungstenite::connect(bare).is_err());

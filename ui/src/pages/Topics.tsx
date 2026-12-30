@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Page } from "../app/router";
 import { useAction, useLoad } from "../hooks/useLoad";
 import { useT } from "../i18n/t";
@@ -100,6 +101,59 @@ export function Topics({ selected, navigate }: { selected?: string; navigate: (p
   );
 }
 
+interface WrapupView {
+  finished: boolean;
+  items: { what: string; answer: "good" | "bad" | "unknown"; detail: string }[];
+  self_answered: string[];
+}
+
+const WHAT: Record<string, [string, string]> = {
+  stages: ["阶段都完成", "stages"],
+  committed: ["没有未提交的改动", "committed"],
+  pushed: ["提交都已推送", "pushed"],
+  merged: ["PR 已合并", "merged"],
+  permission: ["有合并权限", "permission"],
+  decided: ["没有未决定的问题", "decided"],
+  reviewed: ["独立复查", "reviewed"],
+};
+
+/** Asked on demand: it looks at directories and at GitHub. */
+function Wrapup({ target }: { target: string }) {
+  const t = useT();
+  const [asked, setAsked] = useState(false);
+  const { data, error } = useLoad<{ wrapup: WrapupView }>(asked ? `/v1/wrapup/${encodeURIComponent(target)}` : null, undefined, true);
+  if (!asked) {
+    return (
+      <button type="button" className="btn btn-secondary" onClick={() => setAsked(true)}>
+        {t("收尾核对", "Is it finished?")}
+      </button>
+    );
+  }
+  const w = data?.wrapup;
+  const word = { good: t("好", "good"), bad: t("没好", "not yet"), unknown: t("不知道", "unknown") };
+  const look = { good: "badge badge-success", bad: "badge badge-danger", unknown: "badge badge-warning" };
+  return (
+    <div className="space-y-1">
+      {error && <div className="error-box">{error}</div>}
+      {!w && !error && <p>…</p>}
+      {w && <p className="font-medium">{w.finished ? t("真的结束了。", "It is finished.") : t("还没有结束：", "It is not finished:")}</p>}
+      {w?.items.map((i) => (
+        <p key={i.what} className="flex flex-wrap items-center gap-2">
+          <span className={look[i.answer]}>{word[i.answer]}</span>
+          {t(...(WHAT[i.what] ?? [i.what, i.what]))}
+          <span className="break-all text-[12px] text-[var(--text-muted)]">{i.detail}</span>
+        </p>
+      ))}
+      {w?.self_answered.map((d) => (
+        <p key={d} className="text-[var(--accent-yellow)]">
+          {t("自问自答，请人看一眼：", "Answered by the session that asked: ")}
+          {d}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function TopicCard({ topic, open, navigate, issue }: { topic: Topic; open: boolean; navigate: (p: Page) => void; issue: (key: string) => React.ReactNode }) {
   const t = useT();
   // The pull request is asked of the hosting service: only for the open card.
@@ -184,6 +238,7 @@ function TopicCard({ topic, open, navigate, issue }: { topic: Topic; open: boole
               {failure && <div className="error-box">{failure}</div>}
             </>
           )}
+          <Wrapup target={topic.id} />
         </div>
       )}
     </section>

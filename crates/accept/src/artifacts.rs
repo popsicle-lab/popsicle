@@ -38,7 +38,7 @@ pub(crate) fn fixture(name: &str) -> Value {
 }
 
 /// A check that writes `reports` and exits as told.
-fn check(reports: &[Value], ok: bool) -> CheckRecord {
+pub(crate) fn check(reports: &[Value], ok: bool) -> CheckRecord {
     let dir = Dir::new("artifacts");
     let (root, state, src) = (dir.0.join("repo"), dir.0.join("state"), dir.0.join("src"));
     for d in [&root, &state, &src] {

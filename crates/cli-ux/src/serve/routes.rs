@@ -13,6 +13,7 @@ use storage::machines::Acceptance;
 use storage::resources::ExecutorKind;
 
 use crate::check_cli::{CheckAction, For};
+use crate::coordination_cli::{Choice, CoordinationAction};
 use crate::machine::MachineAction;
 use crate::packs::PackAction;
 use crate::queue::QueueAction;
@@ -46,6 +47,15 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/packs"),
     ("GET", "/v1/next"),
     ("GET", "/v1/mainline"),
+    ("GET", "/v1/decisions"),
+    ("POST", "/v1/decisions"),
+    ("GET", "/v1/decisions/{id}"),
+    ("POST", "/v1/decisions/{id}/answer"),
+    ("POST", "/v1/decisions/{id}/shelve"),
+    ("POST", "/v1/decisions/{id}/resume"),
+    ("GET", "/v1/events"),
+    ("GET", "/v1/wrapup/{target}"),
+    ("GET", "/v1/products/{id}/traces"),
     ("GET", "/v1/checks/{name}/external"),
     ("POST", "/v1/checks/{name}/external"),
     ("GET", "/v1/topics"),
@@ -395,6 +405,67 @@ pub fn resolve(
             }))
         }
         ("GET", ["v1", "mainline"]) => C(Command::Mainline),
+        ("GET", ["v1", "decisions"]) => C(Command::Coordination(CoordinationAction::Decisions)),
+        ("POST", ["v1", "decisions"]) => C(Command::Coordination(CoordinationAction::Ask {
+            question: req(body, "question")?,
+            context: s(body, "context").unwrap_or_default(),
+            options: list(body, "options"),
+            issues: list(body, "issues"),
+            topic: s(body, "topic"),
+            not_blocking: b(body, "not_blocking"),
+            supersedes: s(body, "supersedes"),
+        })),
+        ("GET", ["v1", "decisions", id]) => {
+            C(Command::Coordination(CoordinationAction::Decision {
+                id: id.to_string(),
+            }))
+        }
+        ("POST", ["v1", "decisions", id, "answer"]) => {
+            let option = body["option"].as_u64().and_then(|n| u32::try_from(n).ok());
+            C(Command::Coordination(CoordinationAction::Answer {
+                id: id.to_string(),
+                choice: match (option, s(body, "other")) {
+                    (Some(n), None) => Choice::Option(n),
+                    (None, Some(text)) => Choice::Other(text),
+                    _ => return Err(bad_request("option", "give either `option` or `other`")),
+                },
+                by: req(body, "by")?,
+                reason: s(body, "reason").unwrap_or_default(),
+            }))
+        }
+        ("POST", ["v1", "decisions", id, "shelve"]) => {
+            C(Command::Coordination(CoordinationAction::Shelve {
+                id: id.to_string(),
+                reason: s(body, "reason").unwrap_or_default(),
+                until: s(body, "until").unwrap_or_default(),
+                until_issue: s(body, "until_issue"),
+            }))
+        }
+        ("POST", ["v1", "decisions", id, "resume"]) => {
+            C(Command::Coordination(CoordinationAction::Resume {
+                id: id.to_string(),
+            }))
+        }
+        ("GET", ["v1", "events"]) => {
+            let number = |key: &str| -> Result<u64, CliError> {
+                q(key).map_or(Ok(0), |t| {
+                    t.parse()
+                        .map_err(|_| bad_request(key, format!("`{key}` is a number")))
+                })
+            };
+            C(Command::Coordination(CoordinationAction::Events {
+                since: number("since")?,
+                // A request does not keep the server busy for long.
+                wait_secs: number("wait")?.min(25),
+                mainline: q("mainline").as_deref() == Some("true"),
+            }))
+        }
+        ("GET", ["v1", "wrapup", target]) => C(Command::Coordination(CoordinationAction::Wrapup {
+            target: target.to_string(),
+        })),
+        ("GET", ["v1", "products", id, "traces"]) => C(Command::ProductTraces {
+            product: id.to_string(),
+        }),
         ("GET", ["v1", "checks", name, "external"]) => C(Command::Check(CheckAction::Results {
             check: name.to_string(),
             of: check_for(q("run"), q("topic"))?,
@@ -803,6 +874,87 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
             (method, path, none(), body)
         }
         Command::Mainline => ("GET", "/v1/mainline".into(), none(), Value::Null),
+        Command::ProductTraces { product } => (
+            "GET",
+            format!("/v1/products/{}/traces", enc(product)),
+            none(),
+            Value::Null,
+        ),
+        Command::Coordination(action) => {
+            let at = |id: &str, rest: &str| format!("/v1/decisions/{}{rest}", enc(id));
+            match action {
+                CoordinationAction::Ask {
+                    question,
+                    context,
+                    options,
+                    issues,
+                    topic,
+                    not_blocking,
+                    supersedes,
+                } => (
+                    "POST",
+                    "/v1/decisions".into(),
+                    none(),
+                    json!({
+                        "question": question, "context": context, "options": options,
+                        "issues": issues, "topic": topic, "not_blocking": not_blocking,
+                        "supersedes": supersedes,
+                    }),
+                ),
+                CoordinationAction::Decisions => {
+                    ("GET", "/v1/decisions".into(), none(), Value::Null)
+                }
+                CoordinationAction::Decision { id } => ("GET", at(id, ""), none(), Value::Null),
+                CoordinationAction::Resume { id } => {
+                    ("POST", at(id, "/resume"), none(), Value::Null)
+                }
+                CoordinationAction::Answer {
+                    id,
+                    choice,
+                    by,
+                    reason,
+                } => {
+                    let (option, other) = match choice {
+                        Choice::Option(n) => (Some(n), None),
+                        Choice::Other(text) => (None, Some(text)),
+                    };
+                    let body =
+                        json!({ "option": option, "other": other, "by": by, "reason": reason });
+                    ("POST", at(id, "/answer"), none(), body)
+                }
+                CoordinationAction::Shelve {
+                    id,
+                    reason,
+                    until,
+                    until_issue,
+                } => (
+                    "POST",
+                    at(id, "/shelve"),
+                    none(),
+                    json!({ "reason": reason, "until": until, "until_issue": until_issue }),
+                ),
+                CoordinationAction::Events {
+                    since,
+                    wait_secs,
+                    mainline,
+                } => (
+                    "GET",
+                    "/v1/events".into(),
+                    BTreeMap::from([
+                        ("since".to_string(), since.to_string()),
+                        ("wait".into(), wait_secs.to_string()),
+                        ("mainline".into(), mainline.to_string()),
+                    ]),
+                    Value::Null,
+                ),
+                CoordinationAction::Wrapup { target } => (
+                    "GET",
+                    format!("/v1/wrapup/{}", enc(target)),
+                    none(),
+                    Value::Null,
+                ),
+            }
+        }
         Command::Check(action) => {
             let (of, method, check) =
                 match action {
