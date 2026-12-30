@@ -52,6 +52,24 @@ second one. A project is identified by its `workspace_id` and may use a machine 
   as no longer used; none of them stops work already running. There is no task queue yet: checks that `stage complete`
   runs itself are not held back by a pause
 
+- `popsicle machine configure [--slots <n>] [--role <a,b>] [--tool <a,b>]` — how much it runs at once and what it offers
+  (`none` clears a list). One slot until configured; popsicle does not guess from the number of CPUs
+- `popsicle machine executor add <name> [--kind local|github-actions]` / `executor remove <name>` — channels that receive work.
+  popsicle hands work only to `local` ones (every machine has one); a GitHub runner is GitHub's to schedule, idle or not
+- `popsicle machine pool add|remove <pool>` — group machines for a check to choose from. Pools have no slots of their own
+- `popsicle machine fit <check>` — for every machine, whether it can take the current project's check now and all reasons why
+  not; `waiting_helps` is false when something has to be changed first
+
+A check states its needs in `checks.<name>.resources` (all optional):
+
+```yaml
+checks:
+  accept: {run: "…", resources: {slots: 3, tools: [docker], exclusive: [cargo-target], os: linux, arch: x86_64, role: build, pool: ci}}
+```
+
+`slots` is its cost (default 1); `exclusive` names things only one task on a machine may use at a time. All projects, pools and
+executors of a machine draw on its one number of slots.
+
 Without `--machine` the command acts on this machine. Records stay on the machine they describe; team mode does not share them.
 
 ### Issue

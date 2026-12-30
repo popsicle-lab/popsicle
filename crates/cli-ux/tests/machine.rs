@@ -189,3 +189,62 @@ fn purging_a_project_withdraws_its_use() {
     assert_eq!(projects.as_array().unwrap().len(), 1);
     assert_eq!(projects[0]["name"], "a");
 }
+
+/// `cli-ux/machine#ReserveMachine/compatible` as a project sees it.
+#[test]
+fn fit_tells_what_a_check_lacks_on_each_machine() {
+    let h = Home::new("fit");
+    let a = h.project("a");
+    let config = a.join(".popsicle/project.yaml");
+    let yaml = std::fs::read_to_string(&config).unwrap()
+        + "checks:\n  heavy: {run: make heavy, resources: {slots: 3, tools: [docker], pool: ci}}\n  light: {run: make light}\n";
+    std::fs::write(&config, yaml).unwrap();
+    h.ok(&a, &["machine", "register", "--name", "desk"]);
+    let fit = |check: &str| {
+        let v = h.ok(&a, &["machine", "fit", check])["fit"][0].clone();
+        let codes: Vec<String> = v["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["code"].as_str().unwrap().to_string())
+            .collect();
+        (
+            v["fits"].as_bool().unwrap(),
+            v["waiting_helps"].as_bool().unwrap(),
+            codes,
+        )
+    };
+    let (fits, waiting_helps, codes) = fit("heavy");
+    assert!(!fits && !waiting_helps);
+    assert_eq!(
+        codes,
+        ["not_linked", "missing_tools", "not_in_pool", "too_large"]
+    );
+
+    h.ok(&a, &["machine", "link"]);
+    h.ok(
+        &a,
+        &[
+            "machine",
+            "configure",
+            "--slots",
+            "4",
+            "--tool",
+            "docker,rust",
+        ],
+    );
+    h.ok(&a, &["machine", "pool", "add", "ci"]);
+    assert_eq!(fit("heavy"), (true, false, vec![]));
+    let m = h.machine(&a);
+    assert_eq!(m["capacity"]["slots"], 4);
+    assert_eq!(m["executors"][0]["kind"], "local");
+
+    h.ok(&a, &["machine", "pause"]);
+    assert_eq!(fit("light"), (false, true, vec!["paused".to_string()]));
+    let (text, _) = h.output(&a, &["machine", "fit", "light"]);
+    assert!(
+        text.contains("desk: not now (the machine is paused)"),
+        "{text}"
+    );
+    assert!(!h.json(&a, &["machine", "fit", "nope"]).1);
+}

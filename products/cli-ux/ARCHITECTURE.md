@@ -59,6 +59,7 @@ cli-ux (bin: popsicle)
 | `crates/skill-runtime/src/loader.rs` `SkillArtifact.lands_at` | 技能产物的落盘路径模式（`{product}`、`*`、`**`） | implemented（PDR-014）|
 | `crates/cli-ux/src/intent_artifacts.rs` | 按 `kind` 与 `schema_version` 读取 intent-lang 工件；汇总一次检查写出的验收报告 | implemented（PDR-018）|
 | `crates/cli-ux/src/spec_changes.rs` | `popsicle product changes`：两个提交之间的规格变更，Markdown 与 `intent.impact` 工件 | implemented（PDR-018）|
+| `crates/storage/src/resources.rs` | 机器能力与名额、执行器、资源池；`reserve` 在一个事务里判断并占用，`denials` 给出全部原因 | implemented（PDR-019）|
 | `crates/cli-ux/src/check_reuse.rs` · `crates/cli-ux/src/gate.rs` `eval_check` | 门禁结果按提交复用：检查指纹、`scope` 单位、在全部 `runs/*.evidence.json` 里找可沿用的结果、按状态目录定位证据；执行前后核对 `HEAD` 与工作区；`environment` 输出或执行机器相同才沿用 | implemented（PDR-015、PDR-017）|
 | `crates/storage/src/machines.rs` | 机器登记库 `$POPSICLE_HOME/machines.db`：身份、资源观察、管理状态、项目关联；`refusals` 是唯一的可用判定 | implemented（ADR-044）|
 | `crates/cli-ux/src/machine.rs` | `popsicle machine …` 与 `/v1/machines` 的共同实现、JSON 与文字展示 | implemented（ADR-044）|
