@@ -137,6 +137,8 @@ export interface CheckRecord {
   commit?: string;
   dirty?: boolean;
   evidence?: string;
+  /** Executed results taken over instead of running the check (PDR-015). */
+  reused_from?: { run_id: string; stage: string }[];
   detail?: string;
 }
 

@@ -30,6 +30,16 @@ pub struct DocChecksReport {
     pub by_skill: BTreeMap<String, SkillCheckCounts>,
 }
 
+/// Stage checks the engine evaluated: run, or taken over from an earlier
+/// result on the same commit.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ChecksReport {
+    pub executed: u32,
+    pub reused: u32,
+    /// Seconds the reused results originally took.
+    pub saved_s: u64,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct AgentCoverageReport {
     pub gen_ai_chat: bool,
@@ -57,6 +67,7 @@ pub struct RunReport {
     pub span_count: u32,
     pub stages: Vec<StageReport>,
     pub doc_checks: DocChecksReport,
+    pub checks: ChecksReport,
     pub agent_coverage: AgentCoverageReport,
     pub status: &'static str,
 }
@@ -150,6 +161,7 @@ fn empty_run_report(run_id: &str, status: &'static str) -> RunReport {
         span_count: 0,
         stages: vec![],
         doc_checks: empty_doc_checks(),
+        checks: ChecksReport::default(),
         agent_coverage: AgentCoverageReport {
             gen_ai_chat: false,
             decision: false,
@@ -164,6 +176,7 @@ fn build_run_report(run_id: &str, lines: Vec<WalLine>, status: &'static str) -> 
     let mut pipeline = None;
     let mut stages: BTreeMap<String, StageReport> = BTreeMap::new();
     let mut doc_checks = empty_doc_checks();
+    let mut checks = ChecksReport::default();
     let mut agent = AgentCoverageReport {
         gen_ai_chat: false,
         decision: false,
@@ -211,6 +224,16 @@ fn build_run_report(run_id: &str, lines: Vec<WalLine>, status: &'static str) -> 
                     entry.failed += 1;
                 }
             }
+            "popsicle.check" => {
+                if attr(line, "popsicle.check.outcome").as_deref() == Some("reused") {
+                    checks.reused += 1;
+                } else {
+                    checks.executed += 1;
+                }
+                checks.saved_s += attr(line, "popsicle.check.saved_s")
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(0);
+            }
             "popsicle.stage.complete" => {
                 let name = attr(line, "popsicle.stage").unwrap_or_else(|| "unknown".into());
                 let skill = attr(line, "popsicle.skill");
@@ -248,6 +271,7 @@ fn build_run_report(run_id: &str, lines: Vec<WalLine>, status: &'static str) -> 
         span_count: lines.len() as u32,
         stages: stages.into_values().collect(),
         doc_checks,
+        checks,
         agent_coverage: agent,
         status,
     }
@@ -334,6 +358,24 @@ mod tests {
             .stages
             .iter()
             .any(|s| s.name == "implement" && s.completed));
+    }
+
+    #[test]
+    fn report_counts_executed_and_reused_checks_apart() {
+        let root = tmp();
+        let run = "run-checks";
+        for (outcome, saved) in [("executed", "0"), ("reused", "90"), ("reused", "30")] {
+            let attrs = BTreeMap::from([
+                ("popsicle.check.outcome".to_string(), outcome.to_string()),
+                ("popsicle.check.saved_s".to_string(), saved.to_string()),
+            ]);
+            append_span(&root, run, "popsicle.check", &attrs).unwrap();
+        }
+        let checks = report_run(&root, run).checks;
+        assert_eq!(
+            (checks.executed, checks.reused, checks.saved_s),
+            (1, 2, 120)
+        );
     }
 
     #[test]

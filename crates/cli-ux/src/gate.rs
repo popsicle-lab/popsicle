@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use skill_runtime::{AssertGate, GateSpec, ManifestRecomputesGate};
 
+use crate::check_reuse::{self, ReusedResult};
 use crate::project_config::CheckBinding;
 
 /// One gate's verdict. `detail` carries recomputed evidence for the failure.
@@ -43,7 +44,8 @@ pub struct CheckRecord {
     pub exit_code: Option<i32>,
     pub started_at: u64,
     pub finished_at: u64,
-    /// `HEAD` when the check ran; `dirty` when the worktree had changes.
+    /// `HEAD` when the check started; `dirty` when the worktree had changes,
+    /// or it or `HEAD` changed while the check ran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
     #[serde(default)]
@@ -53,6 +55,15 @@ pub struct CheckRecord {
     pub log: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<EvidenceFile>,
+    /// Configuration and product the result holds for (PDR-015).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+    /// Units the check's `scope` command printed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scope: Vec<String>,
+    /// Executed results taken over instead of running the command.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reused_from: Vec<ReusedResult>,
     pub detail: String,
 }
 
@@ -73,6 +84,8 @@ pub struct GateContext<'a> {
     /// Commit recorded at `issue start`; empty when unknown.
     pub base_sha: &'a str,
     pub checks: &'a BTreeMap<String, CheckBinding>,
+    /// Run every check even when an earlier result could be reused.
+    pub no_reuse: bool,
 }
 
 impl GateContext<'_> {
@@ -86,12 +99,21 @@ impl GateContext<'_> {
             .to_string()
     }
 
-    fn interpolate(&self, s: &str) -> String {
+    pub(crate) fn interpolate(&self, s: &str) -> String {
         s.replace("{run_id}", self.run_id)
             .replace("{product}", self.product)
             .replace("{stage}", self.stage)
             .replace("{base_sha}", self.base_sha)
             .replace("{evidence_dir}", &self.evidence_dir())
+    }
+
+    pub(crate) fn command_env(&self) -> [(&'static str, String); 4] {
+        [
+            ("POPSICLE_RUN_ID", self.run_id.to_string()),
+            ("POPSICLE_STAGE", self.stage.to_string()),
+            ("POPSICLE_PRODUCT", self.product.to_string()),
+            ("POPSICLE_EVIDENCE_DIR", self.evidence_dir()),
+        ]
     }
 }
 
@@ -131,17 +153,19 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
 /// `HEAD` of the workspace and whether the worktree has changes.
 pub fn head_commit(root: &Path) -> (Option<String>, bool) {
     let commit = git(root, &["rev-parse", "HEAD"]);
-    let dirty = git(root, &["status", "--porcelain"]).is_some_and(|s| !s.is_empty());
+    let dirty = commit.is_some()
+        && git(root, &["status", "--porcelain", "--untracked-files=normal"])
+            .is_none_or(|s| !s.is_empty());
     (commit, dirty)
 }
 
-fn sha256_file(path: &Path) -> Option<String> {
+pub(crate) fn sha256_file(path: &Path) -> Option<String> {
     let bytes = std::fs::read(path).ok()?;
     let digest = Sha256::digest(&bytes);
     Some(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn tail(s: &str, lines: usize) -> String {
+pub(crate) fn tail(s: &str, lines: usize) -> String {
     let all: Vec<&str> = s.lines().collect();
     all[all.len().saturating_sub(lines)..].join("\n")
 }
@@ -316,6 +340,9 @@ fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
         dirty,
         log: None,
         evidence: None,
+        fingerprint: None,
+        scope: Vec::new(),
+        reused_from: Vec::new(),
         detail: String::new(),
     };
     let done = |mut record: CheckRecord, status: &str, detail: String| {
@@ -355,6 +382,34 @@ fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
         );
     };
 
+    record.fingerprint = Some(check_reuse::fingerprint(ctx, name, binding));
+    let reuse = check_reuse::enabled(name, binding);
+    let mut not_reusable = None;
+    if let Some(scope) = binding.scope.as_ref().filter(|_| reuse) {
+        match check_reuse::scope_units(ctx, scope) {
+            Ok(units) => record.scope = units,
+            Err(e) => not_reusable = Some(e),
+        }
+    }
+    if reuse && !ctx.no_reuse {
+        if let Some(sources) = check_reuse::find_sources(ctx, binding, &record) {
+            let runs: Vec<String> = sources
+                .iter()
+                .map(|s| format!("run {} ({})", s.run_id, s.stage))
+                .collect();
+            let detail = format!(
+                "reused the result of {} on commit {}",
+                runs.join(", "),
+                record.commit.as_deref().unwrap_or_default()
+            );
+            if let [only] = sources.as_slice() {
+                record.evidence = only.evidence.clone();
+            }
+            record.reused_from = sources;
+            return done(record, "passed", detail);
+        }
+    }
+
     let command = ctx.interpolate(run);
     record.command = Some(command.clone());
     let evidence_dir = ctx.root.join(ctx.evidence_dir());
@@ -369,11 +424,12 @@ fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
         .arg("-c")
         .arg(&command)
         .current_dir(ctx.root)
-        .env("POPSICLE_RUN_ID", ctx.run_id)
-        .env("POPSICLE_STAGE", ctx.stage)
-        .env("POPSICLE_PRODUCT", ctx.product)
-        .env("POPSICLE_EVIDENCE_DIR", &evidence_dir)
+        .envs(ctx.command_env())
         .output();
+    if !record.dirty && head_commit(ctx.root) != (record.commit.clone(), false) {
+        record.dirty = true;
+        not_reusable.get_or_insert("the worktree changed while the check ran".into());
+    }
     let output = match output {
         Ok(o) => o,
         Err(e) => return done(record, "failed", format!("failed to run `{command}`: {e}")),
@@ -439,7 +495,11 @@ fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
             }
         }
     }
-    done(record, "passed", "exit 0".into())
+    let detail = match not_reusable.filter(|_| reuse) {
+        Some(why) => format!("exit 0; later runs cannot reuse this result: {why}"),
+        None => "exit 0".into(),
+    };
+    done(record, "passed", detail)
 }
 
 fn eval_assert(workspace_root: &Path, product: &str, run_id: &str, a: &AssertGate) -> GateReport {
@@ -742,6 +802,7 @@ mod tests {
             stage: "verify",
             base_sha: "abc",
             checks,
+            no_reuse: false,
         }
     }
 
@@ -759,7 +820,7 @@ mod tests {
                     op: "!=".into(),
                     value: serde_yaml::Value::String("fail".into()),
                 }),
-                skip: None,
+                ..Default::default()
             },
         );
         checks.insert(
@@ -820,7 +881,7 @@ mod tests {
                     op: "!=".into(),
                     value: serde_yaml::Value::String("fail".into()),
                 }),
-                skip: None,
+                ..Default::default()
             },
         );
         let r = eval_check(&ctx(&root, &checks), "accept");

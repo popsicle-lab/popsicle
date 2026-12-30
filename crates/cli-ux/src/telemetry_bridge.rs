@@ -9,6 +9,8 @@ use skill_runtime::{
 };
 use storage::{DocCheckRow, RunRow};
 
+use crate::gate::CheckRecord;
+
 pub fn orchestration_span(
     workspace_root: &Path,
     run_id: &str,
@@ -52,6 +54,41 @@ pub fn doc_check_span(workspace_root: &Path, run_row: Option<&RunRow>, check: &D
         attrs.insert("popsicle.skill".into(), skill);
     }
     let _ = telemetry::record_span(workspace_root, &run_id, "popsicle.doc.check", &attrs);
+}
+
+/// One evaluated check: executed or taken over from an earlier result, and
+/// the time that result originally took.
+pub fn check_span(
+    workspace_root: &Path,
+    run_id: &str,
+    run_row: Option<&RunRow>,
+    record: &CheckRecord,
+) {
+    let outcome = match (&record.command, record.reused_from.is_empty()) {
+        (_, false) => "reused",
+        (Some(_), true) => "executed",
+        (None, true) => return,
+    };
+    let duration = record.finished_at.saturating_sub(record.started_at);
+    let saved: u64 = record
+        .reused_from
+        .iter()
+        .map(|r| r.finished_at.saturating_sub(r.started_at))
+        .sum();
+    let mut attrs = base_attrs(run_id, run_row);
+    attrs.extend(
+        [
+            ("popsicle.span.kind", "popsicle.check".to_string()),
+            ("popsicle.stage", record.stage.clone()),
+            ("popsicle.check.name", record.check.clone()),
+            ("popsicle.check.status", record.status.clone()),
+            ("popsicle.check.outcome", outcome.into()),
+            ("popsicle.check.duration_s", duration.to_string()),
+            ("popsicle.check.saved_s", saved.to_string()),
+        ]
+        .map(|(k, v)| (k.to_string(), v)),
+    );
+    let _ = telemetry::record_span(workspace_root, run_id, "popsicle.check", &attrs);
 }
 
 /// Sink wired into [`skill_runtime::PipelineSession`] (session.start / complete_current).

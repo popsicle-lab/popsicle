@@ -262,6 +262,8 @@ fn default_claim_ttl_minutes() -> u32 {
 ///     run: "dagger call accept --product {product} --out {evidence_dir}"
 ///     evidence: "{evidence_dir}/acceptance-report.json"
 ///     assert: {field: gate.verdict, op: "!=", value: fail}
+///     reuse: same-commit
+///     scope: "tools/affected-products {base_sha}"
 ///   e2e:    {skip: "no e2e environment on this machine"}
 /// ```
 ///
@@ -281,6 +283,22 @@ pub struct CheckBinding {
     /// The project deliberately does not run this check; the reason is recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skip: Option<String>,
+    /// Take over an earlier passed result instead of running (PDR-015). Off by
+    /// default: a check that depends on something outside the repository can
+    /// turn out differently on the same commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reuse: Option<ReusePolicy>,
+    /// Quick command printing the units this run verifies, one per line; a
+    /// result is reused only when every unit has passed on the same commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+}
+
+/// When an earlier result of a check still holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReusePolicy {
+    SameCommit,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
