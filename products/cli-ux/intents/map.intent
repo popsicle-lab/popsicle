@@ -1,0 +1,110 @@
+// Product: cli-ux
+// Domain: map（产品地图与规格变更的展示）
+// Source: PDR-024
+
+enum Finding { Holding, Violating, Undecided }
+enum Display { NoEvidence, Holds, Violated, Unproven }
+
+type ClauseView {
+  hasEvidence: Bool      // 有一次验收报告过这条子句
+  found: Finding         // 最近一次验收的结论；未触发、待人工、阻塞都是 Undecided
+  sameCommit: Bool       // 那次验收就在当前提交上，且工作区干净
+  shown: Display
+  markedCurrent: Bool    // 标为当前提交的结论
+}
+
+type RuleGroup {
+  clauses: Int
+  holding: Int
+  violated: Int
+  verdict: Display
+}
+
+type RuleList {
+  readable: Bool         // intent 可用，且工件版本认识
+  rules: Int
+  promised: Int          // 被至少一个承诺引用的规则数
+  underPromise: Int      // 列在承诺下的规则数（去重）
+  unclassified: Int      // 列为未归类的规则数
+}
+
+type ChangeList {
+  refusing: Int          // 前提变严、旧调用方可能被拒绝的变化数
+  weaker: Int
+  stronger: Int
+  undetermined: Int
+  refusingShown: Int
+  weakerShown: Int
+  strongerShown: Int
+  undeterminedShown: Int
+}
+
+@capability("产品地图")
+goal "看得出产品承诺了什么、哪些验过、哪些没有验过" {
+  rationale: "只有总数和文件列表时，看不出没有证据的承诺；把没有证据显示成通过或失败都会误导"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "没有验收过的子句显示为没有证据；别的提交上的结论标明不是当前；没有承诺引用的规则单独列出"
+  realized_by: [ShowClause, SummarizeRules, PlaceRules, GroupSpecChanges]
+}
+
+@source("PDR-024", section: "Decision 3 / Decision 4")
+@tobe
+@doc("没有证据单独显示；有证据按结论显示，并标明是不是当前提交")
+intent ShowClause(c: ClauseView) {
+  modifies c.shown, c.markedCurrent
+  ensure none: !c.hasEvidence ==> c.shown' == NoEvidence
+  ensure holds: (c.hasEvidence && c.found == Holding) ==> c.shown' == Holds
+  ensure violated: (c.hasEvidence && c.found == Violating) ==> c.shown' == Violated
+  ensure unproven: (c.hasEvidence && c.found == Undecided) ==> c.shown' == Unproven
+  ensure current: c.markedCurrent' == (c.hasEvidence && c.sameCommit)
+}
+example ShowClause "在更早的提交上通过" {
+  given:  { c.hasEvidence: true, c.found: Holding, c.sameCommit: false, c.shown: NoEvidence, c.markedCurrent: true }
+  expect: { c.shown': Holds, c.markedCurrent': false }
+}
+
+@source("PDR-024", section: "Decision 4")
+@tobe
+@doc("有违反就是违反；全部通过才是成立；其余是未证明")
+intent SummarizeRules(g: RuleGroup) {
+  modifies g.verdict
+  require counted: g.clauses > 0 && g.holding >= 0 && g.violated >= 0 && g.holding + g.violated <= g.clauses else reject
+  ensure violated: g.violated > 0 ==> g.verdict' == Violated
+  ensure holds: (g.violated == 0 && g.holding == g.clauses) ==> g.verdict' == Holds
+  ensure unproven: (g.violated == 0 && g.holding < g.clauses) ==> g.verdict' == Unproven
+}
+example SummarizeRules "五条里有一条没有证据" {
+  given:  { g.clauses: 5, g.holding: 4, g.violated: 0, g.verdict: NoEvidence }
+  expect: { g.verdict': Unproven }
+}
+
+@source("PDR-024", section: "Decision 2 / Decision 6")
+@tobe
+@doc("每条规则都出现：在承诺下，或在未归类里；读不了时说明原因，不显示空地图")
+intent PlaceRules(l: RuleList) {
+  modifies l.underPromise, l.unclassified
+  require readable: l.readable else reject
+  require counted: l.promised >= 0 && l.promised <= l.rules else reject
+  ensure promised: l.underPromise' == l.promised
+  ensure rest: l.unclassified' == l.rules - l.promised
+}
+example PlaceRules "七条规则里五条有承诺引用" {
+  given:  { l.readable: true, l.rules: 7, l.promised: 5, l.underPromise: 0, l.unclassified: 0 }
+  expect: { l.underPromise': 5, l.unclassified': 2 }
+}
+
+@source("PDR-024", section: "Decision 12")
+@tobe
+@doc("四组变化分别列全，不合成一个总数")
+intent GroupSpecChanges(c: ChangeList) {
+  modifies c.refusingShown, c.weakerShown, c.strongerShown, c.undeterminedShown
+  require counted: c.refusing >= 0 && c.weaker >= 0 && c.stronger >= 0 && c.undetermined >= 0 else reject
+  ensure refusing: c.refusingShown' == c.refusing
+  ensure weaker: c.weakerShown' == c.weaker
+  ensure stronger: c.strongerShown' == c.stronger
+  ensure undetermined: c.undeterminedShown' == c.undetermined
+}
+example GroupSpecChanges "一处前提变严，两处承诺增强" {
+  given:  { c.refusing: 1, c.weaker: 0, c.stronger: 2, c.undetermined: 0, c.refusingShown: 0, c.weakerShown: 0, c.strongerShown: 0, c.undeterminedShown: 0 }
+  expect: { c.refusingShown': 1, c.weakerShown': 0, c.strongerShown': 2, c.undeterminedShown': 0 }
+}
