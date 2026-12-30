@@ -7,5 +7,17 @@
     "SummarizeRules/holds",
     "SummarizeRules/unproven",
     "SummarizeRules/violated"
+  ],
+  "map::tests::a_finding_is_current_only_on_its_own_clean_commit": [
+    "ShowClause/current",
+    "ShowClause/holds",
+    "ShowClause/unproven",
+    "ShowClause/violated"
+  ],
+  "map::tests::every_group_lists_all_of_its_changes": [
+    "GroupSpecChanges/refusing",
+    "GroupSpecChanges/stronger",
+    "GroupSpecChanges/undetermined",
+    "GroupSpecChanges/weaker"
   ]
 }

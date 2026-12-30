@@ -99,10 +99,10 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/project/context"),
     ("GET", "/v1/context"),
     ("GET", "/v1/graph/tasks"),
-    ("GET", "/v1/graph/intents"),
+    ("GET", "/v1/views/products"),
+    ("GET", "/v1/products/{id}/map"),
     ("GET", "/v1/files/task"),
     ("GET", "/v1/files/intent"),
-    ("GET", "/v1/intent-ref"),
     ("POST", "/v1/telemetry/events"),
     ("GET", "/v1/telemetry/runs/{id}"),
     ("POST", "/v1/tools/{tool}"),
@@ -154,10 +154,7 @@ pub enum Read {
         product: Option<String>,
         mermaid: bool,
     },
-    IntentGraph {
-        product: String,
-        mermaid: bool,
-    },
+    ViewProducts,
     TaskFile {
         id: String,
         product: Option<String>,
@@ -165,10 +162,6 @@ pub enum Read {
     IntentFile {
         product: String,
         file: String,
-    },
-    IntentRef {
-        reference: String,
-        product: Option<String>,
     },
     TelemetryRun {
         run_id: String,
@@ -603,6 +596,9 @@ pub fn resolve(
             product: id.to_string(),
             sha: s(body, "sha"),
         }),
+        ("GET", ["v1", "products", id, "map"]) => C(Command::ProductMap {
+            product: Some(id.to_string()),
+        }),
         ("GET", ["v1", "products", id, "changes"]) => C(Command::ProductChanges {
             product: id.to_string(),
             base: q("base"),
@@ -622,11 +618,7 @@ pub fn resolve(
             product: q("product"),
             mermaid,
         }),
-        ("GET", ["v1", "graph", "intents"]) => R(Read::IntentGraph {
-            product: q("product")
-                .ok_or_else(|| bad_request("product", "query `product` is required"))?,
-            mermaid,
-        }),
+        ("GET", ["v1", "views", "products"]) => R(Read::ViewProducts),
         ("GET", ["v1", "files", "task"]) => R(Read::TaskFile {
             id: q("id").ok_or_else(|| bad_request("id", "query `id` is required"))?,
             product: q("product"),
@@ -635,10 +627,6 @@ pub fn resolve(
             product: q("product")
                 .ok_or_else(|| bad_request("product", "query `product` is required"))?,
             file: q("file").ok_or_else(|| bad_request("file", "query `file` is required"))?,
-        }),
-        ("GET", ["v1", "intent-ref"]) => R(Read::IntentRef {
-            reference: q("ref").ok_or_else(|| bad_request("ref", "query `ref` is required"))?,
-            product: q("product"),
         }),
         ("POST", ["v1", "telemetry", "events"]) => {
             let mut args: BTreeMap<String, String> = body
@@ -1090,6 +1078,15 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
             none(),
             json!({ "sha": sha }),
         ),
+        Command::ProductMap { product: Some(id) } => (
+            "GET",
+            format!("/v1/products/{}/map", enc(id)),
+            none(),
+            Value::Null,
+        ),
+        Command::ProductMap { product: None } => {
+            ("GET", "/v1/views/products".into(), none(), Value::Null)
+        }
         Command::ProductChanges {
             product,
             base,

@@ -70,6 +70,10 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/next.rs` | `popsicle next`：做这个、等谁、没有剩余工作 | implemented（PDR-023）|
 | `crates/cli-ux/src/topic_cli.rs` | `topic`、`issue depend`、`next`、`worktree` 命令与 `/v1/topics` 等端点的共同实现 | implemented（PDR-023）|
 | `crates/storage/src/worktrees.rs` | popsicle 建的 worktree 与唯一写入者（登记库格式 4） | implemented（PDR-023）|
+| `crates/cli-ux/src/product_map.rs` | 产品地图：`intent symbols` 与验收记录合成能力、承诺、规则、子句证据与生命周期 | implemented（PDR-024）|
+| `crates/cli-ux/src/spec_changes.rs` `groups` | 规格变更按影响分组，文字与网页共用 | implemented（PDR-024）|
+| `ui/src/pages/{ProductExplorerView,ProductMapView,LifecycleView,SpecChangesView}.tsx` | 产品卡片与表格、承诺与证据、状态、规格变更 | implemented（PDR-024）|
+| `ui/src/pages/{Topics,Machines,Packs}.tsx` | 议题与下一步、机器与队列、技能包 | implemented（PDR-024）|
 | `crates/cli-ux/src/check_reuse.rs` · `crates/cli-ux/src/gate.rs` `eval_check` | 门禁结果按提交复用：检查指纹、`scope` 单位、在全部 `runs/*.evidence.json` 里找可沿用的结果、按状态目录定位证据；执行前后核对 `HEAD` 与工作区；`environment` 输出或执行机器相同才沿用 | implemented（PDR-015、PDR-017）|
 | `crates/storage/src/machines.rs` | 机器登记库 `$POPSICLE_HOME/machines.db`：身份、资源观察、管理状态、项目关联；`refusals` 是唯一的可用判定 | implemented（ADR-044）|
 | `crates/cli-ux/src/machine.rs` | `popsicle machine …` 与 `/v1/machines` 的共同实现、JSON 与文字展示 | implemented（ADR-044）|

@@ -36,7 +36,7 @@ export function ProductHealthPanel({ health }: Props) {
           </span>
           {!expanded && (
             <span className="hidden text-[11px] normal-case sm:inline">
-              {health.task_count} tasks · {health.intent_block_count} intents
+              {health.task_count} tasks · {health.rule_count ?? "?"} 规则
             </span>
           )}
           {expanded ? (
@@ -53,7 +53,7 @@ export function ProductHealthPanel({ health }: Props) {
         >
           <div className="grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-4">
             <Stat label="Tasks" value={health.task_count} />
-            <Stat label="Intent blocks" value={health.intent_block_count} />
+            <Stat label="规则" value={health.rule_count ?? "?"} />
             <Stat
               label="未验证 task"
               value={health.unverified_tasks}
@@ -61,8 +61,8 @@ export function ProductHealthPanel({ health }: Props) {
             />
             <Stat
               label="断链引用"
-              value={health.broken_refs}
-              warn={health.broken_refs > 0}
+              value={health.broken_refs + health.unresolved_intents.length}
+              warn={health.broken_refs + health.unresolved_intents.length > 0}
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -104,7 +104,7 @@ function Stat({
   warn,
 }: {
   label: string;
-  value: number;
+  value: number | string;
   warn?: boolean;
 }) {
   return (

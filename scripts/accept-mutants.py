@@ -128,6 +128,36 @@ MUTANTS = {
         "",
         "topic", "CompleteMember/same_commit",
     ),
+    "no evidence looks like a pass": (
+        f"{CLI}/product_map.rs",
+        "return (Shown::NoEvidence, false);",
+        "return (Shown::Holds, false);",
+        "map", "ShowClause/none",
+    ),
+    "an old finding looks current": (
+        f"{CLI}/product_map.rs",
+        "    !dirty && !head.dirty && head.commit.as_deref() == Some(commit)",
+        "    let _ = (commit, dirty, head);\n    true",
+        "map", "ShowClause/current",
+    ),
+    "missing evidence is left out of the verdict": (
+        f"{CLI}/product_map.rs",
+        "n if of(Shown::Holds) == n => Some(Shown::Holds),",
+        "_ if of(Shown::Holds) > 0 => Some(Shown::Holds),",
+        "map", "SummarizeRules/unproven",
+    ),
+    "a rule without a promise is dropped": (
+        f"{CLI}/product_map.rs",
+        "            out.unclassified.push(id);",
+        "            let _ = id;",
+        "map", "PlaceRules/rest",
+    ),
+    "a refusal of old callers is not listed": (
+        f"{CLI}/spec_changes.rs",
+        'if matches!(&*pre_dir, "tighter" | "mixed") {',
+        'if matches!(&*pre_dir, "mixed") {',
+        "map", "GroupSpecChanges/refusing",
+    ),
 }
 
 

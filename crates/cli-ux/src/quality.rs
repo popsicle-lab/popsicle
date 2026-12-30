@@ -401,11 +401,12 @@ pub struct Baseline {
     pub file: FileClauses,
 }
 
-/// Per requirement file, the latest passed result of the check on an ancestor
-/// of HEAD. The run's own results are left out: a loss it introduced has to
-/// stay visible until the run is over.
-fn baselines(ctx: &GateContext, check: &str) -> BTreeMap<String, Baseline> {
-    let mut records: Vec<(String, CheckRecord)> = std::fs::read_dir(ctx.state_dir.join(RUNS_DIR))
+/// Results of executed checks with clauses, on HEAD or its ancestors: those of
+/// the nearest commit first, there the latest first (a failure before a pass
+/// of the same second). Verifying an old commit again, as another worktree
+/// may, does not hide what is known about a newer one.
+fn history(root: &Path, state: &Path) -> Vec<(String, CheckRecord)> {
+    let mut records: Vec<(String, CheckRecord)> = std::fs::read_dir(state.join(RUNS_DIR))
         .into_iter()
         .flatten()
         .flatten()
@@ -413,40 +414,82 @@ fn baselines(ctx: &GateContext, check: &str) -> BTreeMap<String, Baseline> {
         .filter_map(|e| std::fs::read_to_string(e.path()).ok())
         .filter(|text| text.contains("\"clauses\""))
         .filter_map(|text| serde_json::from_str::<RunEvidence>(&text).ok())
-        .filter(|run| run.run_id != ctx.run_id)
         .flat_map(|run| {
             let id = run.run_id;
             run.checks.into_iter().map(move |c| (id.clone(), c))
         })
-        .filter(|(_, c)| {
-            c.check == check && c.status == "passed" && !c.dirty && c.clauses.is_some()
-        })
+        .filter(|(_, c)| c.clauses.is_some())
         .collect();
-    records.sort_by_key(|(_, c)| std::cmp::Reverse(c.finished_at));
-    let mut ancestors: BTreeMap<String, bool> = BTreeMap::new();
+    if records.is_empty() {
+        return records;
+    }
+    let log = Command::new("git")
+        .args(["rev-list", "HEAD"])
+        .current_dir(root)
+        .output();
+    let log = log.map(|o| o.stdout).unwrap_or_default();
+    let log = String::from_utf8_lossy(&log);
+    let distance: BTreeMap<&str, usize> = log.lines().zip(0..).collect();
+    let of = |c: &CheckRecord| distance.get(c.commit.as_deref()?).copied();
+    records.retain(|(_, c)| of(c).is_some());
+    records.sort_by_key(|(_, c)| {
+        let latest = std::cmp::Reverse(c.finished_at);
+        (of(c), latest, c.status == "passed")
+    });
+    records
+}
+
+/// The last thing known about a requirement file.
+#[derive(Debug, Clone)]
+pub(crate) struct Recorded {
+    pub run_id: String,
+    pub check: String,
+    pub commit: String,
+    pub dirty: bool,
+    pub at: u64,
+    pub file: FileClauses,
+}
+
+/// Per requirement file, the latest acceptance on HEAD or an ancestor,
+/// whatever it came to.
+pub(crate) fn recorded(root: &Path, state: &Path) -> BTreeMap<String, Recorded> {
     let mut out = BTreeMap::new();
-    for (run_id, record) in records.into_iter().take(HISTORY) {
-        let Some(commit) = record.commit.clone() else {
-            continue;
-        };
-        let is_ancestor = *ancestors.entry(commit.clone()).or_insert_with(|| {
-            Command::new("git")
-                .args(["merge-base", "--is-ancestor", &commit, "HEAD"])
-                .current_dir(ctx.root)
-                .stderr(std::process::Stdio::null())
-                .status()
-                .is_ok_and(|s| s.success())
-        });
-        if !is_ancestor {
-            continue;
+    for (run_id, record) in history(root, state).into_iter().take(HISTORY) {
+        let found = clauses_at(root, state, &run_id, &record).map(|c| c.files);
+        for (file, clauses) in found.unwrap_or_default() {
+            out.entry(file).or_insert_with(|| Recorded {
+                run_id: run_id.clone(),
+                check: record.check.clone(),
+                commit: record.commit.clone().unwrap_or_default(),
+                dirty: record.dirty,
+                at: record.finished_at,
+                file: clauses,
+            });
         }
+    }
+    out
+}
+
+/// Per requirement file, the latest passed result of the check on an ancestor
+/// of HEAD. The run's own results are left out: a loss it introduced has to
+/// stay visible until the run is over.
+fn baselines(ctx: &GateContext, check: &str) -> BTreeMap<String, Baseline> {
+    let mut out = BTreeMap::new();
+    let usable = |run_id: &str, c: &CheckRecord| {
+        run_id != ctx.run_id && c.check == check && c.status == "passed" && !c.dirty
+    };
+    for (run_id, record) in history(ctx.root, ctx.state_dir)
+        .into_iter()
+        .filter(|(run_id, c)| usable(run_id, c))
+        .take(HISTORY)
+    {
         for (file, clauses) in clauses_of(ctx, &run_id, &record)
             .map(|c| c.files)
             .unwrap_or_default()
         {
             out.entry(file).or_insert_with(|| Baseline {
                 run_id: run_id.clone(),
-                commit: commit.clone(),
+                commit: record.commit.clone().unwrap_or_default(),
                 file: clauses,
             });
         }
@@ -458,18 +501,13 @@ fn baselines(ctx: &GateContext, check: &str) -> BTreeMap<String, Baseline> {
 /// then nothing counts as removed.
 fn requirements_of(root: &Path, file: &str) -> Option<BTreeSet<String>> {
     let (_, symbols) = crate::intent_cli::run_json(root, &["symbols", file]).ok()?;
-    let mut out = BTreeSet::new();
-    for intent in symbols["files"][0]["intents"].as_array()? {
-        let name = intent["name"].as_str()?;
-        out.insert(format!("{name}/frame"));
-        for i in 0..intent["examples"].as_u64().unwrap_or(0) {
-            out.insert(format!("{name}/example[{i}]"));
-        }
-        for clause in intent["clauses"].as_array().into_iter().flatten() {
-            out.extend(clause["id"].as_str().map(str::to_string));
-        }
-    }
-    Some(out)
+    let intents = symbols["files"][0]["intents"].as_array()?;
+    Some(
+        intents
+            .iter()
+            .flat_map(crate::product_map::clause_ids)
+            .collect(),
+    )
 }
 
 fn compare(ctx: &GateContext, check: &str, now: &Clauses) -> CoverageChange {

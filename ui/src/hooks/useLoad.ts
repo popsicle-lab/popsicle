@@ -1,0 +1,61 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { call } from "../lib/api";
+import { useRefresh } from "./useApi";
+
+/**
+ * GET `path`, again whenever the workspace changes and, for what is not in the
+ * workspace (machines, the queue), every `everyMs`. While a reload runs, the
+ * last answer stays on the page.
+ */
+export function useLoad<T>(path: string | null, everyMs?: number) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
+  const reload = useCallback(() => {
+    if (!path) return;
+    const mine = ++latest.current;
+    call<T>("GET", path)
+      .then((d) => {
+        if (mine !== latest.current) return;
+        setData(d);
+        setError(null);
+      })
+      .catch((e) => {
+        if (mine === latest.current) setError(e instanceof Error ? e.message : String(e));
+      });
+  }, [path]);
+  useEffect(() => {
+    setData(null);
+    setError(null);
+    reload();
+  }, [reload]);
+  useRefresh(reload);
+  useEffect(() => {
+    if (!everyMs) return;
+    const timer = window.setInterval(reload, everyMs);
+    return () => window.clearInterval(timer);
+  }, [reload, everyMs]);
+  return { data, error, reload };
+}
+
+/** Run a command; its refusal is shown, not swallowed. */
+export function useAction(done: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const act = useCallback(
+    async (method: string, path: string, body?: unknown) => {
+      setBusy(true);
+      setFailure(null);
+      try {
+        await call(method, path, body);
+      } catch (e) {
+        setFailure(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(false);
+        done();
+      }
+    },
+    [done]
+  );
+  return { act, busy, failure };
+}

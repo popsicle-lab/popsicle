@@ -150,6 +150,10 @@ pub enum Command {
     /// `product changes <product>`: requirement changes between two commits
     /// (PDR-018). Without `base`, since the run started or the branch forked;
     /// without `head`, up to the working tree.
+    /// `product map [<product>]` (PDR-024).
+    ProductMap {
+        product: Option<String>,
+    },
     ProductChanges {
         product: String,
         base: Option<String>,
@@ -445,6 +449,11 @@ pub trait CliDomain {
     ) -> Result<CommandResponse, CliError> {
         let _ = action;
         Err(not_workspace("pack"))
+    }
+    /// `product map [<product>]` (PDR-024).
+    fn product_map(&self, product: Option<&str>) -> Result<CommandResponse, CliError> {
+        let _ = product;
+        Err(not_workspace("product map"))
     }
     /// `product changes` (PDR-018).
     fn product_changes(
@@ -863,6 +872,19 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 sha: optional_flag_value(args, "--sha"),
             })
         }
+        "product" if args.get(1).map(String::as_str) == Some("map") => {
+            if let Some(extra) = args.get(3) {
+                return Err(CliError::actionable(
+                    "invalid-args",
+                    extra,
+                    "popsicle product map [<product>]",
+                    format!("product map takes one product, not `{extra}`"),
+                ));
+            }
+            Ok(Command::ProductMap {
+                product: args.get(2).cloned(),
+            })
+        }
         "product" if args.get(1).map(String::as_str) == Some("changes") => {
             let product = args
                 .get(2)
@@ -1259,6 +1281,7 @@ fn run_command_inner<D: CliDomain>(
         | Command::StageClaim { .. }
         | Command::StageRelease { .. } => domain.session_command(&command),
         Command::ProductPin { product, sha } => domain.pin_product(&product, sha.as_deref()),
+        Command::ProductMap { product } => domain.product_map(product.as_deref()),
         Command::ProductChanges {
             product,
             base,
@@ -1779,6 +1802,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "session end [--session <id>]",
     "pipeline claim --run <run_id> --stage <stage>",
     "product pin <product> [--sha <commit>]",
+    "product map [<product>]",
     "product changes <product> [--base <commit>] [--head <commit>] [--run <run_id>] [--lang en|zh-cn]",
     "context [--product <p>] [--format md|json]",
     "serve [--port <p>] [--open]",

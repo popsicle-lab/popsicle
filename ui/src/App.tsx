@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { FileText, Home as HomeIcon, LayoutList, Search, Settings, Workflow } from "lucide-react";
+import { Boxes, FileText, Home as HomeIcon, Layers, LayoutList, Search, Server, Settings, Workflow } from "lucide-react";
 import { LocaleProvider, normalizeLocale, type Locale } from "./i18n/LocaleContext";
 import { useT } from "./i18n/t";
 import { call, currentProject, reconnectChanges, setCurrentProject } from "./lib/api";
@@ -18,6 +18,9 @@ import { TaskDetailPage } from "./pages/TaskDetailPage";
 import { IntentDetailPage } from "./pages/IntentDetailPage";
 import { DocumentView } from "./pages/DocumentView";
 import { SettingsView } from "./pages/SettingsView";
+import { Topics } from "./pages/Topics";
+import { Machines } from "./pages/Machines";
+import { Packs } from "./pages/Packs";
 
 export type { Page } from "./app/router";
 
@@ -93,7 +96,10 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
     { id: "home", label: t("首页", "Home"), icon: HomeIcon, page: { kind: "home" }, badge: inboxCount },
     { id: "runs", label: "Runs", icon: Workflow, page: { kind: "runs" } },
     { id: "issues", label: "Issues", icon: LayoutList, page: { kind: "issues" } },
-    { id: "specs", label: t("规约", "Specs"), icon: FileText, page: { kind: "products" } },
+    { id: "topics", label: t("议题", "Topics"), icon: Layers, page: { kind: "topics" } },
+    { id: "specs", label: t("产品", "Products"), icon: FileText, page: { kind: "products" } },
+    { id: "machines", label: t("机器与队列", "Machines"), icon: Server, page: { kind: "machines" } },
+    { id: "packs", label: t("技能包", "Packs"), icon: Boxes, page: { kind: "packs" } },
     { id: "settings", label: t("设置", "Settings"), icon: Settings, page: { kind: "settings" } },
   ];
   const active = section(page);
@@ -183,14 +189,19 @@ function PageView({
           product={page.product}
           tab={page.tab}
           taskId={page.taskId}
-          intentFile={page.intentFile}
-          intentBlock={page.intentBlock}
+          rule={page.rule}
         />
       );
     case "task":
       return <TaskDetailPage product={page.product} taskId={page.taskId} returnTo={page.returnTo} setPage={navigate} />;
     case "intent":
       return <IntentDetailPage product={page.product} file={page.file} block={page.block} returnTo={page.returnTo} setPage={navigate} />;
+    case "topics":
+      return <Topics selected={page.topic} navigate={navigate} />;
+    case "machines":
+      return <Machines navigate={navigate} />;
+    case "packs":
+      return <Packs />;
     case "settings":
       return <SettingsView />;
   }

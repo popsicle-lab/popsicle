@@ -214,32 +214,39 @@ pub struct Groups {
     pub other: Vec<Change>,
 }
 
-pub fn groups(_artifact: &Value, _language: AgentLanguage) -> Groups {
-    Groups::default()
+impl Groups {
+    fn operations(&self) -> usize {
+        [
+            &self.refuses,
+            &self.weaker,
+            &self.undetermined,
+            &self.accepts,
+            &self.stronger,
+        ]
+        .iter()
+        .map(|g| g.len())
+        .sum()
+    }
 }
 
-/// The comparison as Markdown. `from` and `to` name the compared versions;
-/// `to: None` is the working tree.
-pub fn markdown(
-    artifact: &Value,
-    product: &str,
-    from: &str,
-    to: Option<&str>,
-    language: AgentLanguage,
-) -> String {
+/// `cli-ux/map#GroupSpecChanges`: a change can be in several groups, and
+/// every change is in one.
+pub fn groups(artifact: &Value, language: AgentLanguage) -> Groups {
     let w = Words(language == AgentLanguage::ZhCn);
     let diff = &artifact["diff"];
     let changes: Vec<&Value> = diff["changes"].as_array().into_iter().flatten().collect();
-    let mut refuses = Vec::new();
-    let mut weaker = Vec::new();
-    let mut unknown = Vec::new();
-    let mut accepts = Vec::new();
-    let mut stronger = Vec::new();
-    let mut reworded = Vec::new();
-    let mut other = Vec::new();
+    let mut out = Groups::default();
 
     for c in &changes {
-        let name = format!("`{}`", c["name"].as_str().unwrap_or("?"));
+        let entry = |text: String| Change {
+            name: c["name"].as_str().unwrap_or("?").into(),
+            file: c["file"].as_str().unwrap_or_default().into(),
+            text,
+            goals: strings(&c["goals"])
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+        };
         if !is_operation(c) {
             let what = match c["kind"].as_str() {
                 Some("added") => w.pick("added", "新增"),
@@ -256,27 +263,29 @@ pub fn markdown(
             } else {
                 format!(": {}", details.join("; "))
             };
-            other.push(format!(
-                "{} {name} {what}{details}",
+            out.other.push(entry(format!(
+                "{what} {}{details}",
                 c["decl_kind"].as_str().unwrap_or("?")
-            ));
+            )));
             continue;
         }
         match c["kind"].as_str() {
             Some("added") => {
-                stronger.push(format!("{name}: {}", w.pick("new rule", "新增规则")));
+                out.stronger
+                    .push(entry(w.pick("new rule", "新增规则").into()));
                 continue;
             }
             Some("removed") => {
-                weaker.push(format!("{name}: {}", w.pick("rule removed", "规则已删除")));
+                out.weaker
+                    .push(entry(w.pick("rule removed", "规则已删除").into()));
                 continue;
             }
             _ => {}
         }
         let (pre, post) = (&c["precondition"], &c["postcondition"]);
         let with_example = |text: &str, states: &Value| match example(states) {
-            Some(e) => format!("{name}: {text}, {} {e}", w.pick("e.g.", "例如")),
-            None => format!("{name}: {text}"),
+            Some(e) => format!("{text}, {} {e}", w.pick("e.g.", "例如")),
+            None => text.to_string(),
         };
         let undetermined = |part: &Value, what: &str| {
             let reason = &part["reason"];
@@ -284,11 +293,11 @@ pub fn markdown(
                 .as_str()
                 .map_or(String::new(), |m| format!(" ({m})"));
             format!(
-                "{name}: {what} — {}{detail}",
+                "{what} — {}{detail}",
                 w.reason(reason["code"].as_str().unwrap_or_default())
             )
         };
-        let listed = refuses.len() + weaker.len() + unknown.len() + accepts.len() + stronger.len();
+        let listed = out.operations();
         let direction = |part: &Value| {
             part["direction"]
                 .as_str()
@@ -298,19 +307,23 @@ pub fn markdown(
         let (pre_dir, post_dir) = (direction(pre), direction(post));
         if matches!(&*pre_dir, "tighter" | "mixed") {
             let text = w.pick("no longer accepts some calls", "不再接受一部分调用");
-            refuses.push(with_example(text, &pre["excluded"]));
+            out.refuses
+                .push(entry(with_example(text, &pre["excluded"])));
         }
         if matches!(&*pre_dir, "looser" | "mixed") {
             let text = w.pick("accepts more calls", "接受更多调用");
-            accepts.push(with_example(text, &pre["admitted"]));
+            out.accepts
+                .push(entry(with_example(text, &pre["admitted"])));
         }
         if matches!(&*post_dir, "weaker" | "mixed") {
             let text = w.pick("allows outcomes it ruled out", "允许原来不允许的结果");
-            weaker.push(with_example(text, &post["admitted"]));
+            out.weaker
+                .push(entry(with_example(text, &post["admitted"])));
         }
         if matches!(&*post_dir, "stronger" | "mixed") {
             let text = w.pick("rules out outcomes it allowed", "不再允许一部分结果");
-            stronger.push(with_example(text, &post["excluded"]));
+            out.stronger
+                .push(entry(with_example(text, &post["excluded"])));
         }
         for (dir, part, what) in [
             (&pre_dir, pre, w.pick("precondition", "前提")),
@@ -326,7 +339,7 @@ pub fn markdown(
                 "mixed",
             ];
             if !known.contains(&dir.as_str()) {
-                unknown.push(undetermined(part, what));
+                out.undetermined.push(entry(undetermined(part, what)));
             }
         }
         let ids = |v: &Value| {
@@ -339,17 +352,17 @@ pub fn markdown(
         for (key, list, text) in [
             (
                 "removed",
-                &mut weaker,
+                &mut out.weaker,
                 w.pick("no longer has to be refused", "不再要求拒绝"),
             ),
             (
                 "added",
-                &mut stronger,
+                &mut out.stronger,
                 w.pick("now has to be refused", "现在要求拒绝"),
             ),
         ] {
             if !strings(&c["reject"][key]).is_empty() {
-                list.push(format!("{name}: {} {text}", ids(&c["reject"][key])));
+                list.push(entry(format!("{} {text}", ids(&c["reject"][key]))));
             }
         }
         let free = &c["frame"]["unconstrained"];
@@ -358,13 +371,28 @@ pub fn markdown(
                 "may now be changed, and nothing says how",
                 "现在可以改动，且没有规则约束改成什么",
             );
-            weaker.push(format!("{name}: {} {text}", ids(free)));
+            out.weaker.push(entry(format!("{} {text}", ids(free))));
         }
-        let now = refuses.len() + weaker.len() + unknown.len() + accepts.len() + stronger.len();
+        let now = out.operations();
         if now == listed {
-            reworded.push(name);
+            out.reworded.push(entry(String::new()));
         }
     }
+    out
+}
+
+/// The comparison as Markdown. `from` and `to` name the compared versions;
+/// `to: None` is the working tree.
+pub fn markdown(
+    artifact: &Value,
+    product: &str,
+    from: &str,
+    to: Option<&str>,
+    language: AgentLanguage,
+) -> String {
+    let w = Words(language == AgentLanguage::ZhCn);
+    let diff = &artifact["diff"];
+    let groups = groups(artifact, language);
 
     let mut out = format!(
         "## {}`{product}`\n\n`{from}` → {}\n",
@@ -374,7 +402,7 @@ pub fn markdown(
             |to| format!("`{to}`")
         )
     );
-    if changes.is_empty() {
+    if diff["changes"].as_array().is_none_or(Vec::is_empty) {
         let _ = writeln!(out, "\n{}", w.pick("No changes.", "没有变化。"));
     }
     let goals = strings(&artifact["affected_goals"]);
@@ -394,22 +422,41 @@ pub fn markdown(
             }
         }
     };
+    let lines = |changes: &[Change]| -> Vec<String> {
+        let line = |c: &Change| match c.text.as_str() {
+            "" => format!("`{}`", c.name),
+            text => format!("`{}`: {text}", c.name),
+        };
+        changes.iter().map(line).collect()
+    };
     section(
         w.pick(
             "May refuse calls that used to succeed",
             "可能拒绝原来接受的调用",
         ),
-        &refuses,
+        &lines(&groups.refuses),
     );
-    section(w.pick("Promises less", "保证减弱"), &weaker);
-    section(w.pick("Could not be determined", "判断不了"), &unknown);
-    section(w.pick("Accepts more", "接受范围变大"), &accepts);
-    section(w.pick("Promises more", "保证增强"), &stronger);
+    section(w.pick("Promises less", "保证减弱"), &lines(&groups.weaker));
+    section(
+        w.pick("Could not be determined", "判断不了"),
+        &lines(&groups.undetermined),
+    );
+    section(
+        w.pick("Accepts more", "接受范围变大"),
+        &lines(&groups.accepts),
+    );
+    section(
+        w.pick("Promises more", "保证增强"),
+        &lines(&groups.stronger),
+    );
     section(
         w.pick("Reworded, same meaning", "只换写法，含义没变"),
-        &reworded,
+        &lines(&groups.reworded),
     );
-    section(w.pick("Other declarations", "其他声明"), &other);
+    section(
+        w.pick("Other declarations", "其他声明"),
+        &lines(&groups.other),
+    );
     let renames: Vec<String> = diff["assumed_renames"]
         .as_array()
         .into_iter()

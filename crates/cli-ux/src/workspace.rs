@@ -2228,6 +2228,36 @@ impl LocalWorkspace {
         Ok(Promotion::Clear)
     }
 
+    /// The groups of a comparison, each change with what was last found for
+    /// its rule.
+    fn change_groups(
+        &self,
+        product: &str,
+        artifact: &serde_json::Value,
+        language: crate::project_config::AgentLanguage,
+    ) -> Result<String, WorkspaceError> {
+        let root = &self.workspace.root;
+        // A product that is gone now has no findings to show.
+        let found =
+            crate::product_map::verdicts(root, &self.workspace.state, product).unwrap_or_default();
+        let groups = crate::spec_changes::groups(artifact, language);
+        let mut groups = serde_json::to_value(groups).map_err(io_err)?;
+        for list in groups
+            .as_object_mut()
+            .into_iter()
+            .flat_map(|g| g.values_mut())
+        {
+            for change in list.as_array_mut().into_iter().flatten() {
+                let text = |k: &str| change[k].as_str().unwrap_or_default().to_string();
+                change["evidence"] = found
+                    .get(&(text("file"), text("name")))
+                    .cloned()
+                    .unwrap_or_default();
+            }
+        }
+        Ok(groups.to_string())
+    }
+
     /// `product changes`: the requirement changes of `product` from `base`
     /// (default: where the run started, else where the branch left the remote
     /// default branch) to `head` (default: the working tree). With a run, the
@@ -2292,6 +2322,10 @@ impl LocalWorkspace {
             ("base".into(), base),
             ("tool".into(), crate::intent_artifacts::tool_of(&artifact)),
             ("impact".into(), artifact.to_string()),
+            (
+                "groups".into(),
+                self.change_groups(&product, &artifact, language)?,
+            ),
         ]);
         if let Some(head) = head {
             fields.insert("head".into(), head);
@@ -3743,6 +3777,9 @@ pub(crate) fn ws_err(e: storage::WorkspaceError) -> crate::CliError {
             ),
         );
     }
+    if let Some(message) = msg.strip_prefix("invalid state: product-map:") {
+        return crate::CliError::actionable("intent", "product map", "popsicle doctor", message);
+    }
     if let Some(rest) = msg.strip_prefix("invalid state: joint-wait:") {
         let mut parts = rest.splitn(3, ':');
         let (stage, topic) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
@@ -4235,6 +4272,34 @@ impl crate::CliDomain for WorkspaceDomain {
             self.store.get_issue(key).map_err(ws_err)?;
         }
         packs::run(action, Some(&self.store.workspace)).map_err(ws_err)
+    }
+
+    fn product_map(
+        &self,
+        product: Option<&str>,
+    ) -> Result<crate::CommandResponse, crate::CliError> {
+        let (root, state) = (&self.store.workspace.root, &self.store.workspace.state);
+        let (key, value, next) = match product {
+            Some(product) => {
+                let product =
+                    crate::workspace_readers::resolve_product_id(root, product).map_err(ws_err)?;
+                let map = crate::product_map::map(root, state, &product).map_err(ws_err)?;
+                ("map", map, format!("popsicle product changes {product}"))
+            }
+            None => {
+                let all = crate::product_map::overview(root, state).map_err(ws_err)?;
+                (
+                    "products",
+                    all.into(),
+                    "popsicle product map <product>".into(),
+                )
+            }
+        };
+        Ok(crate::CommandResponse {
+            status: "ok",
+            next_step: Some(next),
+            fields: BTreeMap::from([(key.into(), value.to_string())]),
+        })
     }
 
     fn product_changes(

@@ -1,0 +1,1011 @@
+{
+  "kind": "intent.symbols",
+  "schema_version": 1,
+  "tool": {
+    "name": "intent",
+    "version": "0.5.0",
+    "commit": "7428d10"
+  },
+  "mode": "program",
+  "root": "products/flow/intents",
+  "product": null,
+  "lifecycles": [
+    {
+      "id": "Mirror.state",
+      "entity": {
+        "name": "Mirror",
+        "file": "products/flow/intents/shipments.intent"
+      },
+      "field": "state",
+      "enum": {
+        "name": "ParcelState",
+        "file": "products/flow/intents/shipments.intent"
+      },
+      "states": [
+        {
+          "name": "Packed",
+          "initial": true,
+          "terminal": false,
+          "reachable": true
+        },
+        {
+          "name": "Moving",
+          "initial": false,
+          "terminal": false,
+          "reachable": null
+        },
+        {
+          "name": "Delivered",
+          "initial": false,
+          "terminal": null,
+          "reachable": null
+        }
+      ],
+      "initial": {
+        "states": [
+          "Packed"
+        ],
+        "basis": "declared"
+      },
+      "terminal": {
+        "states": [],
+        "basis": "none"
+      },
+      "transitions": [
+        {
+          "kind": "undetermined",
+          "from": "Packed",
+          "to": null,
+          "operation": "Sync",
+          "lifecycle": "current",
+          "file": "products/flow/intents/shipments.intent",
+          "line": 18,
+          "path": "m.state",
+          "condition": null,
+          "clauses": {
+            "source": [
+              "Sync/require[0]"
+            ],
+            "target": [
+              "Sync/ensure[0]"
+            ],
+            "guards": []
+          },
+          "reason": "the new state is given by an expression, not by name"
+        },
+        {
+          "kind": "undetermined",
+          "from": "Moving",
+          "to": null,
+          "operation": "Sync",
+          "lifecycle": "current",
+          "file": "products/flow/intents/shipments.intent",
+          "line": 18,
+          "path": "m.state",
+          "condition": null,
+          "clauses": {
+            "source": [
+              "Sync/require[0]"
+            ],
+            "target": [
+              "Sync/ensure[0]"
+            ],
+            "guards": []
+          },
+          "reason": "the new state is given by an expression, not by name"
+        }
+      ]
+    },
+    {
+      "id": "Parcel.state",
+      "entity": {
+        "name": "Parcel",
+        "file": "products/flow/intents/shipments.intent"
+      },
+      "field": "state",
+      "enum": {
+        "name": "ParcelState",
+        "file": "products/flow/intents/shipments.intent"
+      },
+      "states": [
+        {
+          "name": "Packed",
+          "initial": true,
+          "terminal": false,
+          "reachable": true
+        },
+        {
+          "name": "Moving",
+          "initial": false,
+          "terminal": false,
+          "reachable": true
+        },
+        {
+          "name": "Delivered",
+          "initial": false,
+          "terminal": true,
+          "reachable": true
+        }
+      ],
+      "initial": {
+        "states": [
+          "Packed"
+        ],
+        "basis": "declared"
+      },
+      "terminal": {
+        "states": [
+          "Delivered"
+        ],
+        "basis": "derived"
+      },
+      "transitions": [
+        {
+          "kind": "move",
+          "from": "Packed",
+          "to": "Moving",
+          "operation": "Depart",
+          "lifecycle": "current",
+          "file": "products/flow/intents/shipments.intent",
+          "line": 8,
+          "path": "p.state",
+          "condition": null,
+          "clauses": {
+            "source": [
+              "Depart/require[0]"
+            ],
+            "target": [
+              "Depart/ensure[0]"
+            ],
+            "guards": []
+          },
+          "reason": null
+        },
+        {
+          "kind": "move",
+          "from": "Moving",
+          "to": "Delivered",
+          "operation": "Deliver",
+          "lifecycle": "current",
+          "file": "products/flow/intents/shipments.intent",
+          "line": 13,
+          "path": "p.state",
+          "condition": null,
+          "clauses": {
+            "source": [
+              "Deliver/require[0]"
+            ],
+            "target": [
+              "Deliver/ensure[0]"
+            ],
+            "guards": []
+          },
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "Return.state",
+      "entity": {
+        "name": "Return",
+        "file": "products/flow/intents/shipments.intent"
+      },
+      "field": "state",
+      "enum": {
+        "name": "ReturnState",
+        "file": "products/flow/intents/shipments.intent"
+      },
+      "states": [
+        {
+          "name": "Requested",
+          "initial": null,
+          "terminal": false,
+          "reachable": null
+        },
+        {
+          "name": "Received",
+          "initial": null,
+          "terminal": true,
+          "reachable": null
+        }
+      ],
+      "initial": {
+        "states": [],
+        "basis": "none"
+      },
+      "terminal": {
+        "states": [
+          "Received"
+        ],
+        "basis": "derived"
+      },
+      "transitions": [
+        {
+          "kind": "move",
+          "from": "Requested",
+          "to": "Received",
+          "operation": "Receive",
+          "lifecycle": "current",
+          "file": "products/flow/intents/shipments.intent",
+          "line": 28,
+          "path": "r.state",
+          "condition": null,
+          "clauses": {
+            "source": [
+              "Receive/require[0]"
+            ],
+            "target": [
+              "Receive/ensure[0]"
+            ],
+            "guards": []
+          },
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "Ticket.status",
+      "entity": {
+        "name": "Ticket",
+        "file": "products/flow/intents/tickets.intent"
+      },
+      "field": "status",
+      "enum": {
+        "name": "Status",
+        "file": "products/flow/intents/tickets.intent"
+      },
+      "states": [
+        {
+          "name": "Pending",
+          "initial": true,
+          "terminal": false,
+          "reachable": true
+        },
+        {
+          "name": "Active",
+          "initial": false,
+          "terminal": false,
+          "reachable": true
+        },
+        {
+          "name": "Closed",
+          "initial": false,
+          "terminal": false,
+          "reachable": true
+        },
+        {
+          "name": "Archived",
+          "initial": false,
+          "terminal": null,
+          "reachable": null
+        }
+      ],
+      "initial": {
+        "states": [
+          "Pending"
+        ],
+        "basis": "derived"
+      },
+      "terminal": {
+        "states": [],
+        "basis": "none"
+      },
+      "transitions": [
+        {
+          "kind": "entry",
+          "from": null,
+          "to": "Pending",
+          "operation": "Submit",
+          "lifecycle": "tobe",
+          "file": "products/flow/intents/tickets.intent",
+          "line": 8,
+          "path": "t.status",
+          "condition": null,
+          "clauses": {
+            "source": [],
+            "target": [
+              "Submit/pending"
+            ],
+            "guards": []
+          },
+          "reason": "no require names a source state: the operation creates the entity, or applies in every state"
+        },
+        {
+          "kind": "undetermined",
+          "from": null,
+          "to": "Archived",
+          "operation": "Archive",
+          "lifecycle": "current",
+          "file": "products/flow/intents/tickets.intent",
+          "line": 30,
+          "path": "t.status",
+          "condition": null,
+          "clauses": {
+            "source": [
+              "Archive/old"
+            ],
+            "target": [
+              "Archive/archived"
+            ],
+            "guards": []
+          },
+          "reason": "a require mentions the state together with other conditions, so it does not name the states the operation starts from; it names Closed"
+        },
+        {
+          "kind": "move",
+          "from": "Pending",
+          "to": "Active",
+          "operation": "Assign",
+          "lifecycle": "current",
+          "file": "products/flow/intents/tickets.intent",
+          "line": 12,
+          "path": "t.status",
+          "condition": null,
+          "clauses": {
+            "source": [
+              "Assign/waiting"
+            ],
+            "target": [
+              "Assign/active"
+            ],
+            "guards": []
+          },
+          "reason": null
+        },
+        {
+          "kind": "move",
+          "from": "Pending",
+          "to": "Closed",
+          "operation": "Close",
+          "lifecycle": "current",
+          "file": "products/flow/intents/tickets.intent",
+          "line": 17,
+          "path": "t.status",
+          "condition": null,
+          "clauses": {
+            "source": [
+              "Close/open"
+            ],
+            "target": [
+              "Close/closed"
+            ],
+            "guards": [
+              "Close/settled"
+            ]
+          },
+          "reason": null
+        },
+        {
+          "kind": "stay",
+          "from": "Active",
+          "to": "Active",
+          "operation": "CustomerReply",
+          "lifecycle": "current",
+          "file": "products/flow/intents/tickets.intent",
+          "line": 23,
+          "path": "t.status",
+          "condition": null,
+          "clauses": {
+            "source": [
+              "CustomerReply/shown"
+            ],
+            "target": [
+              "CustomerReply/stays"
+            ],
+            "guards": []
+          },
+          "reason": null
+        },
+        {
+          "kind": "move",
+          "from": "Active",
+          "to": "Closed",
+          "operation": "Close",
+          "lifecycle": "current",
+          "file": "products/flow/intents/tickets.intent",
+          "line": 17,
+          "path": "t.status",
+          "condition": null,
+          "clauses": {
+            "source": [
+              "Close/open"
+            ],
+            "target": [
+              "Close/closed"
+            ],
+            "guards": [
+              "Close/settled"
+            ]
+          },
+          "reason": null
+        },
+        {
+          "kind": "move",
+          "from": "Closed",
+          "to": "Active",
+          "operation": "CustomerReply",
+          "lifecycle": "current",
+          "file": "products/flow/intents/tickets.intent",
+          "line": 23,
+          "path": "t.status",
+          "condition": null,
+          "clauses": {
+            "source": [
+              "CustomerReply/shown"
+            ],
+            "target": [
+              "CustomerReply/reopened"
+            ],
+            "guards": []
+          },
+          "reason": null
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "file": "products/flow/intents/shipments.intent",
+      "imports": [],
+      "types": [
+        {
+          "name": "Parcel",
+          "line": 5,
+          "annotations": [],
+          "concept": null,
+          "fields": [
+            {
+              "type": "ParcelState",
+              "declared_in": {
+                "file": "products/flow/intents/shipments.intent",
+                "name": "ParcelState"
+              },
+              "name": "state"
+            }
+          ]
+        },
+        {
+          "name": "Mirror",
+          "line": 6,
+          "annotations": [],
+          "concept": null,
+          "fields": [
+            {
+              "type": "ParcelState",
+              "declared_in": {
+                "file": "products/flow/intents/shipments.intent",
+                "name": "ParcelState"
+              },
+              "name": "state"
+            }
+          ]
+        },
+        {
+          "name": "Return",
+          "line": 26,
+          "annotations": [],
+          "concept": null,
+          "fields": [
+            {
+              "type": "ReturnState",
+              "declared_in": {
+                "file": "products/flow/intents/shipments.intent",
+                "name": "ReturnState"
+              },
+              "name": "state"
+            }
+          ]
+        }
+      ],
+      "enums": [
+        {
+          "name": "ParcelState",
+          "line": 4,
+          "annotations": [
+            {
+              "name": "lifecycle",
+              "args": [
+                {
+                  "initial": "Packed"
+                }
+              ]
+            }
+          ],
+          "concept": null,
+          "lifecycle": true,
+          "variants": [
+            "Packed",
+            "Moving",
+            "Delivered"
+          ]
+        },
+        {
+          "name": "ReturnState",
+          "line": 25,
+          "annotations": [
+            {
+              "name": "lifecycle",
+              "args": []
+            }
+          ],
+          "concept": null,
+          "lifecycle": true,
+          "variants": [
+            "Requested",
+            "Received"
+          ]
+        }
+      ],
+      "functions": [],
+      "intents": [
+        {
+          "name": "Depart",
+          "line": 8,
+          "lifecycle": "current",
+          "annotations": [],
+          "params": [
+            {
+              "type": "Parcel",
+              "declared_in": {
+                "file": "products/flow/intents/shipments.intent",
+                "name": "Parcel"
+              },
+              "name": "p"
+            }
+          ],
+          "modifies": null,
+          "clauses": [
+            {
+              "id": "Depart/require[0]",
+              "line": 9,
+              "kind": "require",
+              "label": null,
+              "else_reject": false,
+              "executability": "machine",
+              "text": "(p.state == Packed)",
+              "written": "p.state == Packed"
+            },
+            {
+              "id": "Depart/ensure[0]",
+              "line": 10,
+              "kind": "ensure",
+              "label": null,
+              "else_reject": false,
+              "executability": "machine",
+              "text": "(p.state' == Moving)",
+              "written": "p.state' == Moving"
+            }
+          ],
+          "examples": 0
+        },
+        {
+          "name": "Deliver",
+          "line": 13,
+          "lifecycle": "current",
+          "annotations": [],
+          "params": [
+            {
+              "type": "Parcel",
+              "declared_in": {
+                "file": "products/flow/intents/shipments.intent",
+                "name": "Parcel"
+              },
+              "name": "p"
+            }
+          ],
+          "modifies": null,
+          "clauses": [
+            {
+              "id": "Deliver/require[0]",
+              "line": 14,
+              "kind": "require",
+              "label": null,
+              "else_reject": false,
+              "executability": "machine",
+              "text": "(p.state == Moving)",
+              "written": "p.state == Moving"
+            },
+            {
+              "id": "Deliver/ensure[0]",
+              "line": 15,
+              "kind": "ensure",
+              "label": null,
+              "else_reject": false,
+              "executability": "machine",
+              "text": "(p.state' == Delivered)",
+              "written": "p.state' == Delivered"
+            }
+          ],
+          "examples": 0
+        },
+        {
+          "name": "Sync",
+          "line": 18,
+          "lifecycle": "current",
+          "annotations": [],
+          "params": [
+            {
+              "type": "Mirror",
+              "declared_in": {
+                "file": "products/flow/intents/shipments.intent",
+                "name": "Mirror"
+              },
+              "name": "m"
+            },
+            {
+              "type": "Parcel",
+              "declared_in": {
+                "file": "products/flow/intents/shipments.intent",
+                "name": "Parcel"
+              },
+              "name": "p"
+            }
+          ],
+          "modifies": [
+            "m.state"
+          ],
+          "clauses": [
+            {
+              "id": "Sync/require[0]",
+              "line": 20,
+              "kind": "require",
+              "label": null,
+              "else_reject": false,
+              "executability": "machine",
+              "text": "(m.state != Delivered)",
+              "written": "m.state != Delivered"
+            },
+            {
+              "id": "Sync/ensure[0]",
+              "line": 21,
+              "kind": "ensure",
+              "label": null,
+              "else_reject": false,
+              "executability": "machine",
+              "text": "(m.state' == p.state)",
+              "written": "m.state' == p.state"
+            }
+          ],
+          "examples": 0
+        },
+        {
+          "name": "Receive",
+          "line": 28,
+          "lifecycle": "current",
+          "annotations": [],
+          "params": [
+            {
+              "type": "Return",
+              "declared_in": {
+                "file": "products/flow/intents/shipments.intent",
+                "name": "Return"
+              },
+              "name": "r"
+            }
+          ],
+          "modifies": null,
+          "clauses": [
+            {
+              "id": "Receive/require[0]",
+              "line": 29,
+              "kind": "require",
+              "label": null,
+              "else_reject": false,
+              "executability": "machine",
+              "text": "(r.state == Requested)",
+              "written": "r.state == Requested"
+            },
+            {
+              "id": "Receive/ensure[0]",
+              "line": 30,
+              "kind": "ensure",
+              "label": null,
+              "else_reject": false,
+              "executability": "machine",
+              "text": "(r.state' == Received)",
+              "written": "r.state' == Received"
+            }
+          ],
+          "examples": 0
+        }
+      ],
+      "safeties": [],
+      "theorems": [],
+      "axioms": [],
+      "goals": [],
+      "examples": [],
+      "errors": []
+    },
+    {
+      "file": "products/flow/intents/tickets.intent",
+      "imports": [],
+      "types": [
+        {
+          "name": "Ticket",
+          "line": 5,
+          "annotations": [],
+          "concept": null,
+          "fields": [
+            {
+              "type": "Status",
+              "declared_in": {
+                "file": "products/flow/intents/tickets.intent",
+                "name": "Status"
+              },
+              "name": "status"
+            },
+            {
+              "type": "Bool",
+              "declared_in": null,
+              "name": "refunded"
+            },
+            {
+              "type": "Bool",
+              "declared_in": null,
+              "name": "stale"
+            },
+            {
+              "type": "Int",
+              "declared_in": null,
+              "name": "notes"
+            }
+          ]
+        }
+      ],
+      "enums": [
+        {
+          "name": "Status",
+          "line": 3,
+          "annotations": [
+            {
+              "name": "lifecycle",
+              "args": []
+            }
+          ],
+          "concept": null,
+          "lifecycle": true,
+          "variants": [
+            "Pending",
+            "Active",
+            "Closed",
+            "Archived"
+          ]
+        }
+      ],
+      "functions": [],
+      "intents": [
+        {
+          "name": "Submit",
+          "line": 8,
+          "lifecycle": "tobe",
+          "annotations": [
+            {
+              "name": "tobe",
+              "args": []
+            }
+          ],
+          "params": [
+            {
+              "type": "Ticket",
+              "declared_in": {
+                "file": "products/flow/intents/tickets.intent",
+                "name": "Ticket"
+              },
+              "name": "t"
+            }
+          ],
+          "modifies": null,
+          "clauses": [
+            {
+              "id": "Submit/pending",
+              "line": 9,
+              "kind": "ensure",
+              "label": "pending",
+              "else_reject": false,
+              "executability": "machine",
+              "text": "(t.status' == Pending)",
+              "written": "t.status' == Pending"
+            }
+          ],
+          "examples": 0
+        },
+        {
+          "name": "Assign",
+          "line": 12,
+          "lifecycle": "current",
+          "annotations": [],
+          "params": [
+            {
+              "type": "Ticket",
+              "declared_in": {
+                "file": "products/flow/intents/tickets.intent",
+                "name": "Ticket"
+              },
+              "name": "t"
+            }
+          ],
+          "modifies": null,
+          "clauses": [
+            {
+              "id": "Assign/waiting",
+              "line": 13,
+              "kind": "require",
+              "label": "waiting",
+              "else_reject": true,
+              "executability": "machine",
+              "text": "(t.status == Pending)",
+              "written": "t.status == Pending"
+            },
+            {
+              "id": "Assign/active",
+              "line": 14,
+              "kind": "ensure",
+              "label": "active",
+              "else_reject": false,
+              "executability": "machine",
+              "text": "(t.status' == Active)",
+              "written": "t.status' == Active"
+            }
+          ],
+          "examples": 0
+        },
+        {
+          "name": "Close",
+          "line": 17,
+          "lifecycle": "current",
+          "annotations": [],
+          "params": [
+            {
+              "type": "Ticket",
+              "declared_in": {
+                "file": "products/flow/intents/tickets.intent",
+                "name": "Ticket"
+              },
+              "name": "t"
+            }
+          ],
+          "modifies": null,
+          "clauses": [
+            {
+              "id": "Close/open",
+              "line": 18,
+              "kind": "require",
+              "label": "open",
+              "else_reject": true,
+              "executability": "machine",
+              "text": "((t.status == Pending) || (t.status == Active))",
+              "written": "t.status == Pending || t.status == Active"
+            },
+            {
+              "id": "Close/settled",
+              "line": 19,
+              "kind": "require",
+              "label": "settled",
+              "else_reject": true,
+              "executability": "machine",
+              "text": "t.refunded",
+              "written": "t.refunded"
+            },
+            {
+              "id": "Close/closed",
+              "line": 20,
+              "kind": "ensure",
+              "label": "closed",
+              "else_reject": false,
+              "executability": "machine",
+              "text": "(t.status' == Closed)",
+              "written": "t.status' == Closed"
+            }
+          ],
+          "examples": 0
+        },
+        {
+          "name": "CustomerReply",
+          "line": 23,
+          "lifecycle": "current",
+          "annotations": [],
+          "params": [
+            {
+              "type": "Ticket",
+              "declared_in": {
+                "file": "products/flow/intents/tickets.intent",
+                "name": "Ticket"
+              },
+              "name": "t"
+            }
+          ],
+          "modifies": null,
+          "clauses": [
+            {
+              "id": "CustomerReply/shown",
+              "line": 24,
+              "kind": "require",
+              "label": "shown",
+              "else_reject": false,
+              "executability": "machine",
+              "text": "((t.status == Active) || (t.status == Closed))",
+              "written": "t.status == Active || t.status == Closed"
+            },
+            {
+              "id": "CustomerReply/reopened",
+              "line": 25,
+              "kind": "ensure",
+              "label": "reopened",
+              "else_reject": false,
+              "executability": "machine",
+              "text": "((t.status == Closed) ==> (t.status' == Active))",
+              "written": "t.status == Closed ==> t.status' == Active"
+            },
+            {
+              "id": "CustomerReply/stays",
+              "line": 26,
+              "kind": "ensure",
+              "label": "stays",
+              "else_reject": false,
+              "executability": "machine",
+              "text": "((t.status == Active) ==> (t.status' == Active))",
+              "written": "t.status == Active ==> t.status' == Active"
+            },
+            {
+              "id": "CustomerReply/noted",
+              "line": 27,
+              "kind": "ensure",
+              "label": "noted",
+              "else_reject": false,
+              "executability": "machine",
+              "text": "(t.notes' == (t.notes + 1))",
+              "written": "t.notes' == t.notes + 1"
+            }
+          ],
+          "examples": 0
+        },
+        {
+          "name": "Archive",
+          "line": 30,
+          "lifecycle": "current",
+          "annotations": [],
+          "params": [
+            {
+              "type": "Ticket",
+              "declared_in": {
+                "file": "products/flow/intents/tickets.intent",
+                "name": "Ticket"
+              },
+              "name": "t"
+            }
+          ],
+          "modifies": null,
+          "clauses": [
+            {
+              "id": "Archive/old",
+              "line": 31,
+              "kind": "require",
+              "label": "old",
+              "else_reject": false,
+              "executability": "machine",
+              "text": "((t.status == Closed) || t.stale)",
+              "written": "t.status == Closed || t.stale"
+            },
+            {
+              "id": "Archive/archived",
+              "line": 32,
+              "kind": "ensure",
+              "label": "archived",
+              "else_reject": false,
+              "executability": "machine",
+              "text": "(t.status' == Archived)",
+              "written": "t.status' == Archived"
+            }
+          ],
+          "examples": 0
+        }
+      ],
+      "safeties": [],
+      "theorems": [],
+      "axioms": [],
+      "goals": [],
+      "examples": [],
+      "errors": []
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 > **Status**: Accepted
 > **Date**: 2026-12-31
 > **Product**: cli-ux
-> **Source-Issue**: ��feature-spec run ��
+> **Source-Issue**: PROJ-27（feature-spec run 01MB4AA8KJDTNBK42VABP029C9）
 > **Related**: PDR-008（会话与认领）· ADR-034 / ADR-035（工作目录与 worktree）· ADR-044（机器登记库）· PDR-021（技能包选择）· PDR-022（按子句判定）
 
 ## Context

@@ -223,4 +223,39 @@ mod tests {
             assert_eq!(g.verdict, verdict, "{g:?}");
         }
     }
+
+    #[test]
+    fn a_finding_is_current_only_on_its_own_clean_commit() {
+        for finding in [Finding::Holding, Finding::Violating, Finding::Undecided] {
+            for same_commit in [true, false] {
+                let mut c = ClauseView {
+                    has_evidence: true,
+                    found: finding,
+                    same_commit,
+                    shown: Shown::NoEvidence,
+                    marked_current: !same_commit,
+                };
+                show_clause(&mut c).expect("shown");
+                assert_eq!(c.marked_current, same_commit, "{c:?}");
+                assert_ne!(c.shown, Shown::NoEvidence, "{c:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_group_lists_all_of_its_changes() {
+        let mut c = ChangeList {
+            refusing: 2,
+            weaker: 3,
+            stronger: 1,
+            undetermined: 4,
+            refusing_shown: 0,
+            weaker_shown: 0,
+            stronger_shown: 0,
+            undetermined_shown: 0,
+        };
+        group(&mut c).expect("grouped");
+        assert_eq!((c.refusing_shown, c.weaker_shown), (2, 3), "{c:?}");
+        assert_eq!((c.stronger_shown, c.undetermined_shown), (1, 4), "{c:?}");
+    }
 }

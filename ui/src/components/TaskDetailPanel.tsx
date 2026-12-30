@@ -5,6 +5,7 @@ import { readTaskContent, type TaskFull } from "../hooks/useApi";
 import { FrontmatterSidebar } from "./FrontmatterSidebar";
 import { LoadingState } from "./LoadingState";
 import type { Page } from "../app/router";
+import { productOfRule, ruleIdOf } from "../lib/productMap";
 
 interface Props {
   product: string;
@@ -93,14 +94,8 @@ export function TaskDetailPanel({
                     key={ref}
                     type="button"
                     onClick={() => {
-                      const [file, block] = ref.split("#");
-                      setPage({
-                        kind: "products",
-                        product,
-                        tab: "intents",
-                        intentFile: file,
-                        intentBlock: block,
-                      });
+                      const rule = ruleIdOf(ref, product);
+                      setPage({ kind: "products", product: productOfRule(rule), tab: "map", rule });
                     }}
                     className="badge badge-accent font-mono transition-opacity hover:opacity-90"
                   >

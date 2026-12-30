@@ -71,7 +71,7 @@ impl Ws {
 /// Prints the `intent.impact` fixture, after saving what it was given.
 fn stub() -> String {
     format!(
-        "#!/bin/sh\n[ \"$1\" = --version ] && echo 'intent 0.6.0 (stub)' && exit\n\
+        "#!/bin/sh\n[ \"$1\" = --version ] && echo 'intent 0.6.0 (stub)' && exit\n[ \"$3\" = impact ] || exit 1\n\
          (cd \"$4\" && grep -r . .) > \"$(dirname \"$0\")/old\"; (cd \"$5\" && grep -r . .) > \"$(dirname \"$0\")/new\"\n\
          cat {}/tests/fixtures/intent/impact.json\n",
         env!("CARGO_MANIFEST_DIR")
@@ -94,6 +94,12 @@ fn compares_a_commit_with_the_working_tree() {
     assert!(md.contains("May refuse calls that used to succeed"), "{md}");
     assert!(md.contains("→ working tree"), "{md}");
     assert_eq!(v["impact"]["kind"], "intent.impact");
+    // Grouped for the page; no evidence can be read here, and that is said.
+    let refused = &v["groups"]["refuses"][0];
+    assert_eq!(
+        (&refused["name"], &refused["evidence"]),
+        (&"Withdraw".into(), &Value::Null)
+    );
 
     let (v, ok) = ws.run(&["product", "changes", "demo"]);
     assert!(!ok);
