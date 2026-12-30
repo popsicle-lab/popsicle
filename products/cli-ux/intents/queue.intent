@@ -1,0 +1,133 @@
+// Product: cli-ux
+// Domain: queue（后台检查任务与本机队列）
+// Source: PDR-020
+
+enum AttemptState { NotStarted, Running, Passed, Failed, Interrupted, Canceled }
+
+type Job {
+  records: Int            // 代表这个必须完成的检查的任务数
+  attempts: Int           // 已开始的尝试数
+  state: AttemptState     // 最后一次尝试的状态
+  canceled: Bool
+  slotsHeld: Int          // 这个任务占用的名额
+  cost: Int
+}
+
+type Attempt {
+  isLatest: Bool          // 是任务的最后一次尝试
+  hasOutcome: Bool        // 已经有结局
+  processAlive: Bool      // 执行进程还在：进程号与启动时间都相同
+}
+
+type Proof {
+  jobPassed: Bool
+  sameCommit: Bool        // 任务的提交就是当前 HEAD
+  sameConfiguration: Bool
+  worktreeClean: Bool
+  accepted: Bool          // 阶段完成采用了这个结果
+}
+
+@capability("后台检查")
+goal "检查不随会话中断，不重复占位，结果只证明它跑过的提交" {
+  rationale: "会话断开、调度进程重启、迟到的结果都不能丢任务、重复占用名额或放行没验过的提交"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "重复提交得到同一个任务；两个项目争一个重任务名额时串行；杀掉调度进程后任务继续或被记为中断并归还名额；旧提交的结果不能完成新提交的阶段"
+  realized_by: [SubmitCheck, StartAttempt, FinishAttempt, ReconcileAttempt, CancelJob, ProveWithJobResult]
+}
+
+@source("PDR-020", section: "Decision 4")
+@tobe
+@doc("提交是幂等的：不论提交几次，一个必须完成的检查只有一个任务")
+intent SubmitCheck(j: Job, p: Proof) {
+  modifies j.records
+  require committed: p.worktreeClean else reject
+  require known: j.records == 0 || j.records == 1 else reject
+  ensure one_job: j.records' == 1
+}
+example SubmitCheck "同一检查提交第二次" {
+  given:  { j.records: 1, j.attempts: 1, j.state: Running, j.canceled: false, j.slotsHeld: 3, j.cost: 3, p.jobPassed: false, p.sameCommit: true, p.sameConfiguration: true, p.worktreeClean: true, p.accepted: false }
+  expect: { j.records': 1, j.attempts': 1, j.slotsHeld': 3 }
+}
+
+@source("PDR-020", section: "Decision 1 / Decision 8")
+@tobe
+@doc("同一任务同时只有一次尝试在跑；开始时占用它的名额")
+intent StartAttempt(j: Job) {
+  modifies j.attempts, j.state, j.slotsHeld
+  require wanted: j.records == 1 && !j.canceled else reject
+  require idle: j.state != Running && j.state != Passed && j.slotsHeld == 0 else reject
+  require cost: j.cost > 0 else reject
+  ensure counted: j.attempts' == j.attempts + 1
+  ensure running: j.state' == Running
+  ensure holds: j.slotsHeld' == j.cost
+}
+example StartAttempt "中断后的第二次尝试" {
+  given:  { j.records: 1, j.attempts: 1, j.state: Interrupted, j.canceled: false, j.slotsHeld: 0, j.cost: 3 }
+  expect: { j.attempts': 2, j.state': Running, j.slotsHeld': 3 }
+}
+
+@source("PDR-020", section: "Decision 16")
+@tobe
+@doc("只有最后一次尝试、且还没有结局时，回报才生效并归还名额")
+intent FinishAttempt(j: Job, a: Attempt, passed: Bool) {
+  modifies j.state, j.slotsHeld, a.hasOutcome
+  require latest: a.isLatest else reject
+  require first_report: !a.hasOutcome && j.state == Running else reject
+  ensure recorded: a.hasOutcome' == true
+  ensure passed: passed ==> j.state' == Passed
+  ensure failed: !passed ==> j.state' == Failed
+  ensure returned: j.slotsHeld' == 0
+}
+example FinishAttempt "通过的尝试归还名额" {
+  given:  { j.records: 1, j.attempts: 1, j.state: Running, j.canceled: false, j.slotsHeld: 3, j.cost: 3, a.isLatest: true, a.hasOutcome: false, a.processAlive: true, passed: true }
+  expect: { j.state': Passed, j.slotsHeld': 0, a.hasOutcome': true }
+}
+example FinishAttempt "失败的尝试也归还名额" {
+  given:  { j.records: 1, j.attempts: 1, j.state: Running, j.canceled: false, j.slotsHeld: 1, j.cost: 1, a.isLatest: true, a.hasOutcome: false, a.processAlive: true, passed: false }
+  expect: { j.state': Failed, j.slotsHeld': 0 }
+}
+
+@source("PDR-020", section: "Decision 15")
+@tobe
+@doc("对账只在执行进程确实不在时归还名额；进程还在时什么都不改")
+intent ReconcileAttempt(j: Job, a: Attempt) {
+  modifies j.state, j.slotsHeld, a.hasOutcome
+  require running: j.state == Running && a.isLatest && !a.hasOutcome else reject
+  require gone: !a.processAlive else reject
+  ensure interrupted: j.state' == Interrupted
+  ensure recorded: a.hasOutcome' == true
+  ensure returned: j.slotsHeld' == 0
+}
+example ReconcileAttempt "调度进程重启后发现执行进程已不在" {
+  given:  { j.records: 1, j.attempts: 1, j.state: Running, j.canceled: false, j.slotsHeld: 3, j.cost: 3, a.isLatest: true, a.hasOutcome: false, a.processAlive: false }
+  expect: { j.state': Interrupted, j.slotsHeld': 0 }
+}
+
+@source("PDR-020", section: "Decision 17")
+@tobe
+@doc("取消后不再有新的尝试，占用的名额归还；已经通过的任务不能取消")
+intent CancelJob(j: Job) {
+  modifies j.canceled, j.state, j.slotsHeld
+  require open: j.records == 1 && j.state != Passed else reject
+  ensure canceled: j.canceled' == true && j.state' == Canceled
+  ensure returned: j.slotsHeld' == 0
+}
+example CancelJob "取消正在跑的任务" {
+  given:  { j.records: 1, j.attempts: 1, j.state: Running, j.canceled: false, j.slotsHeld: 3, j.cost: 3 }
+  expect: { j.canceled': true, j.state': Canceled, j.slotsHeld': 0 }
+}
+
+@source("PDR-020", section: "Decision 5 / Decision 6")
+@tobe
+@doc("阶段完成只采用当前提交、当前配置上通过的任务结果")
+intent ProveWithJobResult(p: Proof) {
+  modifies p.accepted
+  require passed: p.jobPassed else reject
+  require same_commit: p.sameCommit && p.worktreeClean else reject
+  require same_configuration: p.sameConfiguration else reject
+  ensure accepted: p.accepted' == true
+}
+example ProveWithJobResult "当前提交上的任务已通过" {
+  given:  { p.jobPassed: true, p.sameCommit: true, p.sameConfiguration: true, p.worktreeClean: true, p.accepted: false }
+  expect: { p.accepted': true }
+}

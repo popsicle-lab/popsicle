@@ -12,6 +12,7 @@ use std::time::Duration;
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 use serde::Serialize;
 
+use crate::queue::SCHEMA_3;
 use crate::remote::config::host_label;
 use crate::remote::sha256_hex;
 use crate::resources::{attach, decode_list, Executor, Reservation, SCHEMA_2};
@@ -22,7 +23,7 @@ pub const REGISTRY_FILE: &str = "machines.db";
 /// old is stale.
 pub const CONTACT_TTL_SECS: i64 = 120;
 
-const FORMAT_VERSION: i64 = 2;
+const FORMAT_VERSION: i64 = 3;
 const SCHEMA_1: &str = "
 CREATE TABLE machines (
     id                TEXT PRIMARY KEY,
@@ -194,7 +195,7 @@ impl Registry {
                 home.join(REGISTRY_FILE).display()
             )));
         }
-        for (format, schema) in [(1, SCHEMA_1), (2, SCHEMA_2)] {
+        for (format, schema) in [(1, SCHEMA_1), (2, SCHEMA_2), (3, SCHEMA_3)] {
             if version < format {
                 tx.execute_batch(schema).map_err(db_err)?;
             }

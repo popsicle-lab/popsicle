@@ -4,7 +4,7 @@
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
 > **Last-Updated**: 2026-12-31
-> **Last-Decision-Ref**: PDR-019（PROJ-19 构建角色、执行器、资源池与名额）
+> **Last-Decision-Ref**: PDR-020（PROJ-21 后台检查任务与本机队列）
 
 ## 一行用途
 
@@ -18,6 +18,7 @@
 - **网页 UI**（`popsicle ui`，PDR-009 / ADR-041）：首页是 agent 控制台（待我处理：待审批、门禁失败、需要 rebase、认领过期；各会话实时动态）；Runs 阶段时间线；Issues 列表与侧边预览；规约（task / intent / 决策）；⌘K 命令面板；workspace 切换器自动列出本机全部 workspace。网页里监控与审批，审批与 CLI `--confirm` 同一命令。
 - `popsicle machine`：登记本机，让多个项目关联同一台机器；查看资源、管理状态与能否接单的全部原因；暂停 / 恢复 / 停用（PDR-016）。
 - `popsicle product changes`：把规格改了什么写成可放进 PR 的文字；门禁记录写明验收子句通过、未触发、待人工、没有证据各多少（PDR-018）。
+- `popsicle queue`：检查在后台按固定提交执行，断开会话不停；查看等待原因、取消、重试（PDR-020）。
 - `popsicle doc`：生产、召回与**校验** stage artifact（create/list/show/**check**——frontmatter/实文/占位符/checkbox）。
 - `popsicle tool run intent-validate`：Z3 intent 校验（仓库内严格解析）。
 - `popsicle admin checkpoint`：合并状态库 WAL（复制状态目录前）。
@@ -33,8 +34,8 @@
 > 5 个旅程阶段的入口（v0.2 任务图）。具体 task 文件由 prd-writer 写到 `tasks/<stage>/` 下。
 
 - [Onboarding](tasks/onboarding/) — 初始化、从 Release 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（6 task）
-- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**（16 task）
-- [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（1 task）
+- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**（17 task）
+- [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（2 task）
 - [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**（4 task）
 - [Lifecycle](tasks/lifecycle/) — 旧命令裁剪与迁出确认、自举 provenance、大增量 pipeline（3 task）
 
@@ -48,6 +49,7 @@
 - [`intents/collaboration.intent`](intents/collaboration.intent) — 协作与多会话不变量 I1–I11（PDR-008 / ADR-033–039）
 - [`intents/machine.intent`](intents/machine.intent) — 机器登记、管理状态与项目使用（PDR-016 / ADR-044）
 - [`intents/artifacts.intent`](intents/artifacts.intent) — 读取 intent-lang 工件：验收结论与规格变更（PDR-018）
+- [`intents/queue.intent`](intents/queue.intent) — 后台检查任务、尝试与结果（PDR-020）
 
 ## Committed Roadmap
 
@@ -74,6 +76,7 @@
 - PDR-017：复用门禁结果前核对执行环境——检查用 `environment` 命令打印工具版本与平台，输出相同才沿用；没有声明时只沿用同一台机器执行的结果；范围不明的失败挡住全部单位（部分取代 PDR-015，PROJ-15）。
 - PDR-018：识别 intent-lang 工件版本——检查记录写明子句通过、未触发、待人工、没有证据、未知各多少，不支持的版本不放行；`product changes` 给出可放进 PR 的规格变更对照（PROJ-17）。
 - PDR-019：构建资源——机器声明角色、工具与名额，检查声明需求与成本；执行器是通道，资源池只选机器；同一台机器一份预算，在一个事务里分配，不满足时给出全部原因（PROJ-19）。
+- PDR-020：后台检查与本机队列——检查写 `background: true` 后按固定提交在专用检出里执行，先来先跑、共用一份名额；断开会话不停，调度进程重启先对账，结果只写一次、只证明它跑过的提交；不接管 GitHub 工作流（PROJ-21）。
 
 ## Open Questions
 - `sync` 不进 IDD 主路径；是否 hibernate 或独立 product 另开 PDR。

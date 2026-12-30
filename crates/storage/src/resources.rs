@@ -106,6 +106,9 @@ pub struct Needs {
     pub tools: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pool: Option<String>,
+    /// Free disk space it needs before it starts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disk_gb: Option<u64>,
 }
 
 impl Default for Needs {
@@ -118,6 +121,7 @@ impl Default for Needs {
             role: None,
             tools: Vec::new(),
             pool: None,
+            disk_gb: None,
         }
     }
 }
@@ -149,6 +153,10 @@ pub enum Denial {
         name: String,
         holder: String,
     },
+    LowDisk {
+        needs_gb: u64,
+        free_gb: u64,
+    },
 }
 
 impl Denial {
@@ -167,6 +175,7 @@ impl Denial {
             Self::TooLarge { .. } => "too_large",
             Self::SlotsFull { .. } => "slots_full",
             Self::ExclusiveInUse { .. } => "exclusive_in_use",
+            Self::LowDisk { .. } => "low_disk",
         }
     }
 
@@ -177,6 +186,7 @@ impl Denial {
             Self::Refused(Refusal::Paused | Refusal::Offline)
                 | Self::SlotsFull { .. }
                 | Self::ExclusiveInUse { .. }
+                | Self::LowDisk { .. }
         )
     }
 
@@ -196,6 +206,9 @@ impl Denial {
             }
             Self::SlotsFull { needs, free } => format!("needs {needs} slots, {free} free"),
             Self::ExclusiveInUse { name, holder } => format!("{name} is in use by {holder}"),
+            Self::LowDisk { needs_gb, free_gb } => {
+                format!("needs {needs_gb} GiB of free disk, {free_gb} GiB available")
+            }
         }
     }
 }
@@ -261,6 +274,13 @@ pub fn denials(machine: &Machine, needs: &Needs, workspace_id: &str, now: i64) -
             needs: cost,
             free: machine.free_slots(),
         });
+    }
+    // An amount the machine could not read does not hold anything up.
+    if let (Some(needs_gb), Some(free)) = (needs.disk_gb, machine.disk_available) {
+        let free_gb = free >> 30;
+        if free_gb < needs_gb {
+            out.push(Denial::LowDisk { needs_gb, free_gb });
+        }
     }
     for name in &needs.exclusive {
         if let Some(r) = machine
@@ -345,6 +365,58 @@ pub(crate) fn attach(db: &Connection, machine: &mut Machine) -> Result<(), Works
     Ok(())
 }
 
+/// [`Registry::reserve`] inside the caller's write transaction: the machine
+/// with most slots free gets the task.
+pub(crate) fn reserve_in(
+    tx: &Connection,
+    request: &Request,
+    now: i64,
+) -> Result<Result<Reservation, Denied>, WorkspaceError> {
+    let (mut fitting, denied): (Vec<_>, Denied) = load(tx)?
+        .into_iter()
+        .map(|m| {
+            let why = denials(&m, request.needs, request.workspace_id, now);
+            (m, why)
+        })
+        .partition(|(_, why)| why.is_empty());
+    // Stable: machines are listed by registration.
+    fitting.sort_by_key(|(m, _)| std::cmp::Reverse(m.free_slots()));
+    let Some((machine, _)) = fitting.first() else {
+        return Ok(Err(denied));
+    };
+    let reservation = Reservation {
+        id: request.id.to_string(),
+        machine_id: machine.id.clone(),
+        executor: machine
+            .executor()
+            .map(|e| e.name.clone())
+            .unwrap_or_default(),
+        pool: request.needs.pool.clone(),
+        workspace_id: request.workspace_id.to_string(),
+        holder: request.holder.to_string(),
+        slots: request.needs.slots.max(1),
+        exclusive: request.needs.exclusive.clone(),
+        acquired_at: now,
+    };
+    tx.execute(
+            "INSERT INTO reservations (id, machine_id, executor, pool, workspace_id, holder, slots, exclusive, acquired_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                reservation.id,
+                reservation.machine_id,
+                reservation.executor,
+                reservation.pool,
+                reservation.workspace_id,
+                reservation.holder,
+                reservation.slots,
+                json(&reservation.exclusive)?,
+                reservation.acquired_at,
+            ],
+        )
+        .map_err(db_err)?;
+    Ok(Ok(reservation))
+}
+
 impl Registry {
     /// Declare what the machine offers; `None` leaves a part as it is.
     pub fn configure(
@@ -409,8 +481,8 @@ impl Registry {
         }
     }
 
-    /// Take slots for `request` on the machine with most of them free, or say
-    /// for every machine why it cannot have them.
+    /// Take slots for `request`, or say for every machine why it cannot have
+    /// them.
     pub fn reserve(
         &mut self,
         request: &Request,
@@ -420,50 +492,9 @@ impl Registry {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_err)?;
-        let (mut fitting, denied): (Vec<_>, Denied) = load(&tx)?
-            .into_iter()
-            .map(|m| {
-                let why = denials(&m, request.needs, request.workspace_id, now);
-                (m, why)
-            })
-            .partition(|(_, why)| why.is_empty());
-        // Stable: machines are listed by registration.
-        fitting.sort_by_key(|(m, _)| std::cmp::Reverse(m.free_slots()));
-        let Some((machine, _)) = fitting.first() else {
-            return Ok(Err(denied));
-        };
-        let reservation = Reservation {
-            id: request.id.to_string(),
-            machine_id: machine.id.clone(),
-            executor: machine
-                .executor()
-                .map(|e| e.name.clone())
-                .unwrap_or_default(),
-            pool: request.needs.pool.clone(),
-            workspace_id: request.workspace_id.to_string(),
-            holder: request.holder.to_string(),
-            slots: request.needs.slots.max(1),
-            exclusive: request.needs.exclusive.clone(),
-            acquired_at: now,
-        };
-        tx.execute(
-            "INSERT INTO reservations (id, machine_id, executor, pool, workspace_id, holder, slots, exclusive, acquired_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![
-                reservation.id,
-                reservation.machine_id,
-                reservation.executor,
-                reservation.pool,
-                reservation.workspace_id,
-                reservation.holder,
-                reservation.slots,
-                json(&reservation.exclusive)?,
-                reservation.acquired_at,
-            ],
-        )
-        .map_err(db_err)?;
+        let result = reserve_in(&tx, request, now)?;
         tx.commit().map_err(db_err)?;
-        Ok(Ok(reservation))
+        Ok(result)
     }
 
     /// Give a reservation back; `false` when it was given back already.

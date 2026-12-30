@@ -174,10 +174,9 @@ fn executed_results(
     commit: &str,
     fingerprint: &str,
 ) -> Vec<(String, CheckRecord)> {
-    let Ok(entries) = std::fs::read_dir(ctx.state_dir.join(RUNS_DIR)) else {
-        return Vec::new();
-    };
-    let mut found: Vec<(String, CheckRecord)> = entries
+    let mut found: Vec<(String, CheckRecord)> = std::fs::read_dir(ctx.state_dir.join(RUNS_DIR))
+        .into_iter()
+        .flatten()
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().ends_with(".evidence.json"))
         .filter_map(|e| std::fs::read_to_string(e.path()).ok())
@@ -187,6 +186,7 @@ fn executed_results(
             let run_id = run.run_id;
             run.checks.into_iter().map(move |c| (run_id.clone(), c))
         })
+        .chain(ctx.finished.iter().cloned())
         .filter(|(_, c)| {
             c.fingerprint.as_deref() == Some(fingerprint)
                 && c.commit.as_deref() == Some(commit)
@@ -394,6 +394,7 @@ mod tests {
                 base_sha: attempt.base_sha,
                 checks: &checks,
                 machine: attempt.machine.map(str::to_string),
+                finished: Vec::new(),
                 no_reuse: attempt.no_reuse,
             };
             let record = evaluate_stage_gates(&ctx, &[GateSpec::Check(attempt.check.into())])

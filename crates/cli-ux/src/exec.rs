@@ -22,6 +22,7 @@ pub fn needs_workspace(command: &Command) -> bool {
             | Command::Guide { .. }
             | Command::Team(_)
             | Command::Machine(_)
+            | Command::Queue(_)
     )
 }
 
@@ -44,7 +45,14 @@ pub fn execute(command: Command, project: Option<&str>) -> Result<CommandRespons
         return crate::team::execute(action, project);
     }
     if let Command::Machine(action) = &command {
-        return crate::machine::execute(action, project);
+        let response = crate::machine::execute(action, project)?;
+        if action.changes_what_can_run() {
+            crate::queue::wake();
+        }
+        return Ok(response);
+    }
+    if let Command::Queue(action) = &command {
+        return crate::queue::execute(action);
     }
     if !needs_workspace(&command) {
         return run_command_stateless(command);

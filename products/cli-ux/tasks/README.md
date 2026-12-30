@@ -1,6 +1,6 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 新增 T-CU-0032（PDR-019，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
+> **Status**: 新增 T-CU-0033 / T-CU-0034（PDR-020，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
 > **Last-Updated**: 2026-12-31
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。
@@ -8,8 +8,8 @@
 | 旅程阶段 | 任务数 | 已实施 | 健康度 |
 |---|---|---|---|
 | `onboarding/` | 6 | 6 | 🟡 T-CU-0020 spec-ready |
-| `daily-ops/` | 16 | 7 | 🟡 T-CU-0019/0021 spec-ready |
-| `troubleshooting/` | 1 | 1 | 🟢 implemented |
+| `daily-ops/` | 17 | 7 | 🟡 T-CU-0019/0021 spec-ready |
+| `troubleshooting/` | 2 | 1 | 🟢 implemented |
 | `admin/` | 4 | 3 | 🟢 implemented |
 | `lifecycle/` | 3 | 3 | 🟢 implemented |
 
@@ -47,6 +47,8 @@
 | T-CU-0030 | daily-ops | 看懂一次验收到底验了什么 | AcceptCheckNeedsKnownReport / ReportUnprovenClauses（artifacts.intent） |
 | T-CU-0031 | daily-ops | 把规格改了什么写进 PR | DescribeSpecChanges（artifacts.intent） |
 | T-CU-0032 | admin | 说明这台机器能跑什么、同时跑多少 | ReserveMachine / ReleaseReservation（machine.intent） |
+| T-CU-0033 | daily-ops | 让检查在后台跑，断开会话也不停 | SubmitCheck / StartAttempt / FinishAttempt / ProveWithJobResult（queue.intent） |
+| T-CU-0034 | troubleshooting | 查清检查为什么没跑、为什么失败，再取消或重试 | ReconcileAttempt / CancelJob（queue.intent） |
 
 ## 命名约定
 
