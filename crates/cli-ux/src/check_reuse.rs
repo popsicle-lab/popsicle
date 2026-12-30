@@ -1,4 +1,4 @@
-//! Reuse of check results on the same commit (PDR-015).
+//! Reuse of check results on the same commit (PDR-015, PDR-017).
 //!
 //! A check that declares `reuse: same-commit` takes over an earlier result
 //! instead of running, when that result was really executed, passed, and
@@ -37,10 +37,15 @@ pub(crate) fn enabled(name: &str, binding: &CheckBinding) -> bool {
 /// goes; a declared `scope` stands in for `{base_sha}`.
 pub(crate) fn fingerprint(ctx: &GateContext, name: &str, binding: &CheckBinding) -> String {
     let uses = |placeholder: &str| {
-        [&binding.run, &binding.evidence, &binding.scope]
-            .into_iter()
-            .flatten()
-            .any(|text| text.contains(placeholder))
+        [
+            &binding.run,
+            &binding.evidence,
+            &binding.scope,
+            &binding.environment,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|text| text.contains(placeholder))
     };
     let parts = serde_json::json!({
         "check": name,
@@ -48,6 +53,7 @@ pub(crate) fn fingerprint(ctx: &GateContext, name: &str, binding: &CheckBinding)
         "evidence": binding.evidence,
         "assert": binding.assert,
         "scope": binding.scope,
+        "environment": binding.environment,
         "product": ctx.product,
         "stage": uses("{stage}").then_some(ctx.stage),
         "base_sha": (binding.scope.is_none() && uses("{base_sha}")).then_some(ctx.base_sha),
@@ -55,25 +61,34 @@ pub(crate) fn fingerprint(ctx: &GateContext, name: &str, binding: &CheckBinding)
     storage::remote::sha256_hex(parts.to_string().as_bytes())
 }
 
-/// Units the `scope` command prints, one per line. No units is an error: an
-/// empty scope would be covered by anything.
-pub(crate) fn scope_units(ctx: &GateContext, scope: &str) -> Result<Vec<String>, String> {
-    let command = ctx.interpolate(scope);
+/// What a project's `scope` or `environment` command prints. Printing nothing
+/// is an error: it would compare equal to anything.
+fn ask(ctx: &GateContext, what: &str, command: &str) -> Result<String, String> {
+    let command = ctx.interpolate(command);
     let output = Command::new("sh")
         .arg("-c")
         .arg(&command)
         .current_dir(ctx.root)
         .envs(ctx.command_env())
         .output()
-        .map_err(|e| format!("failed to run scope `{command}`: {e}"))?;
+        .map_err(|e| format!("failed to run {what} `{command}`: {e}"))?;
     if !output.status.success() {
         return Err(format!(
-            "scope `{command}` exited {}: {}",
+            "{what} `{command}` exited {}: {}",
             output.status.code().unwrap_or(-1),
             tail(&String::from_utf8_lossy(&output.stderr), 3)
         ));
     }
-    let mut units: Vec<String> = String::from_utf8_lossy(&output.stdout)
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if text.is_empty() {
+        return Err(format!("{what} `{command}` printed nothing"));
+    }
+    Ok(text)
+}
+
+/// Units the `scope` command prints, one per line.
+pub(crate) fn scope_units(ctx: &GateContext, scope: &str) -> Result<Vec<String>, String> {
+    let mut units: Vec<String> = ask(ctx, "scope", scope)?
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty())
@@ -81,10 +96,34 @@ pub(crate) fn scope_units(ctx: &GateContext, scope: &str) -> Result<Vec<String>,
         .collect();
     units.sort();
     units.dedup();
-    if units.is_empty() {
-        return Err(format!("scope `{command}` printed no units"));
-    }
     Ok(units)
+}
+
+/// What the declared `environment` command prints. Without one, results are
+/// tied to this machine, which then has to be known.
+pub(crate) fn environment(
+    ctx: &GateContext,
+    binding: &CheckBinding,
+) -> Result<Option<String>, String> {
+    match &binding.environment {
+        Some(command) => ask(ctx, "environment", command).map(Some),
+        None if ctx.machine.is_some() => Ok(None),
+        None => Err("this machine cannot be identified".into()),
+    }
+}
+
+/// Whether `record` comes from an environment equal to that of `current`;
+/// `None` when `record` does not say.
+fn same_environment(
+    binding: &CheckBinding,
+    record: &CheckRecord,
+    current: &CheckRecord,
+) -> Option<bool> {
+    let (theirs, ours) = match binding.environment {
+        Some(_) => (&record.environment, &current.environment),
+        None => (&record.machine, &current.machine),
+    };
+    theirs.as_ref().map(|t| Some(t) == ours.as_ref())
 }
 
 /// Executed results that together cover `current` (the record of the check
@@ -98,7 +137,13 @@ pub(crate) fn find_sources(
         return None;
     }
     let commit = current.commit.as_deref()?;
-    let candidates = executed_results(ctx, commit, current.fingerprint.as_deref()?);
+    // What a failure leaves unsaid counts against reuse: it may well have
+    // happened here, or to the unit in question.
+    let failed = |c: &CheckRecord| c.status != "passed";
+    let candidates: Vec<_> = executed_results(ctx, commit, current.fingerprint.as_deref()?)
+        .into_iter()
+        .filter(|(_, c)| same_environment(binding, c, current).unwrap_or(failed(c)))
+        .collect();
     let units: Vec<Option<&String>> = match binding.scope {
         Some(_) => current.scope.iter().map(Some).collect(),
         None => vec![None],
@@ -108,8 +153,10 @@ pub(crate) fn find_sources(
         // Newest first: a failure after the last pass means the check runs.
         let source = candidates
             .iter()
-            .filter(|(_, c)| unit.is_none_or(|u| c.scope.contains(u)))
-            .take_while(|(_, c)| c.status == "passed")
+            .filter(|(_, c)| {
+                unit.is_none_or(|u| c.scope.contains(u) || (failed(c) && c.scope.is_empty()))
+            })
+            .take_while(|(_, c)| !failed(c))
             .find_map(|(run_id, c)| intact(ctx, binding, run_id, c))?;
         if !sources.contains(&source) {
             sources.push(source);
@@ -225,6 +272,7 @@ mod tests {
         product: &'a str,
         stage: &'a str,
         base_sha: &'a str,
+        machine: Option<&'a str>,
         no_reuse: bool,
     }
 
@@ -234,6 +282,7 @@ mod tests {
         product: "store",
         stage: "verify",
         base_sha: "aaa",
+        machine: Some("here"),
         no_reuse: false,
     };
     const SECOND: Attempt = Attempt {
@@ -341,6 +390,7 @@ mod tests {
                 stage: attempt.stage,
                 base_sha: attempt.base_sha,
                 checks: &checks,
+                machine: attempt.machine.map(str::to_string),
                 no_reuse: attempt.no_reuse,
             };
             let record = evaluate_stage_gates(&ctx, &[GateSpec::Check(attempt.check.into())])
@@ -600,8 +650,15 @@ mod tests {
     #[test]
     fn evidence_synced_from_another_machine_is_found_in_this_state_directory() {
         let ws = Ws::new();
-        let binding = ws.with_evidence();
-        let here = ws.eval(FIRST, &binding).evidence.unwrap();
+        let binding = CheckBinding {
+            environment: Some("echo toolchain 1".into()),
+            ..ws.with_evidence()
+        };
+        let there = Attempt {
+            machine: Some("there"),
+            ..FIRST
+        };
+        let here = ws.eval(there, &binding).evidence.unwrap();
         ws.amend("run1", |r| {
             r.evidence.as_mut().unwrap().path =
                 "/home/dev/.popsicle/workspaces/W/artifacts/run1/evidence/verify/report.json"
@@ -641,6 +698,114 @@ mod tests {
 
         write(&units, "store\nvera\narca\n");
         assert!(!ws.reuses(third, &binding), "arca has no result");
+    }
+
+    #[test]
+    fn a_failure_with_an_unknown_scope_counts_for_every_unit() {
+        let ws = Ws::new();
+        let (units, broken) = (ws.state.join("units"), ws.state.join("broken"));
+        let binding = CheckBinding {
+            scope: Some(format!("cat {}", units.display())),
+            ..ws.reusable(&format!("[ ! -e {} ]", broken.display()))
+        };
+        write(&units, "store\n");
+        ws.eval(FIRST, &binding);
+        std::fs::remove_file(&units).unwrap();
+        write(&broken, "");
+        assert_eq!(ws.eval(SECOND, &binding).status, "failed");
+        write(&units, "store\n");
+        std::fs::remove_file(&broken).unwrap();
+        let third = Attempt {
+            run_id: "run3",
+            ..FIRST
+        };
+        assert!(!ws.reuses(third, &binding));
+        ws.amend("run2", |r| r.finished_at -= 60);
+        assert!(ws.reuses(third, &binding), "run3 has passed since");
+    }
+
+    #[test]
+    fn without_an_environment_only_this_machines_results_count() {
+        let ws = Ws::new();
+        let binding = ws.reusable("true");
+        let there = Attempt {
+            machine: Some("there"),
+            ..FIRST
+        };
+        ws.eval(there, &binding);
+        assert!(!ws.reuses(SECOND, &binding));
+        assert!(ws.reuses(SECOND, &binding), "executed here since");
+
+        // An unidentified machine neither reuses nor is reused.
+        let unknown = Attempt {
+            run_id: "run3",
+            machine: None,
+            ..FIRST
+        };
+        let ws = Ws::new();
+        assert!(!ws.reuses(unknown, &ws.reusable("true")));
+        let detail = ws.load("run3").checks[0].detail.clone();
+        assert!(detail.contains("cannot be identified"), "{detail}");
+        assert!(!ws.reuses(unknown, &ws.reusable("true")));
+        assert!(!ws.reuses(SECOND, &ws.reusable("true")));
+    }
+
+    #[test]
+    fn a_result_is_reused_only_where_the_environment_prints_the_same() {
+        let ws = Ws::new();
+        let version = ws.state.join("version");
+        let binding = CheckBinding {
+            environment: Some(format!("cat {}", version.display())),
+            ..ws.reusable("true")
+        };
+        write(&version, "rustc 1\nlinux\n");
+        let first = ws.eval(FIRST, &binding);
+        assert_eq!(first.environment.as_deref(), Some("rustc 1\nlinux"));
+        let elsewhere = Attempt {
+            machine: Some("there"),
+            ..SECOND
+        };
+        assert!(ws.reuses(elsewhere, &binding), "equal on another machine");
+        write(&version, "rustc 2\nlinux\n");
+        assert!(!ws.reuses(SECOND, &binding), "new toolchain, same machine");
+        assert!(ws.reuses(SECOND, &binding));
+    }
+
+    #[test]
+    fn a_failure_in_another_environment_does_not_block_reuse() {
+        let ws = Ws::new();
+        let version = ws.state.join("version");
+        let binding = CheckBinding {
+            environment: Some(format!("cat {}", version.display())),
+            ..ws.reusable(&format!("grep -q good {}", version.display()))
+        };
+        write(&version, "good 1");
+        ws.eval(FIRST, &binding);
+        write(&version, "bad 2");
+        assert_eq!(ws.eval(SECOND, &binding).status, "failed");
+        write(&version, "good 1");
+        assert!(ws.reuses(SECOND, &binding));
+        // A failure that does not say where it happened does block.
+        write(&version, "bad 2");
+        ws.eval(SECOND, &binding);
+        ws.amend("run2", |r| r.environment = None);
+        write(&version, "good 1");
+        assert!(!ws.reuses(SECOND, &binding));
+    }
+
+    #[test]
+    fn an_environment_that_fails_or_prints_nothing_makes_the_check_run() {
+        for environment in ["exit 2", "true"] {
+            let ws = Ws::new();
+            let binding = CheckBinding {
+                environment: Some(environment.into()),
+                ..ws.reusable("true")
+            };
+            let first = ws.eval(FIRST, &binding);
+            assert_eq!(first.status, "passed");
+            assert!(first.detail.contains("environment"), "{}", first.detail);
+            assert!(!ws.reuses(SECOND, &binding), "{environment}");
+        }
     }
 
     #[test]

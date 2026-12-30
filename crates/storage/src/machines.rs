@@ -458,7 +458,7 @@ impl Host {
             .and_then(|s| parse_df(&s))
             .unzip();
         Ok(Self {
-            key: sha256_hex(format!("popsicle-machine:{}", system_id(home)?).as_bytes()),
+            key: host_key(home)?,
             label: host_label(),
             os: std::env::consts::OS.into(),
             arch: std::env::consts::ARCH.into(),
@@ -471,6 +471,21 @@ impl Host {
             disk_available,
         })
     }
+}
+
+/// Digest of the system's machine identifier.
+fn host_key(home: &Path) -> Result<String, WorkspaceError> {
+    Ok(sha256_hex(
+        format!("popsicle-machine:{}", system_id(home)?).as_bytes(),
+    ))
+}
+
+/// Names this machine in check records, which are shared in team mode. Works
+/// without registration and does not give away the registry's key.
+pub fn check_origin(home: &Path) -> Result<String, WorkspaceError> {
+    Ok(sha256_hex(
+        format!("popsicle-check:{}", host_key(home)?).as_bytes(),
+    ))
 }
 
 fn output(program: &str, args: &[&str]) -> Option<String> {
@@ -850,6 +865,9 @@ mod tests {
         let (a, b) = (Host::current(&home).unwrap(), Host::current(&home).unwrap());
         assert_eq!(a.key, b.key);
         assert_eq!(a.key.len(), 64);
+        let origin = check_origin(&home).unwrap();
+        assert_eq!(origin, check_origin(&home).unwrap());
+        assert_ne!(origin, a.key);
         if cfg!(any(target_os = "macos", target_os = "linux")) {
             for v in [
                 a.memory_total,
