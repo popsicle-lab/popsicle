@@ -1,7 +1,7 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 新增 T-CU-0027（PDR-015，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
-> **Last-Updated**: 2026-12-30
+> **Status**: 新增 T-CU-0028 / T-CU-0029（PDR-016，规格已定、待交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
+> **Last-Updated**: 2026-12-31
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。
 
@@ -10,7 +10,7 @@
 | `onboarding/` | 6 | 6 | 🟡 T-CU-0020 spec-ready |
 | `daily-ops/` | 14 | 7 | 🟡 T-CU-0019/0021 spec-ready |
 | `troubleshooting/` | 1 | 1 | 🟢 implemented |
-| `admin/` | 1 | 1 | 🟢 implemented |
+| `admin/` | 3 | 1 | 🟡 T-CU-0028/0029 spec-ready |
 | `lifecycle/` | 3 | 3 | 🟢 implemented |
 
 ## Task 清单（PDR-001）
@@ -42,6 +42,8 @@
 | T-CU-0025 | daily-ops | 两台机器同时推进同一个 workspace（团队模式） | CollabI14–I18（collaboration.intent） |
 | T-CU-0026 | daily-ops | 完成 prd / rfc / adr 阶段时核对产物已落到 products/ | StageCompleteRequiresLandedArtifacts |
 | T-CU-0027 | daily-ops | 同一提交已经验过时沿用那次的门禁结果 | ReuseCheckResultOnSameCommit |
+| T-CU-0028 | admin | 把本机登记成一台机器，让几个项目共用 | RegisterMachine / RenameMachine / OfferMachineToProject（machine.intent） |
+| T-CU-0029 | admin | 暂停本机接单，再恢复 | PauseMachine / ResumeMachine / RetireMachine（machine.intent） |
 
 ## 命名约定
 

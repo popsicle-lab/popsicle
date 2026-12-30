@@ -1,0 +1,115 @@
+// Product: cli-ux
+// Domain: machine（机器登记、管理状态与项目使用）
+// Source: PDR-016 / ADR-044
+
+enum Acceptance { Accepting, Paused, Retired }
+
+type Machine {
+  records: Int             // 登记库里代表这台物理机器的记录数
+  name: Int                // 显示名（用编号代表不同的名字）
+  acceptance: Acceptance   // 管理状态
+  linkedProjects: Int      // 关联的项目数
+  runningTasks: Int        // 正在这台机器上跑的任务数
+  online: Bool             // 最近在线没有超过失联阈值，时间也不在未来
+}
+
+type Offer {
+  linked: Bool             // 当前项目已关联这台机器
+  granted: Bool            // 机器可以给当前项目接单
+}
+
+@capability("机器管理")
+goal "同一台机器只登记一次，项目按授权使用，不可接单时说得出原因" {
+  rationale: "名额与队列都建立在唯一的机器身份上；重复登记会把一台机器算成多份容量，说不清状态会把任务派给不该接单的机器"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "两个项目看到同一个机器标识；反复登记仍是一条记录；暂停后两个项目都不可接单并给出原因；没有关联的项目不能使用"
+  realized_by: [
+    RegisterMachine,
+    RenameMachine,
+    PauseMachine,
+    ResumeMachine,
+    RetireMachine,
+    OfferMachineToProject
+  ]
+}
+
+@source("PDR-016", section: "Decision 2")
+@tobe
+@doc("登记后同一台机器恰有一条记录；重复登记不改变管理状态、关联和在跑的任务")
+intent RegisterMachine(m: Machine) {
+  modifies m.records
+  require known: m.records == 0 || m.records == 1 else reject
+  ensure one_record: m.records' == 1
+}
+example RegisterMachine "暂停中的机器再次登记，仍是一条记录" {
+  given:  { m.records: 1, m.name: 7, m.acceptance: Paused, m.linkedProjects: 2, m.runningTasks: 1, m.online: true }
+  expect: { m.records': 1, m.acceptance': Paused, m.linkedProjects': 2 }
+}
+
+@source("PDR-016", section: "Decision 2")
+@tobe
+@doc("改名只改显示名；记录、关联与管理状态不变")
+intent RenameMachine(m: Machine, newName: Int) {
+  modifies m.name
+  require registered: m.records == 1 else reject
+  ensure renamed: m.name' == newName
+}
+example RenameMachine "改名后两个项目的关联还在" {
+  given:  { m.records: 1, m.name: 7, m.acceptance: Accepting, m.linkedProjects: 2, m.runningTasks: 0, m.online: true, newName: 8 }
+  expect: { m.name': 8, m.records': 1, m.linkedProjects': 2 }
+}
+
+@source("PDR-016", section: "Decision 6")
+@tobe
+@doc("暂停只改管理状态，不终止在跑的任务；停用的机器不会因为暂停而变成会恢复的状态")
+intent PauseMachine(m: Machine) {
+  modifies m.acceptance
+  require registered: m.records == 1 else reject
+  require in_use: m.acceptance != Retired else reject
+  ensure paused: m.acceptance' == Paused
+}
+example PauseMachine "有任务在跑时暂停，任务不受影响" {
+  given:  { m.records: 1, m.name: 7, m.acceptance: Accepting, m.linkedProjects: 2, m.runningTasks: 1, m.online: true }
+  expect: { m.acceptance': Paused, m.runningTasks': 1 }
+}
+
+@source("PDR-016", section: "Decision 6")
+@tobe
+@doc("暂停或停用的机器都用 resume 回到可接单")
+intent ResumeMachine(m: Machine) {
+  modifies m.acceptance
+  require registered: m.records == 1 else reject
+  ensure accepting: m.acceptance' == Accepting
+}
+example ResumeMachine "暂停的机器恢复接单" {
+  given:  { m.records: 1, m.name: 7, m.acceptance: Paused, m.linkedProjects: 2, m.runningTasks: 0, m.online: true }
+  expect: { m.acceptance': Accepting }
+}
+
+@source("PDR-016", section: "Decision 6")
+@tobe
+@doc("停用保留记录与关联，不终止在跑的任务")
+intent RetireMachine(m: Machine) {
+  modifies m.acceptance
+  require registered: m.records == 1 else reject
+  ensure retired: m.acceptance' == Retired
+}
+example RetireMachine "停用后记录和关联保留" {
+  given:  { m.records: 1, m.name: 7, m.acceptance: Paused, m.linkedProjects: 2, m.runningTasks: 0, m.online: true }
+  expect: { m.acceptance': Retired, m.records': 1, m.linkedProjects': 2 }
+}
+
+@source("PDR-016", section: "Decision 4 / Decision 5")
+@tobe
+@doc("只有已关联、可接单、在线的机器能给项目用；拒绝时列出全部不满足的条件")
+intent OfferMachineToProject(m: Machine, o: Offer) {
+  modifies o.granted
+  require linked: m.records == 1 && o.linked else reject
+  require accepting: m.acceptance == Accepting else reject
+  require online: m.online else reject
+  ensure granted: o.granted' == true
+}
+example OfferMachineToProject "两个项目共用的在线机器可以接单" {
+  given:  { m.records: 1, m.name: 7, m.acceptance: Accepting, m.linkedProjects: 2, m.runningTasks: 0, m.online: true, o.linked: true, o.granted: false }
+  expect: { o.granted': true }
+}
