@@ -83,6 +83,10 @@ fn writer(
         .map(|h| h.issue_key))
 }
 
+fn waits_for_decision(open: &[crate::decisions::Decision]) -> String {
+    format!("a decision: {}", crate::decisions::describe(open))
+}
+
 fn look_at(
     store: &LocalWorkspace,
     issue: &storage::IssueRow,
@@ -100,6 +104,7 @@ fn look_at(
         command,
         why,
     };
+    let undecided = crate::decisions::holding_up(&store.workspace, key)?;
     let Some(run) = store.active_run_id(key)? else {
         if !store.run_ids_for_issue(key).is_empty() {
             let command = format!("popsicle issue close {key}");
@@ -109,6 +114,9 @@ fn look_at(
         let unmet = topics::unmet(store, key)?;
         if !unmet.is_empty() {
             return Ok(Finding::Waiting(topics::describe_unmet(&unmet)));
+        }
+        if !undecided.is_empty() {
+            return Ok(Finding::Waiting(waits_for_decision(&undecided)));
         }
         if let Some(path) = &place {
             if let Some(other) = writer(store, path, key)? {
@@ -122,6 +130,9 @@ fn look_at(
             offer(command, "ready to start".into()),
         ));
     };
+    if !undecided.is_empty() {
+        return Ok(Finding::Waiting(waits_for_decision(&undecided)));
+    }
     let stage = store.current_stage(&run)?;
     let row = store.run_row(&run)?;
     let directory = row.and_then(|r| r.worktree_path);

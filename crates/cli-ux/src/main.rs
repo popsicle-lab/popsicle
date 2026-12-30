@@ -20,6 +20,8 @@ fn print_response(response: CommandResponse, format: OutputFormat) {
         .or_else(|| cli_ux::topic_cli::text(&response))
         .or_else(|| cli_ux::check_cli::text(&response))
         .or_else(|| cli_ux::mainline::text(&response))
+        .or_else(|| cli_ux::coordination_cli::text(&response))
+        .or_else(|| cli_ux::traces::response_text(&response))
         .or_else(|| cli_ux::product_map::response_text(&response))
     {
         let _ = write!(buf, "{text}");

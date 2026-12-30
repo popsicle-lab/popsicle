@@ -225,6 +225,98 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
+  /v1/decisions:
+    get:
+      summary: "decision list：待答、搁置与已决定的问题"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      summary: "decision ask（question、context、options、issues、topic、not_blocking、supersedes）"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/decisions/{id}:
+    get:
+      summary: "decision show"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/decisions/{id}/answer:
+    post:
+      summary: "decision answer（option 或 other、by、reason）"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/decisions/{id}/shelve:
+    post:
+      summary: "decision shelve（reason、until、until_issue）"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      requestBody: {required: false, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/decisions/{id}/resume:
+    post:
+      summary: "decision resume"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/events:
+    get:
+      summary: "events：某个序号之后的事件（since、wait 最多 25 秒、mainline）"
+      parameters:
+        - {name: since, in: query, required: false, schema: {type: string}}
+        - {name: wait, in: query, required: false, schema: {type: string}}
+        - {name: mainline, in: query, required: false, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/wrapup/{target}:
+    get:
+      summary: "wrapup：issue 或议题的收尾核对"
+      parameters:
+        - {name: target, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/products/{id}/traces:
+    get:
+      summary: "product traces：推演的范围与反例、实现上的回放"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
   /v1/mainline:
     get:
       summary: "mainline：默认分支各项检查的健康、归因与打开的 PR 的建议顺序"

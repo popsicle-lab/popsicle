@@ -1,0 +1,13 @@
+{
+  "coordination::tests::a_fact_that_goes_on_is_reported_once": [
+    "ReportEvent/new_once",
+    "ReportEvent/not_again",
+    "ReportEvent/remembered"
+  ],
+  "coordination::tests::a_shelved_question_still_holds_its_issue_up": [
+    "WorkOnIssue/decided"
+  ],
+  "coordination::tests::an_answer_by_the_asking_session_is_marked_and_only_that": [
+    "AnswerDecision/marked"
+  ]
+}

@@ -25,6 +25,9 @@ Popsicle maintains this block (`popsicle init`, project settings); write your ow
   only, never answering for the user: an input, a pause-point reply or a confirmation the user did not give is written
   as simulated input (`【模拟输入】`) and listed for the user when the run ends; a dangerous stage's `--confirm` is the
   user's to add.
+- A question only the user can answer: `popsicle decision ask "…" --issue <KEY> --option "…"`, then go on with `popsicle next`.
+  Record an answer only when the user gave it (`--by`).
+- Before saying a delivery is finished: `popsicle wrapup <KEY>`.
 - When blocked (a gate fails, a command refuses, a write conflicts), report the cause and the fix to the user. Do not
   open another issue in its place, edit `.popsicle/project.yaml` to get past a check, or switch tools to get around it.
 - Documents need real content: placeholders fail `doc check`; never invent `[TBD]` facts.

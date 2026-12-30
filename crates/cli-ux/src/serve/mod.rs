@@ -37,7 +37,8 @@ pub fn status_for(err: &CliError) -> u16 {
     match err.category {
         "invalid-args" | "missing" | "parse" | "unknown-command" | "deferred" | "removed" => 400,
         "not-found" => 404,
-        "lock" | "pipeline" | "pending" | "topic" | "directory" | "external" => 409,
+        "lock" | "pipeline" | "pending" | "topic" | "directory" | "external" | "decision"
+        | "events" => 409,
         "gate" => 422,
         _ => 500,
     }
@@ -190,8 +191,29 @@ async fn handle(
     }
 }
 
-/// `/v1/ws`: push `{"type":"changed"}` whenever the state db changes
-/// (`PRAGMA data_version`, including CLI writes; ADR-040 Decision 7).
+/// State kept in files next to the db: how many there are and when one was
+/// last written.
+fn files_version(state: &std::path::Path) -> (usize, Option<std::time::SystemTime>) {
+    let dirs = [
+        "runs",
+        "artifacts/_topics",
+        "artifacts/_deps",
+        "artifacts/_decisions",
+        "artifacts/_packs",
+    ];
+    let times: Vec<_> = dirs
+        .iter()
+        .filter_map(|d| std::fs::read_dir(state.join(d)).ok())
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.metadata().ok()?.modified().ok())
+        .collect();
+    (times.len(), times.into_iter().max())
+}
+
+/// `/v1/ws`: push `{"type":"changed"}` whenever the state changes: the db
+/// (`PRAGMA data_version`, including CLI writes; ADR-040 Decision 7) or the
+/// files beside it.
 async fn ws(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -212,13 +234,15 @@ async fn changes(mut socket: WebSocket, project: Option<String>) {
         let Ok(domain) = WorkspaceDomain::open_with(project.as_deref()) else {
             return;
         };
-        let mut last = domain.store().data_version();
+        let state = domain.store().workspace.state.clone();
+        let look = || (domain.store().data_version(), files_version(&state));
+        let mut last = look();
         // `hello` goes out only after the baseline is read, so a write right
         // after `hello` is always reported.
         let _ = ready_tx.send(());
         loop {
             std::thread::sleep(std::time::Duration::from_millis(500));
-            let now = domain.store().data_version();
+            let now = look();
             if now != last {
                 last = now;
                 if tx.blocking_send(()).is_err() {

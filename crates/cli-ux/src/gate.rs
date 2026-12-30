@@ -591,6 +591,12 @@ pub(crate) fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
         }
         record.clauses = sha256_file(&path).map(|sha256| EvidenceFile { path: rel, sha256 });
     }
+    let traces = crate::traces::traces_in(&evidence_dir, &reports_before);
+    if let Ok(traces) = &traces {
+        record.traces.clone_from(traces);
+    }
+    let found = record.traces.as_ref().map(|t| t.problems());
+    let found = found.unwrap_or_default().join("; ");
 
     if !output.status.success() {
         let code = output.status.code().unwrap_or(-1);
@@ -598,7 +604,8 @@ pub(crate) fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
             record,
             "failed",
             format!(
-                "`{command}` exited {code} (log: {log_rel})\n{}",
+                "`{command}` exited {code} (log: {log_rel}){}{found}\n{}",
+                if found.is_empty() { "" } else { ": " },
                 tail(&log, 15)
             ),
         );
@@ -650,12 +657,21 @@ pub(crate) fn eval_check(ctx: &GateContext, name: &str) -> GateReport {
         Ok(a) => a.map(|(summary, _)| summary),
         Err(e) => return done(record, "failed", format!("exit 0 but {e}")),
     };
+    if let Err(e) = traces {
+        return done(record, "failed", format!("exit 0 but {e}"));
+    }
+    if !found.is_empty() {
+        return done(record, "failed", format!("exit 0 but {found}"));
+    }
     let mut detail = match not_reusable.filter(|_| reuse) {
         Some(why) => format!("exit 0; later runs cannot reuse this result: {why}"),
         None => "exit 0".to_string(),
     };
     if let Some(a) = acceptance.filter(|a| !a.expects_failure && a.unproven() > 0) {
         detail.push_str(&format!("; {}", a.summary()));
+    }
+    if let Some(t) = &record.traces {
+        detail.push_str(&format!("; {} without a finding", t.summary()));
     }
     done(record, "passed", detail)
 }

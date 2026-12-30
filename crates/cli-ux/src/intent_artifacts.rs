@@ -339,7 +339,7 @@ impl Snapshot {
     }
 
     /// Files written since `before` was taken.
-    fn written_since(self, before: &Self) -> impl Iterator<Item = PathBuf> + '_ {
+    pub(crate) fn written_since(self, before: &Self) -> impl Iterator<Item = PathBuf> + '_ {
         self.0
             .into_iter()
             .filter(|(path, at)| before.0.get(path) != Some(at))

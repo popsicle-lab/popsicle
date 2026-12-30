@@ -180,7 +180,7 @@ pub fn report(f: &mut Fact) -> Outcome {
     let fact = Seen {
         kind: "ready".into(),
         id: "ready:X".into(),
-        text: String::new(),
+        ..Default::default()
     };
     let mut ledger = Ledger::default();
     let look = |ledger: &mut Ledger, holds: bool| {
@@ -297,4 +297,56 @@ pub fn accept_traces(t: &mut Traces) -> Outcome {
     t.clauses_proven += after - before;
     t.passed = record.traces.is_some();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_by_the_asking_session_is_marked_and_only_that() {
+        for same_session in [true, false] {
+            let mut d = Decision {
+                standing: Standing::Asked,
+                named: true,
+                choice: 0,
+                options: 2,
+                same_session,
+                marked_self_answered: !same_session,
+                reason_given: false,
+                condition_given: false,
+            };
+            answer(&mut d, 1).expect("answered");
+            assert_eq!(d.marked_self_answered, same_session);
+        }
+    }
+
+    #[test]
+    fn a_fact_that_goes_on_is_reported_once() {
+        for (holds, known, events) in [
+            (true, false, 1),
+            (true, true, 0),
+            (false, true, 0),
+            (false, false, 0),
+        ] {
+            let mut f = Fact {
+                holds,
+                known,
+                events: 0,
+            };
+            report(&mut f).expect("looked");
+            assert_eq!((f.events, f.known), (events, holds), "{holds} {known}");
+        }
+    }
+
+    #[test]
+    fn a_shelved_question_still_holds_its_issue_up() {
+        for undecided in [1, 2] {
+            let mut i = Issue {
+                undecided,
+                proceeds: false,
+            };
+            assert!(work(&mut i).is_err() && !i.proceeds);
+        }
+    }
 }

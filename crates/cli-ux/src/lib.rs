@@ -2,6 +2,7 @@
 
 pub mod check_cli;
 pub mod check_reuse;
+pub mod coordination_cli;
 pub mod decisions;
 pub mod events;
 pub mod exec;
@@ -60,7 +61,7 @@ use storage::{DocumentRow, MemoryDocumentStore};
 pub const TOP_LEVEL_COMMANDS: &[&str] = &[
     "init", "doctor", "issue", "pipeline", "doc", "run", "session", "product", "context", "tool",
     "admin", "project", "ui", "serve", "guide", "team", "machine", "queue", "pack", "topic",
-    "next", "worktree", "check", "mainline",
+    "next", "worktree", "check", "mainline", "decision", "events", "wrapup",
 ];
 
 /// Legacy commands PDR-001 marked "preserve" but that are not part of the
@@ -210,6 +211,12 @@ pub enum Command {
     Pack(crate::packs::PackAction),
     /// `topic …`, `issue depend`, `next`, `worktree …` (PDR-023).
     Topic(crate::topic_cli::TopicAction),
+    /// `decision …`, `events`, `wrapup` (PDR-026).
+    Coordination(crate::coordination_cli::CoordinationAction),
+    /// `product traces <product>` (PDR-026).
+    ProductTraces {
+        product: String,
+    },
     /// `check run | delegate | results` (PDR-025).
     Check(crate::check_cli::CheckAction),
     /// The default branch and open pull requests (PDR-025).
@@ -453,6 +460,19 @@ pub trait CliDomain {
     ) -> Result<CommandResponse, CliError> {
         let _ = action;
         Err(not_workspace("topic"))
+    }
+    /// `decision …`, `events`, `wrapup` (PDR-026).
+    fn coordination_command(
+        &mut self,
+        action: &crate::coordination_cli::CoordinationAction,
+    ) -> Result<CommandResponse, CliError> {
+        let _ = action;
+        Err(not_workspace("decision"))
+    }
+    /// `product traces <product>` (PDR-026).
+    fn product_traces(&self, product: &str) -> Result<CommandResponse, CliError> {
+        let _ = product;
+        Err(not_workspace("product traces"))
     }
     /// `check delegate | results` (PDR-025).
     fn check_command(
@@ -798,6 +818,9 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
             })
         }
         "topic" | "next" | "worktree" => crate::topic_cli::parse(args).map(Command::Topic),
+        "decision" | "events" | "wrapup" => {
+            crate::coordination_cli::parse(args).map(Command::Coordination)
+        }
         "check" => crate::check_cli::parse(args).map(Command::Check),
         "mainline" => match args.get(1) {
             None => Ok(Command::Mainline),
@@ -905,6 +928,14 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 product: product.clone(),
                 sha: optional_flag_value(args, "--sha"),
             })
+        }
+        "product" if args.get(1).map(String::as_str) == Some("traces") => {
+            match (args.get(2), args.get(3)) {
+                (Some(product), None) => Ok(Command::ProductTraces {
+                    product: product.clone(),
+                }),
+                _ => Err(missing("product", "product traces <product>")),
+            }
         }
         "product" if args.get(1).map(String::as_str) == Some("map") => {
             if let Some(extra) = args.get(3) {
@@ -1398,6 +1429,8 @@ fn run_command_inner<D: CliDomain>(
         Command::Topic(action) => domain.topic_command(&action),
         Command::Check(action) => domain.check_command(&action),
         Command::Mainline => domain.mainline(),
+        Command::Coordination(action) => domain.coordination_command(&action),
+        Command::ProductTraces { product } => domain.product_traces(&product),
         Command::IssueEdit { key, edit } => Ok(CommandResponse {
             status: "ok",
             next_step: Some(format!("popsicle issue show {key} --format json")),
@@ -1839,6 +1872,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "pipeline claim --run <run_id> --stage <stage>",
     "product pin <product> [--sha <commit>]",
     "product map [<product>]",
+    "product traces <product>",
     "product changes <product> [--base <commit>] [--head <commit>] [--run <run_id>] [--lang en|zh-cn]",
     "context [--product <p>] [--format md|json]",
     "serve [--port <p>] [--open]",
@@ -1849,6 +1883,9 @@ pub const COMMAND_USAGE: &[&str] = &[
     "pipeline read --run <run_id> [--skill <s>] [--doc <file>] [--section <title>]",
     "check run <check> --out <dir> [--product <p>] [--base <commit>] | delegate|results <check> --run <run_id> | --topic <topic>",
     "mainline",
+    "decision ask <question> [--issue A,B] [--option <text>]... | list | show|resume <id> | answer <id> --option <n>|--other <text> --by <who> | shelve <id> --reason <text> --until <text>|--until-issue <KEY>",
+    "events [--since <n>] [--wait <seconds>] [--mainline]",
+    "wrapup <KEY|topic>",
     "topic create <title> [--issues A,B] | list | show <topic> | add|remove <topic> --issue <KEY> | verify <topic> [--wait] | close <topic>",
     "issue depend <KEY> --on A,B [--remove]",
     "next [--topic <topic>] [--product <p>]",

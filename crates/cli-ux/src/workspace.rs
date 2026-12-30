@@ -1814,6 +1814,9 @@ impl LocalWorkspace {
                 "current stage is `{current_name}`, not `{stage}`"
             )));
         }
+        if let Some(issue) = self.issue_key_for_run(run_id) {
+            crate::decisions::require_decided(&self.workspace, &issue)?;
+        }
         let idx = session.run.current_stage_index as usize;
         // Machine gate axis: evaluated for EVERY approval_mode BEFORE the human
         // approval axis; `auto` cannot bypass it. Fail-closed.
@@ -2787,6 +2790,19 @@ impl LocalWorkspace {
             .unwrap_or_default();
         let now = storage::time::now_rfc3339();
         let mut out = Vec::new();
+        for d in crate::decisions::list(&self.workspace)? {
+            let due = crate::decisions::is_due(self, &d);
+            if d.standing == crate::decisions::Standing::Asked || due {
+                out.push(InboxItem {
+                    kind: "decision".into(),
+                    issue_key: d.issues.first().cloned().unwrap_or_default(),
+                    title: d.question,
+                    run_id: String::new(),
+                    stage: String::new(),
+                    detail: d.id,
+                });
+            }
+        }
         for issue in self.list_issues()? {
             let Some(run_id) = self.active_run_id(&issue.key)? else {
                 continue;
@@ -3012,7 +3028,7 @@ impl LocalWorkspace {
     pub(crate) fn can_start(&self, key: &str) -> Result<(), WorkspaceError> {
         let unmet = crate::topics::unmet(self, key)?;
         if unmet.is_empty() {
-            return Ok(());
+            return crate::decisions::require_decided(&self.workspace, key);
         }
         Err(WorkspaceError::InvalidState(format!(
             "topic:{key} waits for {}",
@@ -3919,6 +3935,17 @@ pub(crate) fn ws_err(e: storage::WorkspaceError) -> crate::CliError {
             format!("`{check}` is decided by a workflow and has no result that counts: {why}"),
         );
     }
+    if let Some(message) = msg.strip_prefix("invalid state: decision:") {
+        return crate::CliError::actionable(
+            "decision",
+            "decision",
+            "popsicle decision list",
+            message,
+        );
+    }
+    if let Some(message) = msg.strip_prefix("invalid state: events:") {
+        return crate::CliError::actionable("events", "--since", "popsicle events", message);
+    }
     if let Some(message) = msg.strip_prefix("invalid state: external:") {
         return crate::CliError::actionable(
             "external",
@@ -4405,6 +4432,25 @@ impl crate::CliDomain for WorkspaceDomain {
         self.store
             .read_step(run_id, skill, doc, section)
             .map_err(ws_err)
+    }
+
+    fn coordination_command(
+        &mut self,
+        action: &crate::coordination_cli::CoordinationAction,
+    ) -> Result<crate::CommandResponse, crate::CliError> {
+        crate::coordination_cli::run(&mut self.store, action).map_err(ws_err)
+    }
+
+    fn product_traces(&self, product: &str) -> Result<crate::CommandResponse, crate::CliError> {
+        let (root, state) = (&self.store.workspace.root, &self.store.workspace.state);
+        let product =
+            crate::workspace_readers::resolve_product_id(root, product).map_err(ws_err)?;
+        let traces = crate::traces::of_product(root, state, &product).map_err(ws_err)?;
+        Ok(crate::CommandResponse {
+            status: "ok",
+            next_step: None,
+            fields: BTreeMap::from([("traces".into(), traces.to_string())]),
+        })
     }
 
     fn check_command(

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Boxes, FileText, GitMerge, Home as HomeIcon, Layers, LayoutList, Search, Server, Settings, Workflow } from "lucide-react";
+import { Boxes, FileText, HelpCircle, GitMerge, Home as HomeIcon, Layers, LayoutList, Search, Server, Settings, Workflow } from "lucide-react";
 import { LocaleProvider, normalizeLocale, type Locale } from "./i18n/LocaleContext";
 import { useT } from "./i18n/t";
 import { call, currentProject, reconnectChanges, setCurrentProject } from "./lib/api";
@@ -22,6 +22,7 @@ import { Topics } from "./pages/Topics";
 import { Machines } from "./pages/Machines";
 import { Packs } from "./pages/Packs";
 import { Mainline } from "./pages/Mainline";
+import { Decisions } from "./pages/Decisions";
 
 export type { Page } from "./app/router";
 
@@ -98,6 +99,7 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
     { id: "runs", label: "Runs", icon: Workflow, page: { kind: "runs" } },
     { id: "issues", label: "Issues", icon: LayoutList, page: { kind: "issues" } },
     { id: "topics", label: t("议题", "Topics"), icon: Layers, page: { kind: "topics" } },
+    { id: "decisions", label: t("决定", "Decisions"), icon: HelpCircle, page: { kind: "decisions" } },
     { id: "specs", label: t("产品", "Products"), icon: FileText, page: { kind: "products" } },
     { id: "mainline", label: t("主干", "Mainline"), icon: GitMerge, page: { kind: "mainline" } },
     { id: "machines", label: t("机器与队列", "Machines"), icon: Server, page: { kind: "machines" } },
@@ -206,6 +208,8 @@ function PageView({
       return <Packs />;
     case "mainline":
       return <Mainline navigate={navigate} />;
+    case "decisions":
+      return <Decisions navigate={navigate} />;
     case "settings":
       return <SettingsView />;
   }

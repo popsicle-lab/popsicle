@@ -11,6 +11,7 @@ import type { ProductMap, ProductSummary } from "../lib/productMap";
 import { LifecycleView } from "./LifecycleView";
 import { ProductMapView } from "./ProductMapView";
 import { SpecChangesView } from "./SpecChangesView";
+import { TracesView } from "./TracesView";
 
 const JOURNEY_ORDER = ["onboarding", "daily-ops", "troubleshooting", "admin", "lifecycle"];
 
@@ -195,6 +196,7 @@ function Product({ setPage, product, tab = "map", taskId, rule }: Props & { prod
   const tabs: { id: ProductTab; label: string }[] = [
     { id: "map", label: t("承诺与证据", "Promises") },
     { id: "states", label: t("状态", "States") },
+    { id: "traces", label: t("推演", "Traces") },
     { id: "changes", label: t("规格变更", "Changes") },
     { id: "tasks", label: t("任务", "Tasks") },
   ];
@@ -242,6 +244,7 @@ function Product({ setPage, product, tab = "map", taskId, rule }: Props & { prod
       {!map && !error && (tab === "map" || tab === "states") && <div className="card empty">…</div>}
       {tab === "map" && map && <ProductMapView map={map} selected={rule} onSelect={(id) => go({ rule: id })} setPage={setPage} />}
       {tab === "states" && map && <LifecycleView map={map} setPage={setPage} />}
+      {tab === "traces" && <TracesView product={product} setPage={setPage} />}
       {tab === "changes" && <SpecChangesView product={product} setPage={setPage} />}
       {tab === "tasks" && (
         <>

@@ -250,6 +250,10 @@ pub struct WorkflowConfig {
     /// `topic close` only after the pull request is merged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub close_after_merge: bool,
+    /// A delivery needs an approval by somebody who wrote none of it, as the
+    /// hosting service has it (PDR-026).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub independent_review: bool,
 }
 
 fn default_scope_conflict() -> String {
@@ -456,6 +460,7 @@ impl Default for WorkflowConfig {
             scope_conflict: default_scope_conflict(),
             verify_alone: Vec::new(),
             close_after_merge: false,
+            independent_review: false,
         }
     }
 }

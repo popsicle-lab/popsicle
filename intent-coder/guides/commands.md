@@ -128,6 +128,23 @@ Checkouts are git worktrees under `$POPSICLE_HOME/checkouts/`; ignored files (bu
 not. Ignored files your check needs, such as `.env`, are not there. Checks without `background` still run inside
 `stage complete` and take no slots, so keep other locks you rely on. GitHub workflows are neither started nor scheduled.
 
+### Decisions, events and the wrap-up（PDR-026）
+
+- `popsicle decision ask <question> [--issue A,B | --topic <topic>] [--option <text>]... [--context <text>] [--not-blocking] [--supersedes <id>]` —
+  record a question for a person. Until it is decided, the issues it is about cannot start or complete a stage, and `next` lists them as waiting;
+  go on with something else. `--not-blocking` only records it
+- `popsicle decision list` · `decision show <id>` · `decision answer <id> --option <n> | --other <text> --by <who> [--reason <text>]` — `--by` is
+  whoever decided. **Never answer for the user.** An answer from the session that asked is marked `self_answered` and shown in `wrapup`. What is
+  decided stays; ask again with `--supersedes`
+- `popsicle decision shelve <id> --reason <text> --until <text> | --until-issue <KEY>` · `decision resume <id>` — put it off. It still holds its
+  issues up; once `<KEY>` is closed it is `due`
+- `popsicle events [--since <n>] [--wait <seconds>] [--mainline]` — what became true since event `<n>`: `ready`, `decision_needed`, `decided`,
+  `decision_due`, `check_finished`, `mainline_broken` (only with `--mainline`). Each fact comes once; `last` is the number to read on from. Numbers
+  belong to this machine. popsicle starts and tells nobody
+- `popsicle wrapup <KEY|topic>` — is it really finished: stages, uncommitted and unpushed changes, the pull request as GitHub has it, permission to
+  merge, open questions, and with `workflow.independent_review: true` an approval of the last commit by a person who wrote none of it. Each answer
+  is `good`, `bad` or `unknown`; only all `good` is finished (else exit 1). It changes nothing
+
 ### Mainline and external evidence（PDR-025）
 
 - `popsicle mainline` — asks GitHub (through `gh`) for each check on the default branch: the last known state and, when it fails, the last good
@@ -224,6 +241,11 @@ are verified on their own first. After the joint acceptance, one document per sk
   `intent symbols` and the acceptance records. A clause is `holds`, `violated`, `unproven` (not exercised, left to a person, …) or `no_evidence`;
   `current: false` means the finding is of another commit or of a changed worktree. Rules no promise names are `unclassified`. What the installed
   intent-lang cannot print (product name and summary, lifecycles) is listed in `missing`. Without a product: a summary of each one
+- `popsicle product traces <product>` — bounded searches and replays that checks reported (PDR-026): scope, limits, shortest counterexample, and what
+  the implementation did on the same steps. Bind them as checks that write to `{evidence_dir}`, for example
+  `intent --format json explore <file> > {evidence_dir}/explore.json` and `intent --format json replay <trace> --binding <b> > {evidence_dir}/replay.json`.
+  The check fails on a counterexample (unless clauses were left out with `--without`), an unfinished search, or a trace the implementation
+  reproduces. None of it counts as acceptance of a clause. Needs an intent-lang newer than 0.5.0
 - `popsicle product changes <product> [--base <commit>] [--head <commit>] [--run <run_id>] [--lang en|zh-cn]` — what the
   product's requirements promise differently, as Markdown for a pull request: calls that may now be refused, promises that
   got weaker, changes whose direction could not be determined and why, then what is accepted or promised in addition.
