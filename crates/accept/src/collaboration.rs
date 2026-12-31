@@ -174,6 +174,15 @@ fn command(c: &mut TeamCommand, reachable: bool, same_schema: bool) -> Outcome {
         .and_then(|mut store| store.create_issue("bug", "t", "demo", None, "low", "", &[], &[]));
     c.wrote_local_state = ws.db_path().exists();
     assert!(!c.wrote_local_state, "wrote past the host");
+    if let Err(e) = &made {
+        // Failing over something else later on is not a refusal.
+        let why = if reachable {
+            "team-schema:"
+        } else {
+            "team-unreachable:"
+        };
+        assert!(e.to_string().contains(why), "{e}");
+    }
     made?;
     c.ran = true;
     Ok(())

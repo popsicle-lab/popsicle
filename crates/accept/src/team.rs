@@ -157,6 +157,12 @@ fn home_with(home: &Path, s: &Stored) -> PathBuf {
         let evidence = state.join("artifacts/01RUN/evidence/unit.log");
         if s.present {
             put(&evidence, "ok");
+            // Old enough that only its content keeps it.
+            let runs = state.join("runs");
+            std::fs::create_dir_all(&runs).expect("dir");
+            let then = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+            let dir = std::fs::File::open(&runs).expect("runs");
+            dir.set_modified(then).expect("age");
         }
         return evidence;
     }
