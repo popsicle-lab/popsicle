@@ -21,6 +21,7 @@
 
 mod client;
 pub mod config;
+pub mod held;
 mod host;
 
 pub use client::{ReadChannel, RemoteStore, TxChannel};

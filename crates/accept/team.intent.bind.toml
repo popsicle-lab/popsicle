@@ -1,0 +1,77 @@
+# Bindings of products/cli-ux/intents/team.intent; the functions are in src/team.rs.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/team.intent"
+adapter = "rust-cargo"
+target = "."
+name = "team"
+
+[types.Answer]
+construct = "accept::team::Answer { held_version: {heldVersion}, host_version: {hostVersion}, served: {served} }"
+
+[state."Answer.heldVersion"]
+read = "{self}.held_version"
+
+[state."Answer.hostVersion"]
+read = "{self}.host_version"
+
+[state."Answer.served"]
+read = "{self}.served"
+
+[types.SharedRecord]
+construct = "accept::team::SharedRecord { structured: {structured}, mine_changed: {mineChanged}, theirs_changed: {theirsChanged}, clash: {clash}, mine_kept: {mineKept}, theirs_kept: {theirsKept} }"
+
+[state."SharedRecord.structured"]
+read = "{self}.structured"
+
+[state."SharedRecord.mineChanged"]
+read = "{self}.mine_changed"
+
+[state."SharedRecord.theirsChanged"]
+read = "{self}.theirs_changed"
+
+[state."SharedRecord.clash"]
+read = "{self}.clash"
+
+[state."SharedRecord.mineKept"]
+read = "{self}.mine_kept"
+
+[state."SharedRecord.theirsKept"]
+read = "{self}.theirs_kept"
+
+[types.RunPlace]
+construct = "accept::team::RunPlace { here: {here}, offered: {offered} }"
+
+[state."RunPlace.here"]
+read = "{self}.here"
+
+[state."RunPlace.offered"]
+read = "{self}.offered"
+
+[types.Stored]
+construct = "accept::team::Stored { regenerable: {regenerable}, in_use: {inUse}, present: {present} }"
+
+[state."Stored.regenerable"]
+read = "{self}.regenerable"
+
+[state."Stored.inUse"]
+read = "{self}.in_use"
+
+[state."Stored.present"]
+read = "{self}.present"
+
+[ops.ServeHeldAnswer]
+call = "accept::team::serve(&mut {a})"
+reject_signal = "err:accept::Rejected"
+
+[ops.MergeSharedRecord]
+call = "accept::team::merge_record(&mut {r})"
+reject_signal = "err:accept::Rejected"
+
+[ops.OfferRunHere]
+call = "accept::team::offer(&mut {p})"
+reject_signal = "err:accept::Rejected"
+
+[ops.CleanStored]
+call = "accept::team::clean(&mut {s})"
+reject_signal = "err:accept::Rejected"
