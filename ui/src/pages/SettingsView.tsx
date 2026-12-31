@@ -5,6 +5,8 @@ import {
   type ProjectConfigDto,
 } from "../hooks/useApi";
 import { normalizeLocale, useLocale } from "../i18n/LocaleContext";
+import { problem } from "../lib/api";
+import { StorageView } from "./StorageView";
 
 interface Props {
   onSaved?: () => void;
@@ -26,7 +28,7 @@ export function SettingsView({ onSaved }: Props) {
       setConfig(cfg);
       setLocale(normalizeLocale(cfg.language));
     } catch (e) {
-      setError(String(e));
+      setError(problem(e));
     } finally {
       setLoading(false);
     }
@@ -66,7 +68,7 @@ export function SettingsView({ onSaved }: Props) {
       setSaved(true);
       onSaved?.();
     } catch (e) {
-      setError(String(e));
+      setError(problem(e));
     } finally {
       setSaving(false);
     }
@@ -221,7 +223,7 @@ export function SettingsView({ onSaved }: Props) {
       <div className="flex items-center gap-3">
         <button
           type="button"
-          className="btn-primary"
+          className="btn btn-primary"
           disabled={saving}
           onClick={handleSave}
         >
@@ -240,6 +242,8 @@ export function SettingsView({ onSaved }: Props) {
       <p className="text-[12px] text-[var(--text-muted)]">
         {m.settings.configPath}：{config.config_path}
       </p>
+
+      <StorageView />
     </div>
   );
 }

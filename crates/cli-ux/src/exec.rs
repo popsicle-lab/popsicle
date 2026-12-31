@@ -23,6 +23,7 @@ pub fn needs_workspace(command: &Command) -> bool {
             | Command::Team(_)
             | Command::Machine(_)
             | Command::Queue(_)
+            | Command::Cache(_)
     )
 }
 
@@ -64,6 +65,9 @@ pub fn execute(command: Command, project: Option<&str>) -> Result<CommandRespons
     }
     if let Command::Queue(action) = &command {
         return crate::queue::execute(action);
+    }
+    if let Command::Cache(action) = &command {
+        return crate::cache::execute(action);
     }
     // What is installed is the machine's; only choosing needs a project.
     if let Command::Pack(action) = &command {

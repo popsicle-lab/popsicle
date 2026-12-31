@@ -6,6 +6,8 @@ export interface WorkspaceInfo {
   project_name: string;
   storage_backend: string;
   binary_match: boolean;
+  /** The host, for a workspace shared by a team. */
+  team?: { url: string; latency_ms: number | null } | null;
   executable_path: string;
   cli_version: string;
 }

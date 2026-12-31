@@ -6,7 +6,7 @@ Run `popsicle ui` in your project. It starts a local server and opens the browse
 data as the CLI, and the command for each page is listed below.
 
 The screenshots come from a sample shop with two products, `orders` and `reports`. The orders are made up;
-the verdicts come from real runs of popsicle 0.13.0 with intent-lang 0.6.0.
+the verdicts come from real runs of popsicle with intent-lang 0.6.0.
 
 - [Home](#home): what needs you, and what is in progress
 - [Products](#products): promises and evidence, states, traces, requirement changes
@@ -20,7 +20,11 @@ the verdicts come from real runs of popsicle 0.13.0 with intent-lang 0.6.0.
 ![Home page: one question waits for a decision, three issues are in progress, and two sessions are active](images/en/home.png)
 
 **Needs you** collects approvals, failed checks, required rebases, expired claims, and open questions.
-Below it are the runs in progress, each with its current stage and the last note someone left.
+Below it are the runs in progress, each with its current stage and the last note someone left. **What to do
+next** gives the first few things that can be started, with a button to copy the command.
+
+When the workspace is shared by a team, the bottom left corner shows how fast the team host answers, or that it
+cannot be reached.
 
 CLI: `popsicle context`
 
@@ -88,10 +92,14 @@ CLI: `popsicle product changes orders`, as Markdown you can paste into a pull re
 ![Topics page: three issues can start now, five wait, each with the reason](images/en/topics.png)
 
 **Next** lists what can be done now, with the command to run. Everything else says what it waits for: another
-issue, a session that has claimed the stage, a directory in use, or an open question.
+issue, a session that has claimed the stage, a directory in use, an open question, or a run whose directory is on
+another machine.
 
 A **topic** below it groups issues that are delivered together. They share a directory and a branch, and the
 acceptance runs once for all of them.
+
+Topics, the order of issues, and questions are shared with the team. When two machines change different parts of one
+topic, both changes are kept. Only when both set the same thing to different values does a person have to choose.
 
 CLI: `popsicle next`, `popsicle topic list`
 
@@ -122,6 +130,6 @@ CLI: `popsicle machine list`, `popsicle queue list`
 | Mainline | Is the default branch healthy? If not, which merge broke it? Which pull request can go next? Needs `gh`. | `popsicle mainline` |
 | Packs | Which version of the workflows do new runs use, and who still uses the others? | `popsicle pack list` |
 | Metrics | How much time do checks take, what ran for nothing, and how often does work pass the first time? | `popsicle metrics` |
-| Settings | Language, approval mode, and other project preferences | `.popsicle/project.yaml` |
+| Settings | Language, approval mode, and other project preferences; what popsicle stores on this machine and what can be removed | `.popsicle/project.yaml`, `popsicle cache` |
 
 The [command reference](../intent-coder/guides/commands.md) has the details.

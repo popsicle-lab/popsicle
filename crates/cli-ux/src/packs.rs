@@ -1059,6 +1059,13 @@ pub fn run(action: &PackAction, ws: Option<&Workspace>) -> Result<CommandRespons
     }
 }
 
+/// Whether `digest`, cut to the name of a directory in the store, is the pack
+/// in this binary.
+pub(crate) fn is_built_in(digest: &str) -> bool {
+    let own = embedded_lock().digest.as_deref();
+    !digest.is_empty() && own.is_some_and(|d| d.starts_with(digest))
+}
+
 /// The terminal form of `pack list`.
 pub fn text(response: &CommandResponse) -> Option<String> {
     let packs: Value = serde_json::from_str(response.fields.get("packs")?).ok()?;

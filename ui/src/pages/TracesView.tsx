@@ -1,3 +1,4 @@
+import { Loading } from "../components/Loading";
 import type { Page } from "../app/router";
 import { useLoad } from "../hooks/useLoad";
 import { useT } from "../i18n/t";
@@ -98,7 +99,7 @@ export function TracesView({ product, setPage }: { product: string; setPage: (p:
       </p>
     );
   if (error) return <div className="error-box">{error}</div>;
-  if (!data) return <div className="card empty">…</div>;
+  if (!data) return <div className="card"><Loading /></div>;
   const { searches, replays } = data.traces;
   return (
     <div className="space-y-4">

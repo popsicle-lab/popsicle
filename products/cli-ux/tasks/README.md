@@ -1,7 +1,7 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 新增 T-CU-0052 / T-CU-0053 / T-CU-0054（PDR-027，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
-> **Last-Updated**: 2026-12-31
+> **Status**: 新增 T-CU-0055（PDR-029，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
+> **Last-Updated**: 2027-01-01
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。
 
@@ -10,7 +10,7 @@
 | `onboarding/` | 6 | 6 | 🟡 T-CU-0020 spec-ready |
 | `daily-ops/` | 31 | 7 | 🟡 T-CU-0019/0021 spec-ready |
 | `troubleshooting/` | 5 | 1 | 🟢 implemented |
-| `admin/` | 7 | 3 | 🟢 implemented |
+| `admin/` | 8 | 3 | 🟢 implemented |
 | `lifecycle/` | 3 | 3 | 🟢 implemented |
 
 ## Task 清单（PDR-001）
@@ -69,6 +69,7 @@
 | T-CU-0052 | admin | 看时间花在哪、多少是白跑 | TallyChecks / RateFirstPass / ClassifyRetry（metrics.intent） |
 | T-CU-0053 | admin | 看换了技能包版本之后有没有变化 | ComparePacks（metrics.intent） |
 | T-CU-0054 | troubleshooting | 把工具的问题整理给上游 | PrepareProblem（metrics.intent） |
+| T-CU-0055 | admin | 看 popsicle 在本机存了什么，清掉不用的 | CleanStored（team.intent） |
 
 ## 命名约定
 

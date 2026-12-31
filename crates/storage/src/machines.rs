@@ -499,7 +499,7 @@ impl Host {
 }
 
 /// Digest of the system's machine identifier.
-fn host_key(home: &Path) -> Result<String, WorkspaceError> {
+pub fn host_key(home: &Path) -> Result<String, WorkspaceError> {
     Ok(sha256_hex(
         format!("popsicle-machine:{}", system_id(home)?).as_bytes(),
     ))

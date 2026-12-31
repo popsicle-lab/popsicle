@@ -88,6 +88,10 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/metrics.rs` | 度量：执行、排队、首次通过、返工与不稳定、重复、沿用、分摊时间、技能包对照 | implemented（PDR-027）|
 | `crates/cli-ux/src/problem.rs` | 问题材料的脱敏与写出；不发送 | implemented（PDR-027）|
 | `crates/cli-ux/src/metrics_cli.rs` | `metrics`、`problem` 命令 | implemented（PDR-027）|
+| `crates/storage/src/remote/held.rs`、`client.rs` | 团队服务端回答的本地副本（按数据版本）、同进程共用一次核对、同一问题只问一次 | implemented（PDR-029）|
+| `crates/cli-ux/src/merge.rs` | 议题、先后、待答问题按内容合并；同一处改得不同才算冲突 | implemented（PDR-029）|
+| `crates/cli-ux/src/cache.rs` | `popsicle cache`：本机存储与清理 | implemented（PDR-029）|
+| `crates/cli-ux/src/reason.rs` | 等待原因的代码与参数，网页按语言显示 | implemented（PDR-029）|
 | `ui/src/pages/Metrics.tsx` | 度量与技能包对照 | implemented（PDR-027）|
 | `crates/cli-ux/src/check_reuse.rs` · `crates/cli-ux/src/gate.rs` `eval_check` | 门禁结果按提交复用：检查指纹、`scope` 单位、在全部 `runs/*.evidence.json` 里找可沿用的结果、按状态目录定位证据；执行前后核对 `HEAD` 与工作区；`environment` 输出或执行机器相同才沿用 | implemented（PDR-015、PDR-017）|
 | `crates/storage/src/machines.rs` | 机器登记库 `$POPSICLE_HOME/machines.db`：身份、资源观察、管理状态、项目关联；`refusals` 是唯一的可用判定 | implemented（ADR-044）|

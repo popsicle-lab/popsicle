@@ -128,6 +128,13 @@ Checkouts are git worktrees under `$POPSICLE_HOME/checkouts/`; ignored files (bu
 not. Ignored files your check needs, such as `.env`, are not there. Checks without `background` still run inside
 `stage complete` and take no slots, so keep other locks you rely on. GitHub workflows are neither started nor scheduled.
 
+### Cache（PDR-029）
+
+- `popsicle cache` — what is stored on this machine: answers kept from the team host, packs, checkouts of the queue, workspaces nothing was ever
+  recorded in, the records themselves, and the worktrees of every project. Each with its size and whether, or why not, it can be removed
+- `popsicle cache clean [--dry-run]` — removes what can be made again and nobody uses. State, documents and evidence are never removed; for a
+  worktree popsicle made and no run writes in, the command to remove it is given instead
+
 ### Decisions, events and the wrap-up（PDR-026）
 
 - `popsicle decision ask <question> [--issue A,B | --topic <topic>] [--option <text>]... [--context <text>] [--not-blocking] [--supersedes <id>]` —
@@ -209,7 +216,7 @@ GitHub manages its runners; they take no slots of your machines.
 A topic delivers several issues from one worktree, branch (`topic/<id>`) and pull request, with one acceptance. A single issue needs no topic.
 
 - `popsicle next [--topic <topic>] [--product <p>]` — answers at once: `do` (an issue or topic, why, and the command), `wait` (for whom and why),
-  or `none` (nothing is left). Work under way comes first, then a topic that can be verified, then new issues by priority and age
+  or `none` (nothing is left). A run whose directory is on another machine is in `wait`. Work under way comes first, then a topic that can be verified, then new issues by priority and age
 - `popsicle issue depend <KEY> --on A,B [--remove]` — `<KEY>` cannot start before A and B are closed, or, in the same topic, ready for joint
   acceptance. A circle is refused. Priority never overrides a dependency
 - `popsicle topic create <title> [--issues A,B] [--description <d>]` · `topic list` · `topic show <topic>` (members, directory, branch, last
@@ -293,6 +300,10 @@ documents and gate evidence live on a team host (`popsicle-team`), reached over 
 - `popsicle team sync` — pull and push state files now (every command already does both)
 - `popsicle team resolve <path> --keep mine|theirs` — settle a `sync-conflict` (the host copy waits in `<path>.theirs`)
 - `popsicle team disconnect` — back to a local db (the host keeps the shared state)
+
+What the host answered is kept here and used again only while its data version, asked for by every command, is the same.
+Topics, issue order and questions changed on two machines are merged by content (PDR-029); only the same thing set to
+different values is a `sync-conflict`. A first `connect` that is interrupted goes on where it stopped.
 
 Unreachable host, bad token or a different storage version fail the command (`team-unreachable`, `team-auth`,
 `team-schema`); nothing is queued offline. Store API: `crates/api-spec/store.yaml`; contract suite:

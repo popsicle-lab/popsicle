@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { call } from "../lib/api";
+import { call, lastAnswer, problem } from "../lib/api";
 import { useRefresh } from "./useApi";
 
 /**
  * GET `path`, again whenever the workspace changes and, for what is not in the
  * workspace (machines, the queue), every `everyMs`. While a reload runs, the
- * last answer stays on the page. `onAsk`: only when `reload` is called, for
+ * last answer stays on the page; it is also what a page opened again starts with. `onAsk`: only when `reload` is called, for
  * answers that come from a service outside.
  */
 export function useLoad<T>(path: string | null, everyMs?: number, onAsk = false) {
-  const [data, setData] = useState<T | null>(null);
+  const [data, setData] = useState<T | null>(() => (onAsk ? null : lastAnswer<T>(path)));
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
   const reload = useCallback(() => {
@@ -22,14 +22,14 @@ export function useLoad<T>(path: string | null, everyMs?: number, onAsk = false)
         setError(null);
       })
       .catch((e) => {
-        if (mine === latest.current) setError(e instanceof Error ? e.message : String(e));
+        if (mine === latest.current) setError(problem(e));
       });
   }, [path]);
   useEffect(() => {
-    setData(null);
+    setData(onAsk ? null : lastAnswer<T>(path));
     setError(null);
     reload();
-  }, [reload]);
+  }, [reload, path, onAsk]);
   const onChange = useCallback(() => {
     if (!onAsk) reload();
   }, [onAsk, reload]);
@@ -53,7 +53,7 @@ export function useAction(done: () => void) {
       try {
         await call(method, path, body);
       } catch (e) {
-        setFailure(e instanceof Error ? e.message : String(e));
+        setFailure(problem(e));
       } finally {
         setBusy(false);
         done();

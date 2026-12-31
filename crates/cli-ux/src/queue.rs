@@ -788,6 +788,7 @@ fn job_json(job: &Job, waits: &[Wait], machines: &BTreeMap<String, String>) -> V
         "waiting_secs": (job.state == JobState::Queued).then(|| now - job.queued_since()),
         "waiting_for": waits.iter().map(|w| json!({
             "message": w.message(),
+            "reasons": crate::reason::of_wait(w),
             "lasting": w.is_lasting(),
         })).collect::<Vec<_>>(),
         "no_compatible_machine": !waits.is_empty() && waits.iter().all(Wait::is_lasting),

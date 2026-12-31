@@ -21,9 +21,10 @@
 
 mod client;
 pub mod config;
+pub mod held;
 mod host;
 
-pub use client::{ReadChannel, RemoteStore, TxChannel};
+pub use client::{share_answers, ReadChannel, RemoteStore, TxChannel};
 pub use host::{Host, HostError, IfMatch};
 
 use serde::{Deserialize, Serialize};

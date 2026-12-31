@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use storage::machines::Acceptance;
 use storage::resources::ExecutorKind;
 
+use crate::cache::CacheAction;
 use crate::check_cli::{CheckAction, For};
 use crate::coordination_cli::{Choice, CoordinationAction};
 use crate::machine::MachineAction;
@@ -45,6 +46,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("DELETE", "/v1/machines/{id}/pools/{pool}"),
     ("GET", "/v1/checks/{name}/machines"),
     ("GET", "/v1/queue"),
+    ("GET", "/v1/cache"),
+    ("POST", "/v1/cache/clean"),
     ("GET", "/v1/packs"),
     ("GET", "/v1/next"),
     ("GET", "/v1/mainline"),
@@ -573,6 +576,10 @@ pub fn resolve(
             doc: q("doc"),
             section: q("section"),
         }),
+        ("GET", ["v1", "cache"]) => C(Command::Cache(CacheAction::Show)),
+        ("POST", ["v1", "cache", "clean"]) => C(Command::Cache(CacheAction::Clean {
+            dry_run: b(body, "dry_run"),
+        })),
         ("GET", ["v1", "queue"]) => C(Command::Queue(QueueAction::List {
             limit: q("limit").and_then(|v| v.parse().ok()).unwrap_or(10),
         })),
@@ -1128,6 +1135,13 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
                 .filter_map(|(k, v)| Some((k.to_string(), v.clone()?)))
                 .collect(),
             Value::Null,
+        ),
+        Command::Cache(CacheAction::Show) => ("GET", "/v1/cache".into(), none(), Value::Null),
+        Command::Cache(CacheAction::Clean { dry_run }) => (
+            "POST",
+            "/v1/cache/clean".into(),
+            none(),
+            json!({ "dry_run": dry_run }),
         ),
         Command::Queue(action) => {
             let at = |job: &str, rest: &str| format!("/v1/queue/{}{rest}", enc(job));

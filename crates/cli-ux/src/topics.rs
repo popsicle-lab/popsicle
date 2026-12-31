@@ -480,6 +480,17 @@ fn registry() -> Result<Registry, WorkspaceError> {
     Registry::open(&crate::global_config::global_home()?)
 }
 
+/// What a place's machine is called: this one by its registered name, others
+/// by the name they had when the work began.
+pub fn machine_name(place: &Place) -> String {
+    let here = || -> Option<String> {
+        let home = crate::global_config::global_home().ok()?;
+        (storage::machines::check_origin(&home).ok()? == place.machine).then_some(())?;
+        crate::machine::registered_name(&home)
+    };
+    here().unwrap_or_else(|| place.machine_name.clone())
+}
+
 fn directory(path: &Path) -> String {
     std::fs::canonicalize(path)
         .unwrap_or_else(|_| path.to_path_buf())
@@ -620,7 +631,9 @@ fn open_place(store: &mut LocalWorkspace, topic: &Topic) -> Result<LocalWorkspac
         if place.machine != machine {
             return refuse(format!(
                 "{} is worked on in {} on {}; continue there, or start with --worktree on a branch of your own",
-                topic.id, place.path, place.machine_name
+                topic.id,
+                place.path,
+                machine_name(place)
             ));
         }
         if Path::new(&place.path).is_dir() {
@@ -637,7 +650,7 @@ fn open_place(store: &mut LocalWorkspace, topic: &Topic) -> Result<LocalWorkspac
         }
         t.place = Some(Place {
             machine,
-            machine_name: storage::remote::config::host_label(),
+            machine_name: crate::machine::this_name(),
             path: spec.path.display().to_string(),
         });
         Ok(())

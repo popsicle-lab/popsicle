@@ -46,3 +46,28 @@ fn store_yaml_lists_every_endpoint() {
         assert!(paths.contains_key(p), "{p}");
     }
 }
+
+/// PDR-029: clients in one daemon share what they know, and a write through
+/// one of them is seen by the others at once.
+#[test]
+fn clients_of_one_process_see_each_others_writes() {
+    use storage::remote::RemoteStore;
+    use storage::{Counter, StateRead};
+
+    let host = TestHost::start("t");
+    storage::remote::share_answers();
+    let client = || RemoteStore::new(&host.url, "shared", "t");
+    let (a, b) = (client(), client());
+    a.create().unwrap();
+    let meta = |c: &RemoteStore| c.reader().get_meta("seen").unwrap();
+    for n in 1..4 {
+        assert_eq!(meta(&b), (n > 1).then_some(n - 1));
+        a.write(|tx| {
+            tx.next_counter(Counter::Issue)?;
+            tx.set_meta("seen", n)
+        })
+        .unwrap();
+        assert_eq!(meta(&b), Some(n));
+        assert_eq!(meta(&client()), Some(n));
+    }
+}

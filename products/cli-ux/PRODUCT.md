@@ -3,8 +3,8 @@
 > **Layer**: L2（用户可见行为）
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
-> **Last-Updated**: 2026-12-31
-> **Last-Decision-Ref**: PDR-027（PROJ-35 研发度量、技能包对照与脱敏的问题材料）
+> **Last-Updated**: 2027-01-01
+> **Last-Decision-Ref**: PDR-029（PROJ-41 团队模式的本地副本、共享记录合并与缓存清理）
 
 ## 一行用途
 
@@ -15,7 +15,7 @@
 - `popsicle init` / `doctor`：准备 workspace 并校验二进制/工作区来源。
 - `popsicle issue` / `pipeline`：完整生命周期（create/list/show/start/**close** · status/next/stage complete）；issue 类型默认管线全部 bundled（含最小 `fix-regression` 模板，ADR-012）；`--tasks` 关联 task、`--scope` 声明写入范围（ADR-036）；`stage complete` 还核对技能声明的落盘产物（`lands_at`，PDR 写进 `decisions/pdr/`、RFC 写进 `proposals/`、ADR 写进 `decisions/adr/`，须由本 run 写入，PDR-014）；检查声明 `reuse: same-commit` 时沿用同一提交、等价环境里已通过的结果并写明来源，`--no-reuse` 强制重跑（PDR-015、PDR-017）。
 - **工作流画像**（`workflow.profile` in `project.yaml`）：`daily-dev` / `migration` / `pm-spec-only` / `opc-full` 切换默认 pipeline 与审批模式（ADR-022）。
-- **网页 UI**（`popsicle ui`，PDR-009 / ADR-041）：首页是 agent 控制台（待我处理：待审批、门禁失败、需要 rebase、认领过期；各会话实时动态）；Runs 阶段时间线；Issues 列表与侧边预览；规约（task / intent / 决策）；⌘K 命令面板；workspace 切换器自动列出本机全部 workspace。网页里监控与审批，审批与 CLI `--confirm` 同一命令。
+- **网页 UI**（`popsicle ui`，PDR-009 / ADR-041 / PDR-029）：首页是 agent 控制台（接下来做什么；待我处理：待审批、门禁失败、需要 rebase、认领过期；各会话实时动态）；Runs 阶段时间线；Issues 列表与侧边预览；规约（task / intent / 决策）；⌘K 命令面板；workspace 切换器自动列出本机全部 workspace。网页里监控与审批，审批与 CLI `--confirm` 同一命令。
 - `popsicle machine`：登记本机，让多个项目关联同一台机器；查看资源、管理状态与能否接单的全部原因；暂停 / 恢复 / 停用（PDR-016）。
 - `popsicle product changes`：把规格改了什么写成可放进 PR 的文字；门禁记录写明验收子句通过、未触发、待人工、没有证据各多少（PDR-018）。
 - `popsicle queue`：检查在后台按固定提交执行，断开会话不停；查看等待原因、取消、重试（PDR-020）。
@@ -25,6 +25,7 @@
 - `popsicle mainline` / `check run | delegate | results`：主干健康与合并顺序；让 GitHub 跑一项检查并核对来源后采用（PDR-025）。
 - `popsicle decision` / `events` / `wrapup` / `product traces`：等谁决定、发生了什么、交付真的结束没有、反例与回放（PDR-026）。
 - `popsicle metrics` / `metrics packs` / `problem`：时间花在哪、同类 run 的版本对照、脱敏的问题材料（PDR-027）。
+- `popsicle cache`：本机存了什么、哪些能清；清理只删能重新生成且没人在用的（PDR-029）。
 - `popsicle doc`：生产、召回与**校验** stage artifact（create/list/show/**check**——frontmatter/实文/占位符/checkbox）。
 - `popsicle tool run intent-validate`：Z3 intent 校验（仓库内严格解析）。
 - `popsicle admin checkpoint`：合并状态库 WAL（复制状态目录前）。
@@ -42,7 +43,7 @@
 - [Onboarding](tasks/onboarding/) — 初始化、从 Release 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（6 task）
 - [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**（31 task）
 - [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（5 task）
-- [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**（7 task）
+- [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**、**查看与清理本机缓存**（8 task）
 - [Lifecycle](tasks/lifecycle/) — 旧命令裁剪与迁出确认、自举 provenance、大增量 pipeline（3 task）
 
 详见 [`tasks/README.md`](tasks/README.md)。
@@ -63,6 +64,7 @@
 - [`intents/external.intent`](intents/external.intent) — 主干观测、外部证据与合并建议（PDR-025）
 - [`intents/coordination.intent`](intents/coordination.intent) — 决定、事件、收尾与反例回放（PDR-026）
 - [`intents/metrics.intent`](intents/metrics.intent) — 研发度量、技能包对照与问题材料（PDR-027）
+- [`intents/team.intent`](intents/team.intent) — 团队模式的本地副本、共享记录合并、本机缓存（PDR-029）
 
 ## Committed Roadmap
 

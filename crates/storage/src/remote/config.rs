@@ -94,6 +94,10 @@ pub fn host_label() -> String {
         .unwrap_or_else(|| "unknown-host".into())
 }
 
+/// Below a state directory: what the host answered (PDR-029). It can be
+/// removed at any time.
+pub const HELD_ANSWERS: &str = "cache/team";
+
 /// The workspace id of a state directory (its directory name).
 pub fn workspace_id_of(state_dir: &Path) -> String {
     state_dir
@@ -116,7 +120,8 @@ pub fn open(state_dir: &Path, cfg: &TeamConfig) -> Result<RemoteStore, Workspace
         .filter(|s| !s.is_empty());
     Ok(
         RemoteStore::new(&cfg.url, &workspace_id_of(state_dir), &token)
-            .with_identity(&host_label(), session.as_deref()),
+            .with_identity(&host_label(), session.as_deref())
+            .with_held_answers(&state_dir.join(HELD_ANSWERS)),
     )
 }
 

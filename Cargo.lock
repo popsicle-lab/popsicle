@@ -6,6 +6,7 @@ version = 4
 name = "accept"
 version = "0.1.0"
 dependencies = [
+ "api-spec",
  "cli-ux",
  "serde_json",
  "skill-runtime",

@@ -20,6 +20,66 @@ CLI, STORAGE = "crates/cli-ux/src", "crates/storage/src"
 
 # name: (file, right, wrong, bindings, clause)
 MUTANTS = {
+    "an old answer of the host is used": (
+        f"{STORAGE}/remote/held.rs",
+        "let file = self.of(version).join",
+        "let file = self.of(version.min(7)).join",
+        "team", "ServeHeldAnswer/current",
+    ),
+    "merging takes one side": (
+        f"{CLI}/merge.rs",
+        "for (n, _) in theirs.iter().chain(only_mine) {",
+        "for (n, _) in theirs.iter().chain(only_mine.take(0)) {",
+        "team", "MergeSharedRecord/mine",
+    ),
+    "a clash is settled by guessing": (
+        f"{CLI}/merge.rs",
+        "        _ => Err(at.to_string()),",
+        "        _ => Ok(theirs.cloned()),",
+        "team", "MergeSharedRecord/disjoint",
+    ),
+    "documents are merged as well": (
+        f"{CLI}/merge.rs",
+        "    if !is_record(path) {",
+        "    if false {",
+        "team", "MergeSharedRecord/structured",
+    ),
+    "a run of another machine is offered": (
+        f"{CLI}/next.rs",
+        ".filter(|p| !Path::new(p).is_dir())",
+        ".filter(|_| false)",
+        "team", "OfferRunHere/here",
+    ),
+    "a pack a run is locked to is removed": (
+        f"{CLI}/cache.rs",
+        "                (Some(of), _) => Some(of.join(\", \")),",
+        "                (Some(_), _) => None,",
+        "team", "CleanStored/idle",
+    ),
+    "a workspace with documents counts as empty": (
+        f"{CLI}/cache.rs",
+        "                .all(|d| size(&self.dir.join(d)) == 0 && entries(&self.dir.join(d)).is_empty())",
+        "                .all(|_| true)",
+        "team", "CleanStored/regenerable",
+    ),
+    "an edit on both machines is overwritten": (
+        f"{CLI}/team.rs",
+        "    if local_sha.is_none() || local_sha.as_ref() == base.map(|b| &b.sha256) {",
+        "    if true {",
+        "collaboration", "CollabI18SyncNeverOverwritesUnsyncedEdits/kept",
+    ),
+    "a failed transaction is committed": (
+        f"{STORAGE}/remote/client.rs",
+        'format!("/tx/{}/rollback", begun.tx)',
+        'format!("/tx/{}/commit", begun.tx)',
+        "collaboration", "CollabI14RemoteWriteIsAtomic/rolled_back",
+    ),
+    "a host of another release is used": (
+        f"{STORAGE}/remote/client.rs",
+        "if info.schema_version != mine {",
+        "if false {",
+        "collaboration", "CollabI17SchemaVersionMustMatch/same_schema",
+    ),
     "slots are handed out twice": (
         f"{STORAGE}/resources.rs",
         "} else if cost > machine.free_slots() {",

@@ -2560,15 +2560,6 @@ fn local_user() -> String {
         .unwrap_or_else(|_| "unknown".into())
 }
 
-fn local_host() -> String {
-    std::env::var("HOSTNAME")
-        .ok()
-        .filter(|h| !h.is_empty())
-        .or_else(|| fs::read_to_string("/etc/hostname").ok())
-        .map(|h| h.trim().to_string())
-        .unwrap_or_else(|| "localhost".into())
-}
-
 /// CollabI4: a stage can be completed only when nobody holds a live claim on
 /// it, or the caller's session does.
 fn ensure_may_complete(
@@ -2615,7 +2606,7 @@ impl LocalWorkspace {
             label: label.to_string(),
             owner: local_user(),
             pid: i64::from(session_pid()),
-            host: local_host(),
+            host: crate::machine::this_name(),
             started_at: now.clone(),
             last_seen_at: now.clone(),
             ended_at: None,
@@ -2661,9 +2652,26 @@ impl LocalWorkspace {
         if self.db.is_none() && self.remote.is_none() {
             return Ok(());
         }
+        // Every write makes what other machines hold outdated, so a team hears
+        // from a session at most once a minute.
+        let beat = self.workspace.state.join("cache/heartbeat").join(&id);
+        let limit = self.claim_ttl_secs().clamp(0, 600) as u64 / 10;
+        let recent = || {
+            let at = fs::metadata(&beat).ok()?.modified().ok()?;
+            (at.elapsed().ok()?.as_secs() < limit).then_some(())
+        };
+        let in_team = self.remote.is_some() && packs::is_plain_name(&id);
+        if in_team && recent().is_some() {
+            return Ok(());
+        }
         let now = storage::time::now_rfc3339();
         let until = self.lease_until();
-        self.write(|tx| tx.heartbeat(&id, &now, &until))
+        self.write(|tx| tx.heartbeat(&id, &now, &until))?;
+        if in_team {
+            let _ = fs::create_dir_all(beat.parent().unwrap_or(&beat));
+            let _ = fs::write(&beat, "");
+        }
+        Ok(())
     }
 
     /// `POST /v1/sessions/{id}/heartbeat`: renew a named session.
@@ -2694,7 +2702,7 @@ impl LocalWorkspace {
     /// The state db's change counter (`/v1/ws`); `None` before the db exists.
     pub fn data_version(&self) -> Option<i64> {
         if let Some(remote) = &self.remote {
-            return remote.info().ok().map(|i| i.data_version as i64);
+            return remote.recent_info().ok().map(|i| i.data_version as i64);
         }
         self.db.as_ref().and_then(|db| db.data_version().ok())
     }

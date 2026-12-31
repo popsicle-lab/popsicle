@@ -5,10 +5,12 @@
 use std::path::Path;
 
 use serde::Serialize;
+use serde_json::json;
 use storage::machines::Registry;
 use storage::WorkspaceError;
 
-use crate::topics::{self, Topic};
+use crate::reason::Reason;
+use crate::topics::{self, Topic, Unmet};
 use crate::workspace::{current_session_id, LocalWorkspace};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -22,6 +24,7 @@ pub struct Offer {
     pub directory: Option<String>,
     pub command: String,
     pub why: String,
+    pub reason: Reason,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -30,6 +33,7 @@ pub struct Waiting {
     pub title: String,
     pub priority: String,
     pub why: String,
+    pub reason: Reason,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -50,7 +54,7 @@ pub enum Next {
 /// What stands in the way of an issue, or how to go on with it.
 enum Finding {
     Offer(Rank, Offer),
-    Waiting(String),
+    Waiting(Reason),
 }
 
 /// Under way first, then a topic ready to be verified, then new work by
@@ -83,8 +87,43 @@ fn writer(
         .map(|h| h.issue_key))
 }
 
-fn waits_for_decision(open: &[crate::decisions::Decision]) -> String {
-    format!("a decision: {}", crate::decisions::describe(open))
+fn waits_for_decision(open: &[crate::decisions::Decision]) -> Reason {
+    let asked: Vec<_> = open.iter().map(|d| &d.question).collect();
+    let text = format!("a decision: {}", crate::decisions::describe(open));
+    Reason::new("decision", json!({ "questions": asked }), text)
+}
+
+fn waits_for_issues(unmet: &[Unmet]) -> Reason {
+    let keys: Vec<_> = unmet.iter().map(|u| &u.issue).collect();
+    Reason::new(
+        "issues",
+        json!({ "issues": keys }),
+        topics::describe_unmet(unmet),
+    )
+}
+
+fn someone_writes(other: &str, path: &str) -> Reason {
+    Reason::new(
+        "writing",
+        json!({ "issue": other, "path": path }),
+        format!("{other} is writing in {path}"),
+    )
+}
+
+/// The directory of a run is on another machine, or gone.
+fn elsewhere(path: &str, topic: Option<&Topic>) -> Reason {
+    let machine = topic
+        .and_then(|t| t.place.as_ref())
+        .filter(|p| p.path == path)
+        .map(topics::machine_name);
+    let on = machine
+        .as_ref()
+        .map_or(String::new(), |m| format!(" ({m})"));
+    Reason::new(
+        "elsewhere",
+        json!({ "path": path, "machine": machine }),
+        format!("it is worked on in {path}{on}, which is not on this machine"),
+    )
 }
 
 fn look_at(
@@ -94,7 +133,7 @@ fn look_at(
 ) -> Result<Finding, WorkspaceError> {
     let key = &issue.key;
     let place = topic.and_then(|t| t.place.as_ref()).map(|p| p.path.clone());
-    let offer = |command: String, why: String| Offer {
+    let offer = |command: String, reason: Reason| Offer {
         issue: Some(key.clone()),
         topic: topic.map(|t| t.id.clone()),
         title: issue.title.clone(),
@@ -102,32 +141,33 @@ fn look_at(
         stage: None,
         directory: None,
         command,
-        why,
+        why: reason.text.clone(),
+        reason,
     };
     let undecided = crate::decisions::holding_up(&store.workspace, key)?;
     let Some(run) = store.active_run_id(key)? else {
         if !store.run_ids_for_issue(key).is_empty() {
             let command = format!("popsicle issue close {key}");
-            let why = "every stage is completed".to_string();
+            let why = Reason::new("stages_done", json!({}), "every stage is completed");
             return Ok(Finding::Offer((0, 0), offer(command, why)));
         }
         let unmet = topics::unmet(store, key)?;
         if !unmet.is_empty() {
-            return Ok(Finding::Waiting(topics::describe_unmet(&unmet)));
+            return Ok(Finding::Waiting(waits_for_issues(&unmet)));
         }
         if !undecided.is_empty() {
             return Ok(Finding::Waiting(waits_for_decision(&undecided)));
         }
         if let Some(path) = &place {
             if let Some(other) = writer(store, path, key)? {
-                return Ok(Finding::Waiting(format!("{other} is writing in {path}")));
+                return Ok(Finding::Waiting(someone_writes(&other, path)));
             }
         }
         let rank = (2, priority_rank(&issue.priority));
         let command = format!("popsicle issue start {key}");
         return Ok(Finding::Offer(
             rank,
-            offer(command, "ready to start".into()),
+            offer(command, Reason::new("ready", json!({}), "ready to start")),
         ));
     };
     if !undecided.is_empty() {
@@ -136,6 +176,9 @@ fn look_at(
     let stage = store.current_stage(&run)?;
     let row = store.run_row(&run)?;
     let directory = row.and_then(|r| r.worktree_path);
+    if let Some(path) = directory.as_deref().filter(|p| !Path::new(p).is_dir()) {
+        return Ok(Finding::Waiting(elsewhere(path, topic)));
+    }
     let member = topic.and_then(|t| t.member(key));
     if let (Some(t), Some(_)) = (topic, member.and_then(|m| m.awaiting.as_ref())) {
         let missing = topics::missing(store, t)?;
@@ -145,10 +188,17 @@ fn look_at(
                 t.id,
                 topics::describe_unmet(&missing)
             );
-            return Ok(Finding::Waiting(why));
+            let args = json!({
+                "topic": t.id,
+                "issues": missing.iter().map(|u| &u.issue).collect::<Vec<_>>(),
+            });
+            return Ok(Finding::Waiting(Reason::new("joint", args, why)));
         }
         let command = format!("popsicle topic verify {}", t.id);
-        let mut o = offer(command, "every member is ready".into());
+        let mut o = offer(
+            command,
+            Reason::new("members_ready", json!({}), "every member is ready"),
+        );
         // It is the topic's, whichever member led here.
         o.issue = None;
         o.title.clone_from(&t.title);
@@ -162,19 +212,23 @@ fn look_at(
             } else {
                 label
             };
-            return Ok(Finding::Waiting(format!("`{stage}` is claimed by {who}")));
+            let text = format!("`{stage}` is claimed by {who}");
+            let args = json!({ "stage": stage, "who": who });
+            return Ok(Finding::Waiting(Reason::new("claimed", args, text)));
         }
     }
     if let Some(path) = &directory {
         if let Some(other) = writer(store, path, key)? {
-            return Ok(Finding::Waiting(format!("{other} is writing in {path}")));
+            return Ok(Finding::Waiting(someone_writes(&other, path)));
         }
     }
     let returned = member.map(|m| m.returned.as_slice()).unwrap_or_default();
     let why = if returned.is_empty() {
-        format!("under way, stage `{stage}`")
+        let text = format!("under way, stage `{stage}`");
+        Reason::new("under_way", json!({ "stage": stage }), text)
     } else {
-        format!("sent back by joint acceptance: {}", returned.join(", "))
+        let text = format!("sent back by joint acceptance: {}", returned.join(", "));
+        Reason::new("sent_back", json!({ "clauses": returned }), text)
     };
     let mut o = offer(format!("popsicle pipeline next --run {run}"), why);
     o.run_id = Some(run);
@@ -209,11 +263,12 @@ pub fn next(
                     offers.push((rank, offer));
                 }
             }
-            Finding::Waiting(why) => waiting.push(Waiting {
+            Finding::Waiting(reason) => waiting.push(Waiting {
                 issue: issue.key,
                 title: issue.title,
                 priority: issue.priority,
-                why,
+                why: reason.text.clone(),
+                reason,
             }),
         }
     }

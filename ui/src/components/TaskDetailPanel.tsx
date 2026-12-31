@@ -1,3 +1,4 @@
+import { problem } from "../lib/api";
 import { useEffect, useState } from "react";
 import { MarkdownWithMermaid } from "./MarkdownWithMermaid";
 import { ArrowLeft } from "lucide-react";
@@ -37,7 +38,7 @@ export function TaskDetailPanel({
     setError(null);
     readTaskContent(taskId, product)
       .then(setTask)
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(problem(e)));
   }, [taskId, product]);
 
   if (error) {

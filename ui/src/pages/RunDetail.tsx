@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, CheckCircle2, Circle, CircleDot, FileText, GitBranch, Lock, ShieldCheck, XCircle } from "lucide-react";
+import { Loading } from "../components/Loading";
+import { problem } from "../lib/api";
 import type { Page } from "../app/router";
 import {
   getInbox,
@@ -45,7 +47,7 @@ export function RunDetail({ runId, docId, navigate, onApprove }: Props) {
       setInbox(items.filter((i) => i.run_id === runId));
       setError(null);
     } catch (e) {
-      setError(String(e));
+      setError(problem(e));
     }
   }, [runId]);
   useEffect(() => {
@@ -61,7 +63,7 @@ export function RunDetail({ runId, docId, navigate, onApprove }: Props) {
   }, [docId]);
 
   if (error) return <div className="page error-box">{error}</div>;
-  if (!run) return <div className="page empty">…</div>;
+  if (!run) return <div className="page"><Loading rows={8} /></div>;
   const done = run.stages.filter((s) => s.state === "completed").length;
 
   const stageRow = (s: StageStatusInfo) => {
