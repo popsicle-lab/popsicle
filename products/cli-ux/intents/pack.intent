@@ -12,6 +12,13 @@ type PackLock {
   used: Int              // 执行这一步用的包内容
 }
 
+type OldRun {
+  stages: Int             // 开始时记下的阶段数
+  nowInPipeline: Int      // 现在的流水线的阶段数
+  known: Bool             // 它的每个阶段在现在的流水线里都还有
+  shown: Int              // 打开后的阶段数；0 表示还没有打开
+}
+
 type PackUse {
   lockedByOpenRun: Bool
   isDefault: Bool
@@ -39,7 +46,7 @@ goal "全新的 Agent 环境也能照工作单做完，升级包不改变进行�
   rationale: "没有版本锁定时，升级会改变进行中的 run；缺包时跳过产物检查，等于没有检查"
   stakeholder: ["maintainer", "ai-coding-agent"]
   measure: "没有技能文件的环境里工作单含指引正文；安装新版本后进行中的 run 仍用原版本；删除或改动所需的包时明确报错；换一个极简的包不用改引擎"
-  realized_by: [LockPack, OpenLockedPack, RemovePack, DeliverStep, EditIssue]
+  realized_by: [LockPack, OpenLockedPack, RemovePack, DeliverStep, EditIssue, ContinueOldRun]
 }
 
 @source("PDR-021", section: "Decision 4")
@@ -70,6 +77,20 @@ intent OpenLockedPack(p: PackLock) {
 example OpenLockedPack "默认已经换成新版本，进行中的 run 仍用锁定的版本" {
   given:  { p.runStarted: true, p.locked: 8, p.selected: 9, p.installed: true, p.contentMatches: true, p.complete: true, p.used: 0 }
   expect: { p.used': 8 }
+}
+
+@source("PDR-028", section: "Decision 1 / Decision 3")
+@tobe
+@doc("没有锁的旧 run 按开始时的阶段继续；后来新增的阶段不加进去")
+intent ContinueOldRun(r: OldRun) {
+  modifies r.shown
+  require counts: r.stages > 0 && r.nowInPipeline >= r.stages else reject
+  require known: r.known else reject
+  ensure kept: r.shown' == r.stages
+}
+example ContinueOldRun "升级后流水线多了一个阶段" {
+  given:  { r.stages: 2, r.nowInPipeline: 3, r.known: true, r.shown: 0 }
+  expect: { r.shown': 2 }
 }
 
 @source("PDR-021", section: "Decision 7")

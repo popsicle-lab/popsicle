@@ -1,0 +1,6 @@
+{
+  "pack::tests::an_old_run_keeps_its_stages_or_says_which_is_gone": [
+    "ContinueOldRun/kept",
+    "ContinueOldRun/known"
+  ]
+}
