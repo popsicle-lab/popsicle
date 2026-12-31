@@ -166,7 +166,7 @@ export function Home({ navigate, onApprove }: Props) {
                       {r.stage}
                       {r.claimed_by && (
                         <span className="ml-2 inline-flex items-center gap-1 text-[var(--text-muted)]">
-                          <Users className="h-3 w-3" /> {r.claimed_by}
+                          <Users className="h-3 w-3" /> <span title={r.claimed_by}>{r.claimed_by.replace(/ \([0-9A-Z]{26}\)$/, "")}</span>
                         </span>
                       )}
                     </span>

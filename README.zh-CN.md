@@ -168,7 +168,7 @@ checks:
 - **确认真的做完了。** `popsicle wrapup <key>` 核对有没有没推送的提交、没回答的问题，以及 PR 是否已合并。
 - **接手别人的工作。** 用 `popsicle run note` 留下进展，下一位用 `popsicle context` 查看正在做什么、最近的结论和遗留问题。
 - **让多个助手并行工作。** 先提交 `.popsicle/project.yaml`，再用 `popsicle issue start <key> --worktree` 为每张工单创建独立的工作树。每个助手开一个[会话](intent-coder/guides/commands.md#sessionadr-035)，认领阶段后其他会话不能抢先完成它。
-- **分开存放产品资料和过程记录。** 任务、需求、决策放在 `products/`。本机工作区 ID 相同的检出目录共享 `~/.popsicle/workspaces/` 下的运行状态和检查证据。[跨机器协作](intent-coder/guides/commands.md#team-modeadr-042)需要单独的团队服务端。
+- **分开存放产品资料和过程记录。** 任务、需求、决策放在 `products/`。本机工作区 ID 相同的检出目录共享 `~/.popsicle/workspaces/` 下的运行状态和检查证据。[跨机器协作](intent-coder/guides/commands.md#team-modeadr-042)需要单独的团队服务端。`popsicle cache` 列出本机的占用，只清理能重新生成的内容，不删记录。
 - **接入自己的工具。** 脚本可以读 `--format json` 的输出；也可以用 `popsicle serve` 启动网页工作台所用的[本地 HTTP API](crates/api-spec/openapi.yaml)。
 
 ## 深入了解与参与

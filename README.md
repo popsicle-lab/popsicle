@@ -181,7 +181,7 @@ close the issue with `popsicle issue close <key>`.
 - **Check that it's really over.** `popsicle wrapup <key>` looks for unpushed commits, open questions, and whether the pull request was merged.
 - **Hand off work.** `popsicle run note` leaves the next session a note. `popsicle context` shows active work, recent conclusions, and open items.
 - **Run agents in parallel.** After committing `.popsicle/project.yaml`, use `popsicle issue start <key> --worktree` for each issue. Give each agent a [session](intent-coder/guides/commands.md#sessionadr-035) and claim a stage so another session can't complete it.
-- **Know where the data lives.** Product tasks, requirements, and decisions live in `products/`. Local checkouts with the same workspace ID share state and evidence under `~/.popsicle/workspaces/`. [Cross-machine sharing](intent-coder/guides/commands.md#team-modeadr-042) needs a separate team server.
+- **Know where the data lives.** Product tasks, requirements, and decisions live in `products/`. Local checkouts with the same workspace ID share state and evidence under `~/.popsicle/workspaces/`. [Cross-machine sharing](intent-coder/guides/commands.md#team-modeadr-042) needs a separate team server. `popsicle cache` shows what takes up space on this machine and removes what can be made again, never records.
 - **Integrate your tools.** Use `--format json` for scripts or `popsicle serve` for the [local HTTP API](crates/api-spec/openapi.yaml) used by the dashboard.
 
 ## Explore and contribute
