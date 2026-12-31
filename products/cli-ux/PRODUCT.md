@@ -98,6 +98,7 @@
 - PDR-026：协作与收尾——待答问题独立记录并挡住关联的 issue；`popsicle events` 按序号续读；`popsicle wrapup` 核对真实 PR、未提交改动、权限与复查；推演、回放与验收是三种分开的证据（PROJ-33）。
 - PDR-027：研发度量——`popsicle metrics` 汇总执行、排队、首次通过、返工、不稳定、重复、沿用、分摊时间、合并未收尾与可能漏检，每个比率带分母；`metrics packs` 只比同类且样本够的；`popsicle problem` 写出脱敏材料，不发送（PROJ-35）。
 - PDR-028：升级前开的、没有锁的 run 按开始时记下的阶段继续，新增的阶段不加进去；找不到同名阶段时报错（PROJ-38）。
+- ADR-045：0.13 版本线——团队存储协议与 0.12 相同，固定 intent-lang 0.6.0，技能包 0.9.0（PROJ-37）。
 
 ## Open Questions
 - `sync` 不进 IDD 主路径；是否 hibernate 或独立 product 另开 PDR。
