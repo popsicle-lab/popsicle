@@ -1,6 +1,7 @@
 # PDR-021 · 技能包全局管理、版本锁定与按步下发
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: PDR-028（没有锁的旧 run 按开始时的阶段继续）
 > **Date**: 2026-12-31
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-23（feature-spec run 01MB4752FGRQV21QFSVE5K5YY6）

@@ -18,6 +18,7 @@ related_intents:
   - "cli-ux/pack#LockPack"
   - "cli-ux/pack#OpenLockedPack"
   - "cli-ux/pack#RemovePack"
+  - "cli-ux/pack#ContinueOldRun"
 related_next_tasks:
   - T-CU-0004
 fact_cite:
@@ -32,6 +33,7 @@ fact_cite:
 - "这个项目用的是哪个版本的技能？"
 - "怎么换成另一套流程？"
 - "为什么说包不在或内容不符？"
+- "升级 popsicle 之前开的 run 还能接着做吗？"
 
 ## 完成路径
 
@@ -46,9 +48,10 @@ fact_cite:
 - 安装或启用新版本后，进行中的 run 的 `pipeline next` 仍显示锁定的版本。
 - 删除或改动 run 所需的包后，`pipeline next` 与 `stage complete` 报错并写明怎么装回。
 - 换成只有一个技能的极简包，能走完一个 run。
+- 升级 popsicle 之前开的 run 按开始时的阶段走完，`popsicle next` 照常工作。
 
 ## Related Next Tasks
 
 - **T-CU-0004 - 查询 pipeline 状态并推进 stage**
 
-Decision-Ref: PDR-021
+Decision-Ref: PDR-021、PDR-028

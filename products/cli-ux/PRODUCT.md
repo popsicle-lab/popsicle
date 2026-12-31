@@ -97,6 +97,7 @@
 - PDR-025：主干与外部证据——`popsicle mainline` 只读观测默认分支与 PR，区间里只有一次合并才归因；外部结果默认不信任，项目为检查声明工作流后，来源、提交、配置与文件都对得上才采用；可委托 GitHub 执行，直接远端调度推迟（PROJ-31）。
 - PDR-026：协作与收尾——待答问题独立记录并挡住关联的 issue；`popsicle events` 按序号续读；`popsicle wrapup` 核对真实 PR、未提交改动、权限与复查；推演、回放与验收是三种分开的证据（PROJ-33）。
 - PDR-027：研发度量——`popsicle metrics` 汇总执行、排队、首次通过、返工、不稳定、重复、沿用、分摊时间、合并未收尾与可能漏检，每个比率带分母；`metrics packs` 只比同类且样本够的；`popsicle problem` 写出脱敏材料，不发送（PROJ-35）。
+- PDR-028：升级前开的、没有锁的 run 按开始时记下的阶段继续，新增的阶段不加进去；找不到同名阶段时报错（PROJ-38）。
 
 ## Open Questions
 - `sync` 不进 IDD 主路径；是否 hibernate 或独立 product 另开 PDR。
