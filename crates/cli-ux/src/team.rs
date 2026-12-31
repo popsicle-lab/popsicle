@@ -9,6 +9,8 @@
 //! Every command pulls before it runs and pushes after (CollabI18: a file
 //! changed on both sides is never overwritten; the host's copy is saved as
 //! `<path>.theirs` and the conflict blocks commands until `team resolve`).
+//! Records are merged instead where both sides changed different things
+//! (PDR-029); what they were at the last sync is in `<state_dir>/merge-base`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -17,13 +19,20 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use storage::remote::config::{self, TeamConfig};
-use storage::remote::{is_synced_path, sha256_hex, RemoteStore};
+use storage::remote::{is_synced_path, sha256_hex, FileMeta, RemoteStore};
 use storage::{StateRead, WorkspaceError};
 
+use crate::merge::{is_record, merge};
 use crate::workspace::Workspace;
 use crate::{CliError, CommandResponse};
 
 const SYNC_FILE: &str = "sync.json";
+/// Data version of the host at which everything was here.
+const PULLED_FILE: &str = "sync.version";
+const MERGE_BASE_DIR: &str = "merge-base";
+/// Files fetched at the same time, and between two saves of what is done.
+const FETCH_AT_A_TIME: usize = 16;
+const FETCH_BATCH: usize = 256;
 /// The personal-edition db a checkout had before `team connect`.
 pub const PRE_TEAM_DB: &str = "state.db.before-team";
 
@@ -184,39 +193,154 @@ fn conflict_error(conflicts: &BTreeSet<String>) -> WorkspaceError {
     ))
 }
 
+/// Remember what a record is like on the host, to merge from.
+fn keep_base(ws: &Workspace, rel: &str, bytes: &[u8]) -> Result<(), WorkspaceError> {
+    if !is_record(rel) {
+        return Ok(());
+    }
+    write_file(&ws.state.join(MERGE_BASE_DIR).join(rel), bytes)
+}
+
+/// Join the local version of a record with `theirs`. `false`: it is a
+/// conflict. The result counts as edited here, so it goes out next.
+fn merged(
+    ws: &Workspace,
+    st: &mut SyncState,
+    rel: &str,
+    theirs: &[u8],
+) -> Result<bool, WorkspaceError> {
+    if !is_record(rel) {
+        return Ok(false);
+    }
+    let base = match st.files.get(rel) {
+        // Without the version both started from there is nothing to go by.
+        Some(b) => match fs::read(ws.state.join(MERGE_BASE_DIR).join(rel)) {
+            Ok(bytes) if sha256_hex(&bytes) == b.sha256 => bytes,
+            _ => return Ok(false),
+        },
+        None => Vec::new(),
+    };
+    let abs = ws.state.join(rel);
+    let done = crate::topics::locked(ws, || {
+        let mine = fs::read(&abs).map_err(io_err)?;
+        match merge(rel, &base, &mine, theirs) {
+            Ok(bytes) => write_file(&abs, &bytes).map(|()| true),
+            Err(_) => Ok(false),
+        }
+    })?;
+    if done {
+        keep_base(ws, rel, theirs)?;
+        let edited = Base {
+            sha256: sha256_hex(theirs),
+            ..Base::default()
+        };
+        st.files.insert(rel.to_string(), edited);
+    }
+    Ok(done)
+}
+
 /// Bring host changes into the local state directory.
 pub fn pull(ws: &Workspace, remote: &RemoteStore) -> Result<(), WorkspaceError> {
-    with_sync_lock(ws, || pull_locked(ws, remote))
+    let version = remote.recent_info()?.data_version.to_string();
+    let pulled = ws.state.join(PULLED_FILE);
+    if fs::read_to_string(&pulled).is_ok_and(|v| v == version) {
+        return Ok(());
+    }
+    with_sync_lock(ws, || {
+        pull_locked(ws, remote)?;
+        write_file(&pulled, version.as_bytes())
+    })
+}
+
+/// What a file on the host means for this machine.
+fn take_in(
+    ws: &Workspace,
+    remote: &RemoteStore,
+    base: Option<&Base>,
+    meta: &FileMeta,
+) -> Result<Taken, WorkspaceError> {
+    let abs = ws.state.join(&meta.path);
+    if base.is_some_and(|b| b.sha256 == meta.sha256) {
+        // The host still has our base (often our own upload): nothing new
+        // there; local edits, if any, go out on the next push.
+        return Ok(Taken::Known);
+    }
+    let local = fs::read(&abs).ok();
+    let local_sha = local.as_deref().map(sha256_hex);
+    if local_sha.as_ref() == Some(&meta.sha256) {
+        keep_base(ws, &meta.path, &local.unwrap_or_default())?;
+        return Ok(Taken::Here(base_of(&abs, meta.sha256.clone())));
+    }
+    let bytes = remote.get_file(&meta.path)?;
+    if local_sha.is_none() || local_sha.as_ref() == base.map(|b| &b.sha256) {
+        write_file(&abs, &bytes)?;
+        keep_base(ws, &meta.path, &bytes)?;
+        return Ok(Taken::Here(base_of(&abs, sha256_hex(&bytes))));
+    }
+    Ok(Taken::BothChanged(bytes))
+}
+
+enum Taken {
+    Known,
+    Here(Base),
+    BothChanged(Vec<u8>),
+}
+
+/// [`take_in`] for each of `metas`, several at a time.
+fn take_in_all(
+    ws: &Workspace,
+    remote: &RemoteStore,
+    st: &SyncState,
+    metas: &[FileMeta],
+) -> Vec<Result<Taken, WorkspaceError>> {
+    let one = |m: &FileMeta| take_in(ws, remote, st.files.get(&m.path), m);
+    if metas.len() < 2 {
+        return metas.iter().map(one).collect();
+    }
+    let share = metas.len().div_ceil(FETCH_AT_A_TIME);
+    std::thread::scope(|s| {
+        let all: Vec<_> = metas
+            .chunks(share)
+            .map(|part| s.spawn(move || part.iter().map(one).collect::<Vec<_>>()))
+            .collect();
+        all.into_iter()
+            .flat_map(|h| h.join().expect("a fetching thread panicked"))
+            .collect()
+    })
 }
 
 fn pull_locked(ws: &Workspace, remote: &RemoteStore) -> Result<(), WorkspaceError> {
     let mut st = load_sync(ws);
-    for meta in remote.list_files(st.cursor)? {
-        st.cursor = st.cursor.max(meta.seq);
-        let abs = ws.state.join(&meta.path);
-        let base = st.files.get(&meta.path).map(|b| b.sha256.clone());
-        if base.as_deref() == Some(meta.sha256.as_str()) {
-            // The host still has our base (often our own upload): nothing new
-            // there; local edits, if any, go out on the next push.
-            continue;
+    let metas = remote.list_files(st.cursor)?;
+    for (n, batch) in metas.chunks(FETCH_BATCH).enumerate() {
+        if metas.len() > FETCH_BATCH {
+            eprintln!("team: {} of {} files checked", n * FETCH_BATCH, metas.len());
         }
-        let local = fs::read(&abs).ok().map(|b| sha256_hex(&b));
-        if local.as_deref() == Some(meta.sha256.as_str()) {
-            st.files
-                .insert(meta.path.clone(), base_of(&abs, meta.sha256.clone()));
-            continue;
+        let mut failed = None;
+        for (meta, taken) in batch.iter().zip(take_in_all(ws, remote, &st, batch)) {
+            match taken {
+                Ok(Taken::Known) => {}
+                Ok(Taken::Here(base)) => {
+                    st.files.insert(meta.path.clone(), base);
+                }
+                Ok(Taken::BothChanged(theirs)) => {
+                    if !merged(ws, &mut st, &meta.path, &theirs)? {
+                        write_file(&side_path(&ws.state.join(&meta.path), "theirs"), &theirs)?;
+                        st.conflicts.insert(meta.path.clone());
+                    }
+                }
+                Err(e) => failed = failed.or(Some(e)),
+            }
+            // The next pull lists from here: never past a file that is missing.
+            if failed.is_none() {
+                st.cursor = st.cursor.max(meta.seq);
+            }
         }
-        let bytes = remote.get_file(&meta.path)?;
-        if local.is_none() || local == base {
-            write_file(&abs, &bytes)?;
-            st.files
-                .insert(meta.path.clone(), base_of(&abs, meta.sha256));
-        } else {
-            write_file(&side_path(&abs, "theirs"), &bytes)?;
-            st.conflicts.insert(meta.path);
+        save_sync(ws, &st)?;
+        if let Some(e) = failed {
+            return Err(e);
         }
     }
-    save_sync(ws, &st)?;
     if st.conflicts.is_empty() {
         Ok(())
     } else {
@@ -232,46 +356,82 @@ pub fn push(ws: &Workspace, remote: &RemoteStore) -> Result<(), WorkspaceError> 
 fn push_locked(ws: &Workspace, remote: &RemoteStore) -> Result<(), WorkspaceError> {
     let mut st = load_sync(ws);
     let mut result = Ok(());
+    let mut changed = false;
     for (rel, abs) in local_files(ws) {
         if st.conflicts.contains(&rel) {
             continue;
         }
-        let base = st.files.get(&rel).cloned();
-        let now = stamp(&abs);
-        if let (Some(b), Some((size, mtime))) = (&base, now) {
+        if let (Some(b), Some((size, mtime))) = (st.files.get(&rel), stamp(&abs)) {
             if b.size == size && b.mtime_ns == mtime {
+                // Synced before records had a base to merge from.
+                if is_record(&rel) && !ws.state.join(MERGE_BASE_DIR).join(&rel).exists() {
+                    keep_base(ws, &rel, &fs::read(&abs).map_err(io_err)?)?;
+                }
                 continue;
             }
         }
-        let Ok(bytes) = fs::read(&abs) else { continue };
-        let sha = sha256_hex(&bytes);
-        if base.as_ref().is_some_and(|b| b.sha256 == sha) {
-            st.files.insert(rel, base_of(&abs, sha));
-            continue;
-        }
-        match remote.put_file(&rel, bytes, base.as_ref().map(|b| b.sha256.as_str())) {
-            Ok(meta) => {
-                st.files.insert(rel, base_of(&abs, meta.sha256));
-            }
-            Err(WorkspaceError::InvalidState(m)) if m.starts_with("sync-conflict:") => {
-                if let Ok(theirs) = remote.get_file(&rel) {
-                    write_file(&side_path(&abs, "theirs"), &theirs)?;
-                }
-                st.conflicts.insert(rel);
-            }
-            Err(e) => {
-                result = Err(e);
-                break;
-            }
+        changed = true;
+        if let Err(e) = push_file(ws, remote, &mut st, &rel, &abs) {
+            result = Err(e);
+            break;
         }
     }
-    save_sync(ws, &st)?;
+    if changed {
+        save_sync(ws, &st)?;
+    }
     result?;
     if st.conflicts.is_empty() {
         Ok(())
     } else {
         Err(conflict_error(&st.conflicts))
     }
+}
+
+/// Upload one changed file; a record someone else changed meanwhile is
+/// merged first, which can happen again while it is on its way.
+fn push_file(
+    ws: &Workspace,
+    remote: &RemoteStore,
+    st: &mut SyncState,
+    rel: &str,
+    abs: &Path,
+) -> Result<(), WorkspaceError> {
+    for _ in 0..5 {
+        // From before it is read: what is written meanwhile goes out next time.
+        let as_of = stamp(abs).unwrap_or_default();
+        let Ok(bytes) = fs::read(abs) else {
+            return Ok(());
+        };
+        let sha = sha256_hex(&bytes);
+        let base_with = |sha256: String| Base {
+            sha256,
+            size: as_of.0,
+            mtime_ns: as_of.1,
+        };
+        let base = st.files.get(rel).map(|b| b.sha256.clone());
+        if base.as_ref() == Some(&sha) {
+            st.files.insert(rel.to_string(), base_with(sha));
+            return keep_base(ws, rel, &bytes);
+        }
+        match remote.put_file(rel, bytes.clone(), base.as_deref()) {
+            Ok(meta) => {
+                st.files.insert(rel.to_string(), base_with(meta.sha256));
+                return keep_base(ws, rel, &bytes);
+            }
+            Err(WorkspaceError::InvalidState(m)) if m.starts_with("sync-conflict:") => {
+                let theirs = remote.get_file(rel)?;
+                if !merged(ws, st, rel, &theirs)? {
+                    write_file(&side_path(abs, "theirs"), &theirs)?;
+                    st.conflicts.insert(rel.to_string());
+                    return Ok(());
+                }
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Err(WorkspaceError::InvalidState(format!(
+        "team-busy:{rel} keeps changing on the host; run the command again"
+    )))
 }
 
 fn resolve(
@@ -317,6 +477,7 @@ fn resolve_locked(
         "theirs"
     };
     let _ = fs::remove_file(side_path(&abs, "theirs"));
+    keep_base(ws, &rel, &fs::read(&abs).map_err(io_err)?)?;
     st.conflicts.remove(&rel);
     save_sync(ws, &st)?;
     Ok(kept.into())
@@ -476,6 +637,7 @@ fn disconnect(ws: &Workspace) -> Result<CommandResponse, WorkspaceError> {
     let had = ws.state.join(config::TEAM_FILE).exists();
     let _ = fs::remove_file(ws.state.join(config::TEAM_FILE));
     let _ = fs::remove_file(ws.state.join(SYNC_FILE));
+    let _ = fs::remove_file(ws.state.join(PULLED_FILE));
     Ok(CommandResponse {
         status: "ok",
         next_step: Some("popsicle team status".into()),

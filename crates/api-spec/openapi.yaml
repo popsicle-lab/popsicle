@@ -517,6 +517,24 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
+  /v1/cache:
+    get:
+      summary: "cache：本机存了什么、多大、哪些能清"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/cache/clean:
+    post:
+      summary: "cache clean：只删能重新生成且没有人在用的；`{dry_run?}`"
+      parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
   /v1/queue:
     get:
       summary: "queue list：排队、在跑与最近结束的后台检查"

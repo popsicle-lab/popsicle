@@ -183,7 +183,11 @@ fn topic_json(store: &LocalWorkspace, topic: &Topic) -> Result<Value, WorkspaceE
         "created_at": topic.created_at,
         "branch": topic.branch,
         "base_sha": topic.base_sha,
-        "place": topic.place,
+        "place": topic.place.as_ref().map(|p| json!({
+            "machine": p.machine,
+            "machine_name": topics::machine_name(p),
+            "path": p.path,
+        })),
         "members": members,
         "ready_to_verify": !topic.members.is_empty() && missing.is_empty(),
         "waits_for": missing,

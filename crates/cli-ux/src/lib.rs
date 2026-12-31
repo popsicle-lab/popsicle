@@ -34,6 +34,7 @@ pub mod project_config;
 pub mod project_context;
 pub mod quality;
 pub mod queue;
+pub mod reason;
 pub mod serve;
 pub mod spec_changes;
 pub mod team;
@@ -67,6 +68,7 @@ pub const TOP_LEVEL_COMMANDS: &[&str] = &[
     "init", "doctor", "issue", "pipeline", "doc", "run", "session", "product", "context", "tool",
     "admin", "project", "ui", "serve", "guide", "team", "machine", "queue", "pack", "topic",
     "next", "worktree", "check", "mainline", "decision", "events", "wrapup", "metrics", "problem",
+    "cache",
 ];
 
 /// Legacy commands PDR-001 marked "preserve" but that are not part of the
@@ -147,6 +149,8 @@ pub enum Command {
     Team(crate::team::TeamAction),
     /// `machine register|list|show|rename|link|unlink|pause|resume|retire` (ADR-044).
     Machine(crate::machine::MachineAction),
+    /// `cache` and `cache clean` (PDR-029).
+    Cache(crate::cache::CacheAction),
     /// `queue list|show|wait|cancel|retry` (PDR-020).
     Queue(crate::queue::QueueAction),
     SessionList,
@@ -891,6 +895,7 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
         "team" => parse_team(args),
         "machine" => crate::machine::parse(args).map(Command::Machine),
         "queue" => crate::queue::parse(args).map(Command::Queue),
+        "cache" => crate::cache::parse(args).map(Command::Cache),
         "pack" => crate::packs::parse(args).map(Command::Pack),
         "session" if args.get(1).map(String::as_str) == Some("start") => {
             Ok(Command::SessionStart {
@@ -1220,6 +1225,7 @@ fn run_command_inner<D: CliDomain>(
             crate::machine::execute(&action, Some(&root))
         }
         Command::Queue(action) => crate::queue::execute(&action),
+        Command::Cache(action) => crate::cache::execute(&action),
         Command::Doctor { format } => domain.doctor(format),
         Command::Init { new_id } => {
             let result = domain.init_workspace(new_id)?;
@@ -1910,6 +1916,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "next [--topic <topic>] [--product <p>]",
     "worktree list | take --run <run_id>",
     "queue list [--limit <n>] | show <job> | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>",
+    "cache | cache clean [--dry-run]",
     "run note --run <run_id> <text>",
     "pipeline release --run <run_id> --stage <stage>",
     "project list",

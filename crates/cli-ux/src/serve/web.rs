@@ -35,9 +35,18 @@ pub fn serve(path: &str) -> Response {
             .or_else(|| DIST.get_file("index.html"));
         if let Some(f) = file {
             let name = f.path().to_string_lossy().into_owned();
+            // The build puts a hash of the content into these names; the page
+            // itself names the current ones.
+            let keep = match name.starts_with("assets/") {
+                true => "public, max-age=31536000, immutable",
+                false => "no-cache",
+            };
             return (
                 StatusCode::OK,
-                [(header::CONTENT_TYPE, content_type(&name))],
+                [
+                    (header::CONTENT_TYPE, content_type(&name)),
+                    (header::CACHE_CONTROL, keep),
+                ],
                 f.contents(),
             )
                 .into_response();

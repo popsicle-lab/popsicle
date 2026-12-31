@@ -15,6 +15,7 @@ fn print_response(response: CommandResponse, format: OutputFormat) {
         let _ = write!(buf, "{md}");
     } else if let Some(text) = cli_ux::machine::text(&response)
         .or_else(|| cli_ux::queue::text(&response))
+        .or_else(|| cli_ux::cache::text(&response))
         .or_else(|| cli_ux::packs::text(&response))
         .or_else(|| cli_ux::work_order::text(&response))
         .or_else(|| cli_ux::topic_cli::text(&response))
@@ -152,7 +153,7 @@ fn main() {
 
     if matches!(
         command,
-        Command::Guide { .. } | Command::Machine(_) | Command::Queue(_)
+        Command::Guide { .. } | Command::Machine(_) | Command::Queue(_) | Command::Cache(_)
     ) {
         match cli_ux::exec::execute(command, cli_project.as_deref()) {
             Ok(response) => {

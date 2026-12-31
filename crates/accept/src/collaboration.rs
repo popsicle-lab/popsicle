@@ -107,8 +107,7 @@ pub fn number(b: &mut MachineBatch) -> Outcome {
             .map(|i| {
                 let id = &id;
                 s.spawn(move || {
-                    let client =
-                        remote(&format!("{id}")).with_identity(&(i % machines).to_string(), None);
+                    let client = remote(id).with_identity(&(i % machines).to_string(), None);
                     client.write(|tx| tx.next_counter(Counter::Issue))
                 })
             })

@@ -11,7 +11,9 @@ fn err(e: impl std::fmt::Display) -> CliError {
     CliError::actionable("pipeline", "workspace", "check the request", e.to_string())
 }
 
+/// One issue with the tasks it is about.
 pub fn issue(store: &LocalWorkspace, row: storage::IssueRow) -> Result<Value, CliError> {
+    let mut out = without_tasks(store, &row);
     let links: Vec<Value> = store
         .list_issue_tasks(&row.key)
         .map_err(err)?
@@ -21,22 +23,25 @@ pub fn issue(store: &LocalWorkspace, row: storage::IssueRow) -> Result<Value, Cl
                    "journey_stage": l.journey_stage, "source": l.source})
         })
         .collect();
-    Ok(json!({
+    out["task_links"] = links.into();
+    Ok(out)
+}
+
+/// A team host is asked for the tasks of one issue at a time, which for a
+/// whole list takes longer than anyone waits (PDR-029).
+fn without_tasks(store: &LocalWorkspace, row: &storage::IssueRow) -> Value {
+    json!({
         "key": row.key, "title": row.title, "issue_type": row.issue_type, "priority": row.priority,
         "status": row.status, "product_id": row.product_id, "pipeline": row.pipeline,
         "description": row.description, "scope": row.scope,
-        "task_links": links,
         "active_run_id": store.active_run_id(&row.key).ok().flatten(),
         "run_ids": store.run_ids_for_issue(&row.key),
-    }))
+    })
 }
 
 pub fn issues(store: &LocalWorkspace) -> Result<Value, CliError> {
     let rows = store.list_issues().map_err(err)?;
-    let list = rows
-        .into_iter()
-        .map(|r| issue(store, r))
-        .collect::<Result<Vec<_>, _>>()?;
+    let list: Vec<Value> = rows.iter().map(|r| without_tasks(store, r)).collect();
     Ok(json!({ "issues": list }))
 }
 
@@ -154,6 +159,10 @@ pub fn workspace(domain: &WorkspaceDomain) -> Result<Value, CliError> {
         "storage_backend": store.backend_description(),
         "binary_match": prov.current_workspace_binary_match,
         "executable_path": prov.executable_path,
+        "team": store.remote().map(|r| json!({
+            "url": r.base(),
+            "latency_ms": r.latency().map(|d| d.as_millis() as u64),
+        })),
         "cli_version": env!("CARGO_PKG_VERSION"),
     }))
 }

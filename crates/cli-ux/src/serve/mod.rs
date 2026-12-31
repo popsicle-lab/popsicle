@@ -394,6 +394,8 @@ pub fn run(port: u16, project: Option<String>, open_browser: bool) -> Result<(),
     let listener = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(io_err)?;
     let port = listener.local_addr().map_err(io_err)?.port();
     let url = format!("http://127.0.0.1:{port}");
+    // Requests of one page ask a team host once.
+    storage::remote::share_answers();
     let token = new_token();
     let pid = std::process::id();
     daemon::write(&daemon::DaemonInfo {

@@ -116,6 +116,171 @@ fn two_machines(host: &TestHost) -> (Machine, Machine) {
     (a, b)
 }
 
+fn new_issue(m: &Machine) -> String {
+    let args = "issue create --type technical --title t --product demo --pipeline team-flow";
+    s(&m.ok(&args.split(' ').collect::<Vec<_>>()), "key")
+}
+
+/// How many requests `args` takes, and that it works.
+fn requests(m: &Machine, args: &[&str]) -> u32 {
+    let out = Command::new(bin())
+        .args(args)
+        .current_dir(&m.root)
+        .env("POPSICLE_HOME", &m.home)
+        .env("POPSICLE_TEAM_TRACE", "1")
+        .env_remove("POPSICLE_PROJECT")
+        .env_remove("POPSICLE_SESSION")
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{args:?}: {err}");
+    err.split("popsicle team: ")
+        .nth(1)
+        .and_then(|t| t.split(' ').next()?.parse().ok())
+        .unwrap_or_else(|| panic!("no count in {err}"))
+}
+
+/// PDR-029: a topic both machines change is merged; only what both set to
+/// different values is left to a person.
+#[test]
+fn topics_changed_on_both_machines_are_merged() {
+    let host = TestHost::start(TOKEN);
+    let (a, b) = two_machines(&host);
+    let keys: Vec<String> = (0..4).map(|_| new_issue(&a)).collect();
+    let made = a.ok(&["topic", "create", "together", "--issues", &keys[0]]);
+    let id = s(&made["topic"], "id");
+    let file = |m: &Machine| m.state_dir().join(format!("artifacts/_topics/{id}.json"));
+    let read = |m: &Machine| -> Value {
+        serde_json::from_slice(&std::fs::read(file(m)).unwrap()).unwrap()
+    };
+    let members = |v: &Value| -> Vec<String> {
+        let all = v["members"].as_array().unwrap();
+        all.iter().map(|m| s(m, "issue")).collect()
+    };
+    b.ok(&["topic", "list"]);
+
+    // As when both work at the same moment: B's change is made before it has
+    // seen the one A has already sent.
+    let edit = |m: &Machine, f: &dyn Fn(&mut Value)| {
+        let mut v = read(m);
+        f(&mut v);
+        std::fs::write(file(m), v.to_string()).unwrap();
+    };
+    edit(&b, &|v| {
+        let new = serde_json::json!({"issue": keys[2]});
+        v["members"].as_array_mut().unwrap().push(new);
+    });
+    a.ok(&["topic", "add", &id, "--issue", &keys[1]]);
+    b.ok(&["topic", "list"]);
+    a.ok(&["topic", "list"]);
+    for m in [&a, &b] {
+        let mut got = members(&read(m));
+        got.sort();
+        assert_eq!(got, keys[..3], "both additions are kept");
+        assert!(!file(m).with_extension("json.theirs").exists());
+    }
+
+    edit(&b, &|v| v["title"] = "b".into());
+    edit(&a, &|v| v["title"] = "a".into());
+    a.ok(&["topic", "list"]);
+    let (v, code) = b.run(&["topic", "list"]);
+    assert_ne!(code, 0);
+    assert!(v.to_string().contains("sync-conflict"), "{v}");
+    assert_eq!(read(&b)["title"], "b", "not overwritten");
+    let rel = format!("artifacts/_topics/{id}.json");
+    b.ok(&["team", "resolve", &rel, "--keep", "theirs"]);
+    assert_eq!(b.ok(&["topic", "show", &id])["topic"]["title"], "a");
+
+    // Merging goes on from what was agreed on.
+    edit(&b, &|v| v["description"] = "why".into());
+    a.ok(&["topic", "add", &id, "--issue", &keys[3]]);
+    b.ok(&["topic", "list"]);
+    let merged = read(&b);
+    assert_eq!(merged["description"], "why");
+    assert_eq!(members(&merged).len(), 4);
+}
+
+/// PDR-029: what has not changed is not asked for again, what has is seen at
+/// once, and nothing is answered while the host is away.
+#[test]
+fn unchanged_state_takes_one_request_and_is_never_outdated() {
+    let host = TestHost::start(TOKEN);
+    let (a, b) = two_machines(&host);
+    let key = new_issue(&a);
+    let list = ["issue", "list"];
+    requests(&b, &list);
+    assert_eq!(requests(&b, &list), 1, "only the version");
+    a.ok(&["issue", "edit", &key, "--title", "changed"]);
+    assert_eq!(b.ok(&list)["issues"][0]["title"], "changed");
+    assert_eq!(requests(&b, &list), 1);
+
+    // A machine that starts over gets every file; later ones only what is new.
+    let run = s(&a.ok(&["issue", "start", &key]), "run_id");
+    let dir = a.state_dir().join("artifacts").join(&run);
+    std::fs::create_dir_all(&dir).unwrap();
+    for n in 0..300 {
+        std::fs::write(dir.join(format!("f{n}.txt")), format!("text {n}")).unwrap();
+    }
+    a.ok(&list);
+    b.ok(&list);
+    let there = b.state_dir().join("artifacts").join(&run);
+    for n in 0..300 {
+        let text = std::fs::read_to_string(there.join(format!("f{n}.txt"))).unwrap();
+        assert_eq!(text, format!("text {n}"));
+    }
+    // Interrupted before it could note what it had: nothing is fetched twice.
+    std::fs::remove_file(b.state_dir().join("sync.json")).unwrap();
+    std::fs::remove_file(b.state_dir().join("sync.version")).unwrap();
+    std::fs::remove_file(there.join("f7.txt")).unwrap();
+    assert_eq!(requests(&b, &list), 3, "version, list of files, one file");
+    assert!(there.join("f7.txt").exists());
+
+    drop(host);
+    let (v, code) = b.run(&list);
+    assert_ne!(code, 0, "{v}");
+    assert!(v.to_string().contains("team-unreachable"), "{v}");
+}
+
+/// PDR-029 Decision 10: the directory of a run is on the machine it was
+/// started on.
+#[test]
+fn a_run_on_another_machine_is_not_offered_here() {
+    let host = TestHost::start(TOKEN);
+    let (a, b) = two_machines(&host);
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["add", "-A"],
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "one",
+        ],
+    ] {
+        let git = Command::new("git").args(args).current_dir(&a.root).status();
+        assert!(git.unwrap().success());
+    }
+    let key = new_issue(&a);
+    let run = s(&a.ok(&["issue", "start", &key, "--worktree"]), "run_id");
+    let here = a.ok(&["next"])["next_work"].clone();
+    assert_eq!(here["offer"]["run_id"], run.as_str(), "{here}");
+    assert_eq!(here["offer"]["reason"]["code"], "under_way");
+    // Another directory layout, as on another machine.
+    std::fs::rename(
+        a.root.with_file_name("repo.wt"),
+        a.root.with_file_name("moved"),
+    )
+    .unwrap();
+    let there = b.ok(&["next"])["next_work"].clone();
+    assert_eq!(there["answer"], "wait", "{there}");
+    let why = &there["waiting"][0]["reason"];
+    assert_eq!(why["code"], "elsewhere");
+    assert!(s(&why["args"], "path").ends_with(&key), "{there}");
+}
+
 /// PDR-021 Decision 6: the second machine never installed the pack; its
 /// content comes with the state and is used only when it is what was locked.
 #[test]

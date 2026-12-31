@@ -128,6 +128,13 @@ Checkouts are git worktrees under `$POPSICLE_HOME/checkouts/`; ignored files (bu
 not. Ignored files your check needs, such as `.env`, are not there. Checks without `background` still run inside
 `stage complete` and take no slots, so keep other locks you rely on. GitHub workflows are neither started nor scheduled.
 
+### Cache（PDR-029）
+
+- `popsicle cache` — what is stored on this machine: answers kept from the team host, packs, checkouts of the queue, workspaces nothing was ever
+  recorded in, the records themselves, and the worktrees of every project. Each with its size and whether, or why not, it can be removed
+- `popsicle cache clean [--dry-run]` — removes what can be made again and nobody uses. State, documents and evidence are never removed; for a
+  worktree nobody works in, the command to remove it is given instead
+
 ### Decisions, events and the wrap-up（PDR-026）
 
 - `popsicle decision ask <question> [--issue A,B | --topic <topic>] [--option <text>]... [--context <text>] [--not-blocking] [--supersedes <id>]` —
