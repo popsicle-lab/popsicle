@@ -8,9 +8,9 @@ Popsicle 是一套在本地运行的命令行工具和网页工作台，让开�
 它告诉你下一步要交付什么，在阶段结束前运行项目的检查，并把结果留给评审者。
 你可以继续用熟悉的编程助手，也可以自己操作。Popsicle 不运行大模型，也不需要注册云服务账号。
 
-[快速开始](#快速开始) · [到底检查什么](#到底检查什么) · [选择工作流](#选择工作流) · [命令参考](intent-coder/guides/commands.md)
+[快速开始](#快速开始) · [到底检查什么](#到底检查什么) · [网页导览](docs/web-ui.zh-CN.md) · [选择工作流](#选择工作流) · [命令参考](intent-coder/guides/commands.md)
 
-![Popsicle 网页工作台：一条 CSV 导出需求等待审批，另一个会话正在修复导入问题](docs/images/popsicle-dashboard.png)
+![Popsicle 首页（示例商店）：一个问题等人决定，三张工单进行中，两个会话在线](docs/images/zh-CN/home.png)
 
 **没有订单时，导出的 CSV 还要不要表头？** 重写后的导出程序运行成功，生成的文件却是零字节。
 下游导入程序读不了，因为它需要一行表头：`order_id,total`。
@@ -115,7 +115,16 @@ require landed: s.landed == s.declared else reject
 [用户任务](products/cli-ux/tasks/daily-ops/T-CU-0026-stage-complete-landed-artifacts.md) →
 [决策理由](products/cli-ux/decisions/pdr/PDR-014-stage-completion-machine-checkable.md) →
 [形式化规则](products/cli-ux/intents/acceptance.intent#L440-L445) →
-[回归测试](crates/cli-ux/tests/local_workspace.rs#L1230-L1269)
+[回归测试](crates/cli-ux/tests/local_workspace.rs#L1348-L1388)
+
+### 承诺了什么，验过没有
+
+产品页把需求和检查记录放在一起看。每条规则都会标明**成立**、**违反**、**未证明**还是**没有证据**；结论来自别的提交时也会注明。
+
+![示例商店的产品页：多数规则成立，一条护栏还没证明，「退款」还没有任何承诺](docs/images/zh-CN/product-map.png)
+
+图里「发货」的操作已经验过，「取消的订单不会发货」这条规则还没有验收证据，「退款」则还没有人承诺过什么。
+其他页面见[网页导览](docs/web-ui.zh-CN.md)。
 
 ## 选择工作流
 
@@ -137,15 +146,26 @@ require landed: s.landed == s.declared else reject
 checks:
   unit: {run: "make test"}
   accept: {run: "make acceptance"}
+  accept-red: {skip: "还没有验收绑定"}
 ```
+
+`accept-red` 用在第一个阶段 `red`：先证明新测试在修复之前确实会失败。它要读 intent-lang 的验收报告，
+项目还没有这类报告时，先写明理由跳过。
 
 `pipeline next` 列出当前阶段的指南、模板和检查项，`pipeline stage complete` 实际运行检查。用到的检查项如果没绑定，阶段就无法完成。
 规约校验、验收报告和显式注明跳过原因的写法见[检查项配置](intent-coder/guides/commands.md#named-checks-gates)。
+
+检查结果还可以[在同一提交上复用](intent-coder/guides/commands.md#named-checks-gates)；耗时的检查可以放进[后台队列](intent-coder/guides/commands.md#queuepdr-020)，关掉终端也不中断，
+或者交给 [GitHub Actions 执行](intent-coder/guides/commands.md#mainline-and-external-evidencepdr-025)。
 
 逐个阶段完成后，用 `popsicle pipeline status --run <id>` 确认 `run_status: completed`，再用 `popsicle issue close <key>` 关闭工单。
 
 ### 跨会话协作
 
+- **先看下一步做什么。** `popsicle next` 给出现在能做的工单；做不了的，会写明在等什么。
+- **几张工单一起交付。** 建一个[议题](intent-coder/guides/commands.md#topic-dependencies-and-nextpdr-023)，它们共用一个目录、一条分支，最后只验收一次。
+- **该人定的留给人。** 编程助手用 `popsicle decision ask` 提问，受影响的工单会一直等到有人回答。
+- **确认真的做完了。** `popsicle wrapup <key>` 核对有没有没推送的提交、没回答的问题，以及 PR 是否已合并。
 - **接手别人的工作。** 用 `popsicle run note` 留下进展，下一位用 `popsicle context` 查看正在做什么、最近的结论和遗留问题。
 - **让多个助手并行工作。** 先提交 `.popsicle/project.yaml`，再用 `popsicle issue start <key> --worktree` 为每张工单创建独立的工作树。每个助手开一个[会话](intent-coder/guides/commands.md#sessionadr-035)，认领阶段后其他会话不能抢先完成它。
 - **分开存放产品资料和过程记录。** 任务、需求、决策放在 `products/`。本机工作区 ID 相同的检出目录共享 `~/.popsicle/workspaces/` 下的运行状态和检查证据。[跨机器协作](intent-coder/guides/commands.md#team-modeadr-042)需要单独的团队服务端。
