@@ -38,20 +38,68 @@ export class ApiError extends Error {
   category: string;
   next: string;
   constructor(status: number, body: Record<string, unknown>) {
-    super(String(body.message ?? `HTTP ${status}`));
+    const next = String(body.next ?? "");
+    // Some name nothing to do beyond what one is doing already.
+    const useful = next && !["retry", "check the request"].includes(next);
+    super(String(body.message ?? `HTTP ${status}`) + (useful ? `\n→ ${next}` : ""));
     this.status = status;
     this.category = String(body.category ?? "");
-    this.next = String(body.next ?? "");
+    this.next = next;
   }
 }
 
 type Json = Record<string, unknown>;
 
-export async function call<T = Json>(
-  method: string,
-  path: string,
-  body?: unknown
-): Promise<T> {
+/** What went wrong and, when the engine says so, what to do about it. */
+export function problem(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+// The last answer to each read, to show at once when a page is opened again,
+// and reads under way, which are not asked twice.
+const answers = new Map<string, { asked: number; answer: unknown }>();
+let asked = 0;
+const asking = new Map<string, Promise<unknown>>();
+const pendingListeners = new Set<(pending: boolean) => void>();
+const keyOf = (path: string) => `${currentProject() ?? ""} ${path}`;
+
+export function lastAnswer<T>(path: string | null): T | null {
+  return path ? ((answers.get(keyOf(path))?.answer as T | undefined) ?? null) : null;
+}
+
+/** Told whether any read is under way. */
+export function onPending(listener: (pending: boolean) => void): () => void {
+  pendingListeners.add(listener);
+  listener(asking.size > 0);
+  return () => pendingListeners.delete(listener);
+}
+
+export function call<T = Json>(method: string, path: string, body?: unknown): Promise<T> {
+  if (method !== "GET") {
+    // What is read from here on has to show it.
+    return request<T>(method, path, body).finally(() => asking.clear());
+  }
+  const key = keyOf(path);
+  const under = asking.get(key);
+  if (under) return under as Promise<T>;
+  const told = () => pendingListeners.forEach((l) => l(asking.size > 0));
+  const at = ++asked;
+  const mine: Promise<T> = request<T>(method, path)
+    .then((answer) => {
+      // An earlier read can be the last to come back.
+      if (at > (answers.get(key)?.asked ?? 0)) answers.set(key, { asked: at, answer });
+      return answer;
+    })
+    .finally(() => {
+      if (asking.get(key) === mine) asking.delete(key);
+      told();
+    });
+  asking.set(key, mine);
+  told();
+  return mine;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   const token = apiToken();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -245,7 +293,10 @@ function connect() {
   socket = new WebSocket(url);
   socket.onmessage = (ev) => {
     try {
-      if (JSON.parse(String(ev.data)).type === "changed") listeners.forEach((l) => l());
+      if (JSON.parse(String(ev.data)).type !== "changed") return;
+      // Reads under way may have been answered before the change.
+      asking.clear();
+      listeners.forEach((l) => l());
     } catch {
       /* ignore malformed frames */
     }

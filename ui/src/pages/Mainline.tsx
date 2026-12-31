@@ -1,5 +1,6 @@
 import type { Page } from "../app/router";
 import { useLoad } from "../hooks/useLoad";
+import { lastAnswer } from "../lib/api";
 import { useT } from "../i18n/t";
 import { formatTime } from "../lib/time";
 
@@ -51,7 +52,10 @@ const short = (sha: string | null) => sha?.slice(0, 10) ?? "—";
 /** Is the default branch healthy, since when not, and what can be merged. */
 export function Mainline({ navigate }: { navigate: (p: Page) => void }) {
   const t = useT();
-  const { data, error, reload } = useLoad<{ mainline: MainlineView }>("/v1/mainline", undefined, true);
+  const asked = useLoad<{ mainline: MainlineView }>("/v1/mainline", undefined, true);
+  const { error, reload } = asked;
+  // GitHub takes seconds to answer; until then the last one, which says when it was asked.
+  const data = asked.data ?? lastAnswer<{ mainline: MainlineView }>("/v1/mainline");
   const m = data?.mainline;
   const link = (step: Step) => (
     <span>

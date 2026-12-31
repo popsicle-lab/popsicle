@@ -47,8 +47,11 @@ pub enum Kept {
     Record,
     /// Runs, projects or a job that use it.
     InUse(String),
-    /// It is for a person to remove, with this command.
+    /// popsicle made it and no run writes there now. It is for a person to
+    /// remove, with this command.
     ByHand(String),
+    /// Someone else made it, so nothing is known about who works there.
+    NotOurs,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -277,15 +280,14 @@ fn worktrees(home: &Path, states: &[State], add: &mut Add) -> Result<(), Workspa
                 continue;
             }
             let real = fs::canonicalize(&path).unwrap_or(path.clone());
-            let holder = match &registry {
-                Some(r) => r
-                    .worktree(&real.display().to_string())?
-                    .and_then(|t| t.holder),
+            let ours = match &registry {
+                Some(r) => r.worktree(&real.display().to_string())?,
                 None => None,
             };
-            let kept = match holder {
-                Some(h) => Kept::InUse(h.issue_key),
-                None => Kept::ByHand(format!("git worktree remove '{}'", path.display())),
+            let kept = match ours.map(|t| t.holder) {
+                None => Kept::NotOurs,
+                Some(Some(h)) => Kept::InUse(h.issue_key),
+                Some(None) => Kept::ByHand(format!("git worktree remove '{}'", path.display())),
             };
             add(Kind::Worktree, state.label(), path, Some(kept));
         }
@@ -428,7 +430,8 @@ pub fn text(response: &CommandResponse) -> Option<String> {
             (None, _) => "can be removed".to_string(),
             (Some("record"), _) => "records, never removed".into(),
             (_, Some(by)) if i["kept"]["code"] == "in_use" => format!("in use: {by}"),
-            (_, by) => format!("nobody works there: {}", by.unwrap_or_default()),
+            (_, Some(command)) => format!("no run writes there; yours to remove: {command}"),
+            _ => "not made by popsicle".into(),
         };
         let _ = writeln!(
             out,

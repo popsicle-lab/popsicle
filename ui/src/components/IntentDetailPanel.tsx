@@ -1,3 +1,4 @@
+import { problem } from "../lib/api";
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { readIntentFile, type IntentFileFull } from "../hooks/useApi";
@@ -36,7 +37,7 @@ export function IntentDetailPanel({
     setError(null);
     readIntentFile(product, file)
       .then(setIntent)
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(problem(e)));
   }, [product, file]);
 
   if (error) {

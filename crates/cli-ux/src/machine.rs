@@ -224,6 +224,11 @@ pub fn project_name(root: &Path) -> String {
         .into_iter()
         .find(|p| id.is_some() && id_of(Path::new(&p.path)) == id)
         .map(|p| p.name)
+        // A worktree is named after its issue, not after the project.
+        .or_else(|| {
+            let roots = crate::workspace::load_roots(&crate::Workspace::at(root.into()).ok()?);
+            Some(roots.into_iter().find(|r| r.kind == "checkout")?.name)
+        })
         .unwrap_or_else(|| crate::global_config::derive_project_name(root))
 }
 
@@ -325,6 +330,21 @@ fn refusal_message(refusal: Refusal, m: &Machine) -> String {
             "this project is not linked to the machine; run `popsicle machine link`".into()
         }
     }
+}
+
+/// The name this machine is registered under.
+pub(crate) fn registered_name(home: &Path) -> Option<String> {
+    let key = storage::machines::host_key(home).ok()?;
+    let all = Registry::open_existing(home).ok()??.machines().ok()?;
+    all.into_iter().find(|m| m.host_key == key).map(|m| m.name)
+}
+
+/// What others call this machine: its registered name, else its host name.
+pub(crate) fn this_name() -> String {
+    crate::global_config::global_home()
+        .ok()
+        .and_then(|home| registered_name(&home))
+        .unwrap_or_else(storage::remote::config::host_label)
 }
 
 /// One machine as every reader sees it. Values the machine could not read are

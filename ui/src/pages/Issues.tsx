@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { problem } from "../lib/api";
 import { ExternalLink, Plus, Search, X } from "lucide-react";
 import type { Page } from "../app/router";
-import { getIssue, listIssues, useRefresh, type IssueInfo } from "../hooks/useApi";
+import { getIssue, useRefresh, type IssueInfo } from "../hooks/useApi";
+import { useLoad } from "../hooks/useLoad";
+import { Loading } from "../components/Loading";
 import { IssueTypeBadge } from "../components/IssueTypeBadge";
-import { getLinkedTaskIds } from "../lib/issueListUtils";
+import { useLocale } from "../i18n/LocaleContext";
+import { issueStatusLabel } from "../lib/issueLabels";
 import { useT } from "../i18n/t";
 
 interface Props {
@@ -19,17 +23,12 @@ const keyNum = (k: string) => Number(k.split("-").pop()) || 0;
 /** Linear-style list: keyboard j/k, Enter/peek on the right (ADR-041). */
 export function Issues({ selectedKey, navigate, onCreateIssue }: Props) {
   const t = useT();
-  const [issues, setIssues] = useState<IssueInfo[] | null>(null);
+  const { data, error } = useLoad<{ issues: IssueInfo[] }>("/v1/views/issues");
+  const issues = data?.issues ?? null;
   const [tab, setTab] = useState<Tab>("active");
   const [query, setQuery] = useState("");
   const [type, setType] = useState("all");
   const [product, setProduct] = useState("all");
-
-  const load = useCallback(() => {
-    listIssues().then(setIssues).catch(() => setIssues([]));
-  }, []);
-  useEffect(load, [load]);
-  useRefresh(load);
 
   const counts = useMemo(() => {
     const l = issues ?? [];
@@ -50,7 +49,7 @@ export function Issues({ selectedKey, navigate, onCreateIssue }: Props) {
       )
       .filter((i) => type === "all" || i.issue_type === type)
       .filter((i) => product === "all" || i.product_id === product)
-      .filter((i) => !q || `${i.key} ${i.title} ${i.pipeline ?? ""} ${getLinkedTaskIds(i).join(" ")}`.toLowerCase().includes(q))
+      .filter((i) => !q || `${i.key} ${i.title} ${i.pipeline ?? ""}`.toLowerCase().includes(q))
       .sort((a, b) => keyNum(b.key) - keyNum(a.key));
   }, [issues, tab, type, product, query]);
 
@@ -108,13 +107,13 @@ export function Issues({ selectedKey, navigate, onCreateIssue }: Props) {
             <div className="segmented">
               {tabs.map(([k, label]) => (
                 <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
-                  {label} <span className="ml-1 tabular-nums text-[var(--text-muted)]">{counts[k]}</span>
+                  {label} {issues && <span className="ml-1 tabular-nums text-[var(--text-muted)]">{counts[k]}</span>}
                 </button>
               ))}
             </div>
             <div className="relative ml-auto">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("搜索编号、标题、task…", "Search key, title, task…")} className="field field-search w-64" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("搜索编号、标题…", "Search key, title…")} className="field field-search w-64" />
             </div>
             <select value={type} onChange={(e) => setType(e.target.value)} className="field">
               <option value="all">{t("全部类型", "All types")}</option>
@@ -134,7 +133,8 @@ export function Issues({ selectedKey, navigate, onCreateIssue }: Props) {
           </div>
         </div>
         <div className="px-3 py-2">
-          {issues === null && <div className="empty">…</div>}
+          {error && <div className="error-box">{error}</div>}
+          {issues === null && !error && <Loading rows={10} />}
           {issues && rows.length === 0 && <div className="empty">{t("没有匹配的 issue", "No matching issues")}</div>}
           {rows.map((i) => (
             <button
@@ -160,14 +160,20 @@ export function Issues({ selectedKey, navigate, onCreateIssue }: Props) {
 }
 
 function IssuePeek({ issueKey, navigate, onClose }: { issueKey: string; navigate: (p: Page) => void; onClose: () => void }) {
+  const { m } = useLocale();
   const t = useT();
   const [issue, setIssue] = useState<IssueInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
+  const load = useCallback(() => {
     getIssue(issueKey)
-      .then(setIssue)
-      .catch((e) => setError(String(e)));
+      .then((i) => {
+        setIssue(i);
+        setError(null);
+      })
+      .catch((e) => setError(problem(e)));
   }, [issueKey]);
+  useEffect(load, [load]);
+  useRefresh(load);
   return (
     <aside className="peek">
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-5 py-3">
@@ -177,13 +183,14 @@ function IssuePeek({ issueKey, navigate, onClose }: { issueKey: string; navigate
         </button>
       </div>
       {error && <div className="error-box m-5">{error}</div>}
+      {!issue && !error && <Loading />}
       {issue && (
         <div className="space-y-5 px-5 py-4">
           <div>
             <h2 className="text-[17px] font-semibold leading-snug">{issue.title}</h2>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <IssueTypeBadge type={issue.issue_type} />
-              <span className="pill">{issue.status}</span>
+              <span className="pill">{issueStatusLabel(issue.status, m)}</span>
               <span className="pill">{issue.product_id}</span>
               {issue.pipeline && <span className="pill">{issue.pipeline}</span>}
               <span className="pill">{issue.priority}</span>

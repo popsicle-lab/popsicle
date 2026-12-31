@@ -3,6 +3,8 @@ import type { Page } from "../app/router";
 import { useAction, useLoad } from "../hooks/useLoad";
 import { useT } from "../i18n/t";
 import { formatTime } from "../lib/time";
+import { reasonText, type Reason } from "../lib/reason";
+import { Loading } from "../components/Loading";
 
 interface Machine {
   id: string;
@@ -47,7 +49,7 @@ interface Job {
   state: "queued" | "running" | "done" | "canceled";
   outcome: string | null;
   waiting_secs: number | null;
-  waiting_for: { message: string; lasting: boolean }[];
+  waiting_for: { message: string; reasons?: Reason[]; lasting: boolean }[];
   attempts: Attempt[];
 }
 
@@ -70,6 +72,7 @@ export function Machines({ navigate }: { navigate: (p: Page) => void }) {
       <section className="space-y-3">
         <h1 className="page-title">{t("机器", "Machines")}</h1>
         {machines.error && <div className="error-box">{machines.error}</div>}
+        {!machines.data && !machines.error && <div className="card"><Loading /></div>}
         {machines.data?.machines.length === 0 && (
           <div className="card empty">
             {t("还没有登记机器。在这台机器上运行 ", "No machine is registered. On this machine, run ")}
@@ -122,7 +125,8 @@ function MachineCard({ machine: m, reload }: { machine: Machine; reload: () => v
       {failure && <div className="error-box">{failure}</div>}
       {m.refusals.map((r) => (
         <p key={r.code} className="text-[12.5px] text-[var(--accent-yellow)]">
-          {r.message}
+          {reasonText(t, { code: r.code, args: {} }, r.message)}
+          {r.code === "paused" && m.acceptance.reason && `：${m.acceptance.reason}`}
         </p>
       ))}
       <p className="text-[12px] text-[var(--text-muted)]">
@@ -207,7 +211,7 @@ function JobRow({ job, reload, navigate }: { job: Job; reload: () => void; navig
           {job.waiting_for.map((w) => (
             <span key={w.message} className={w.lasting ? "text-[var(--accent-red)]" : ""}>
               {" · "}
-              {w.message}
+              {w.reasons?.map((r) => reasonText(t, r, w.message)).join(t("；", "; ")) ?? w.message}
               {w.lasting && t("（等下去也没用）", " (waiting will not help)")}
             </span>
           ))}

@@ -185,3 +185,56 @@ pub fn clean(s: &mut Stored) -> Outcome {
     s.present = path.exists();
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::collaboration::{put, Two};
+
+    #[test]
+    fn an_answer_is_not_used_a_version_later_or_earlier() {
+        for (held_version, host_version) in [(7, 8), (8, 7)] {
+            let mut a = Answer {
+                held_version,
+                host_version,
+                served: false,
+            };
+            assert!(serve(&mut a).is_err() && !a.served, "{a:?}");
+        }
+    }
+
+    /// Not the merging alone, but two machines that synchronize.
+    #[test]
+    fn two_machines_keep_both_members_and_agree() {
+        let topic_file = "artifacts/_topics/t-1.json";
+        let text = |members: &[&str]| topic(members, "t").to_string();
+        let two = Two::new().expect("two");
+        put(&two.a, topic_file, &text(&["PROJ-1"]));
+        two.sync(&two.a).expect("first");
+        two.sync(&two.b).expect("first");
+        put(&two.a, topic_file, &text(&["PROJ-1", "PROJ-2"]));
+        put(&two.b, topic_file, &text(&["PROJ-1", "PROJ-3"]));
+        two.sync(&two.a).expect("a");
+        two.sync(&two.b).expect("b merges");
+        two.sync(&two.a).expect("a takes it");
+        let read = |ws: &cli_ux::Workspace| -> topics::Topic {
+            let bytes = std::fs::read(ws.state.join(topic_file)).expect("topic");
+            serde_json::from_slice(&bytes).expect("json")
+        };
+        let (a, b) = (read(&two.a), read(&two.b));
+        assert_eq!(a, b);
+        assert!(a.member("PROJ-2").is_some() && a.member("PROJ-3").is_some());
+    }
+
+    #[test]
+    fn records_and_what_is_in_use_stay() {
+        for (regenerable, in_use) in [(false, false), (false, true), (true, true)] {
+            let mut s = Stored {
+                regenerable,
+                in_use,
+                present: true,
+            };
+            assert!(clean(&mut s).is_err() && s.present, "{s:?}");
+        }
+    }
+}

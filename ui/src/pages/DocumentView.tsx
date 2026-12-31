@@ -1,3 +1,4 @@
+import { problem } from "../lib/api";
 import { useCallback, useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -21,7 +22,7 @@ export function DocumentView({ docId, setPage: _setPage }: Props) {
   const load = useCallback(() => {
     readDoc(docId)
       .then(setDoc)
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(problem(e)));
   }, [docId]);
 
   useEffect(() => {

@@ -486,15 +486,9 @@ pub fn machine_name(place: &Place) -> String {
     let here = || -> Option<String> {
         let home = crate::global_config::global_home().ok()?;
         (storage::machines::check_origin(&home).ok()? == place.machine).then_some(())?;
-        local_name(&home)
+        crate::machine::registered_name(&home)
     };
     here().unwrap_or_else(|| place.machine_name.clone())
-}
-
-fn local_name(home: &Path) -> Option<String> {
-    let key = storage::machines::Host::current(home).ok()?.key;
-    let all = Registry::open_existing(home).ok()??.machines().ok()?;
-    all.into_iter().find(|m| m.host_key == key).map(|m| m.name)
 }
 
 fn directory(path: &Path) -> String {
@@ -656,10 +650,7 @@ fn open_place(store: &mut LocalWorkspace, topic: &Topic) -> Result<LocalWorkspac
         }
         t.place = Some(Place {
             machine,
-            machine_name: crate::global_config::global_home()
-                .ok()
-                .and_then(|home| local_name(&home))
-                .unwrap_or_else(storage::remote::config::host_label),
+            machine_name: crate::machine::this_name(),
             path: spec.path.display().to_string(),
         });
         Ok(())

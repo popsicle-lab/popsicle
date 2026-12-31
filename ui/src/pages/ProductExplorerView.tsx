@@ -1,3 +1,4 @@
+import { Loading } from "../components/Loading";
 import { useMemo, useState } from "react";
 import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from "@xyflow/react";
 import type { Page, ProductTab } from "../app/router";
@@ -104,7 +105,7 @@ function Products({ setPage }: { setPage: (p: Page) => void }) {
         </div>
       </div>
       {error && <div className="error-box">{error}</div>}
-      {!data && !error && <div className="card empty">…</div>}
+      {!data && !error && <div className="card"><Loading /></div>}
       {data?.products.length === 0 && <div className="card empty">{t("还没有产品。", "No products yet.")}</div>}
       {data && layout === "cards" && (
         <div className="grid gap-3 md:grid-cols-2">
@@ -241,7 +242,7 @@ function Product({ setPage, product, tab = "map", taskId, rule }: Props & { prod
         ))}
       </div>
       {error && (tab === "map" || tab === "states") && <div className="error-box">{error}</div>}
-      {!map && !error && (tab === "map" || tab === "states") && <div className="card empty">…</div>}
+      {!map && !error && (tab === "map" || tab === "states") && <div className="card"><Loading /></div>}
       {tab === "map" && map && <ProductMapView map={map} selected={rule} onSelect={(id) => go({ rule: id })} setPage={setPage} />}
       {tab === "states" && map && <LifecycleView map={map} setPage={setPage} />}
       {tab === "traces" && <TracesView product={product} setPage={setPage} />}

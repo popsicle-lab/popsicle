@@ -5,11 +5,13 @@ import { useT } from "../i18n/t";
 
 interface Props {
   current: string | null;
+  /** What the open project calls itself, for one that is not in the list. */
+  name?: string;
   onSelect: (path: string) => void;
 }
 
 /** Every workspace on this machine, no path typing (ADR-041 D4, T-CU-0010). */
-export function WorkspaceSwitcher({ current, onSelect }: Props) {
+export function WorkspaceSwitcher({ current, name, onSelect }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<LocalWorkspace[]>([]);
@@ -45,9 +47,9 @@ export function WorkspaceSwitcher({ current, onSelect }: Props) {
   return (
     <div ref={ref} className="relative">
       <button type="button" className="ws-trigger" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        <span className="ws-avatar">{(currentWs?.name ?? "?").slice(0, 1).toUpperCase()}</span>
+        <span className="ws-avatar">{(currentWs?.name ?? name ?? "?").slice(0, 1).toUpperCase()}</span>
         <span className="min-w-0 flex-1 text-left">
-          <span className="block truncate text-[13px] font-semibold">{currentWs?.name ?? t("选择 workspace", "Choose a workspace")}</span>
+          <span className="block truncate text-[13px] font-semibold">{currentWs?.name ?? name ?? t("选择 workspace", "Choose a workspace")}</span>
           <span className="block truncate text-[11px] text-[var(--text-muted)]">
             {currentRoot ? (currentRoot.kind === "worktree" ? currentRoot.path.split("/").pop() : t("主 checkout", "main checkout")) : "—"}
           </span>

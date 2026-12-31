@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
-import { BarChart3, Boxes, FileText, HelpCircle, GitMerge, Home as HomeIcon, Layers, LayoutList, Search, Server, Settings, Workflow } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { BarChart3, Boxes, FileText, HelpCircle, GitMerge, Home as HomeIcon, Layers, LayoutList, Menu, Search, Server, Settings, Workflow } from "lucide-react";
 import { LocaleProvider, normalizeLocale, type Locale } from "./i18n/LocaleContext";
 import { useT } from "./i18n/t";
-import { call, currentProject, reconnectChanges, setCurrentProject } from "./lib/api";
+import { call, currentProject, problem, reconnectChanges, setCurrentProject } from "./lib/api";
+import { setTimeLocale } from "./lib/time";
 import { getInbox, getProjectConfig, getWorkspaceInfo, listLocalWorkspaces, useRefresh, type InboxItem, type WorkspaceInfo } from "./hooks/useApi";
 import { section, useRoute, type Page } from "./app/router";
 import { WorkspaceSwitcher } from "./app/WorkspaceSwitcher";
@@ -11,24 +12,31 @@ import { ApproveDialog } from "./components/ApproveDialog";
 import { CreateIssueDialog } from "./components/CreateIssueDialog";
 import { Home } from "./pages/Home";
 import { Runs } from "./pages/Runs";
-import { RunDetail } from "./pages/RunDetail";
 import { Issues } from "./pages/Issues";
-import { ProductExplorerView } from "./pages/ProductExplorerView";
-import { TaskDetailPage } from "./pages/TaskDetailPage";
-import { IntentDetailPage } from "./pages/IntentDetailPage";
-import { DocumentView } from "./pages/DocumentView";
-import { SettingsView } from "./pages/SettingsView";
 import { Topics } from "./pages/Topics";
-import { Machines } from "./pages/Machines";
-import { Packs } from "./pages/Packs";
-import { Mainline } from "./pages/Mainline";
-import { Metrics } from "./pages/Metrics";
-import { Decisions } from "./pages/Decisions";
+import { Loading, Updating } from "./components/Loading";
+
+// Diagrams and Markdown are most of the code; a page brings its own part.
+const RunDetail = lazy(() => import("./pages/RunDetail").then((m) => ({ default: m.RunDetail })));
+const ProductExplorerView = lazy(() => import("./pages/ProductExplorerView").then((m) => ({ default: m.ProductExplorerView })));
+const TaskDetailPage = lazy(() => import("./pages/TaskDetailPage").then((m) => ({ default: m.TaskDetailPage })));
+const IntentDetailPage = lazy(() => import("./pages/IntentDetailPage").then((m) => ({ default: m.IntentDetailPage })));
+const DocumentView = lazy(() => import("./pages/DocumentView").then((m) => ({ default: m.DocumentView })));
+const SettingsView = lazy(() => import("./pages/SettingsView").then((m) => ({ default: m.SettingsView })));
+const Machines = lazy(() => import("./pages/Machines").then((m) => ({ default: m.Machines })));
+const Packs = lazy(() => import("./pages/Packs").then((m) => ({ default: m.Packs })));
+const Mainline = lazy(() => import("./pages/Mainline").then((m) => ({ default: m.Mainline })));
+const Metrics = lazy(() => import("./pages/Metrics").then((m) => ({ default: m.Metrics })));
+const Decisions = lazy(() => import("./pages/Decisions").then((m) => ({ default: m.Decisions })));
+
+// After an upgrade an open page names parts that are no longer served.
+window.addEventListener("vite:preloadError", () => window.location.reload());
 
 export type { Page } from "./app/router";
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>("zh-CN");
+  setTimeLocale(locale);
   return (
     <LocaleProvider locale={locale} onLocaleChange={setLocale}>
       <Shell onLocale={setLocale} />
@@ -42,6 +50,8 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
   const [project, setProject] = useState<string | null>(currentProject());
   const [epoch, setEpoch] = useState(0);
   const [workspace, setWorkspace] = useState<WorkspaceInfo | null>(null);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
   const [inboxCount, setInboxCount] = useState(0);
   const [palette, setPalette] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -61,7 +71,10 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => setMenu(false), [page]);
+
   const selectProject = useCallback((path: string) => {
+    setWorkspace(null);
     setCurrentProject(path);
     setProject(path);
     reconnectChanges();
@@ -71,7 +84,12 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
 
   const refreshChrome = useCallback(() => {
     if (!currentProject()) return;
-    getWorkspaceInfo().then(setWorkspace).catch(() => setWorkspace(null));
+    getWorkspaceInfo()
+      .then((w) => {
+        setWorkspace(w);
+        setTrouble(null);
+      })
+      .catch((e) => setTrouble(problem(e)));
     getInbox()
       .then((items) => setInboxCount(items.length))
       .catch(() => setInboxCount(0));
@@ -95,40 +113,82 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const nav: { id: ReturnType<typeof section>; label: string; icon: typeof HomeIcon; page: Page; badge?: number }[] = [
-    { id: "home", label: t("首页", "Home"), icon: HomeIcon, page: { kind: "home" }, badge: inboxCount },
-    { id: "runs", label: "Runs", icon: Workflow, page: { kind: "runs" } },
-    { id: "issues", label: "Issues", icon: LayoutList, page: { kind: "issues" } },
-    { id: "topics", label: t("议题", "Topics"), icon: Layers, page: { kind: "topics" } },
-    { id: "decisions", label: t("决定", "Decisions"), icon: HelpCircle, page: { kind: "decisions" } },
-    { id: "specs", label: t("产品", "Products"), icon: FileText, page: { kind: "products" } },
-    { id: "mainline", label: t("主干", "Mainline"), icon: GitMerge, page: { kind: "mainline" } },
-    { id: "machines", label: t("机器与队列", "Machines"), icon: Server, page: { kind: "machines" } },
-    { id: "packs", label: t("技能包", "Packs"), icon: Boxes, page: { kind: "packs" } },
-    { id: "metrics", label: t("度量", "Metrics"), icon: BarChart3, page: { kind: "metrics" } },
-    { id: "settings", label: t("设置", "Settings"), icon: Settings, page: { kind: "settings" } },
+  type Entry = { id: ReturnType<typeof section>; label: string; icon: typeof HomeIcon; page: Page; badge?: number };
+  const nav: { title: string; entries: Entry[] }[] = [
+    {
+      title: t("工作", "Work"),
+      entries: [
+        { id: "home", label: t("首页", "Home"), icon: HomeIcon, page: { kind: "home" }, badge: inboxCount },
+        { id: "issues", label: "Issues", icon: LayoutList, page: { kind: "issues" } },
+        { id: "topics", label: t("议题", "Topics"), icon: Layers, page: { kind: "topics" } },
+        { id: "runs", label: "Runs", icon: Workflow, page: { kind: "runs" } },
+        { id: "decisions", label: t("决定", "Decisions"), icon: HelpCircle, page: { kind: "decisions" } },
+      ],
+    },
+    {
+      title: t("交付", "Delivery"),
+      entries: [
+        { id: "specs", label: t("产品", "Products"), icon: FileText, page: { kind: "products" } },
+        { id: "mainline", label: t("主干", "Mainline"), icon: GitMerge, page: { kind: "mainline" } },
+        { id: "metrics", label: t("度量", "Metrics"), icon: BarChart3, page: { kind: "metrics" } },
+      ],
+    },
+    {
+      title: t("环境", "Environment"),
+      entries: [
+        { id: "machines", label: t("机器与队列", "Machines"), icon: Server, page: { kind: "machines" } },
+        { id: "packs", label: t("技能包", "Packs"), icon: Boxes, page: { kind: "packs" } },
+        { id: "settings", label: t("设置", "Settings"), icon: Settings, page: { kind: "settings" } },
+      ],
+    },
   ];
   const active = section(page);
 
   return (
     <div className="app">
-      <aside className="sidebar">
-        <WorkspaceSwitcher current={project} onSelect={selectProject} />
+      <header className="topbar">
+        <button type="button" className="icon-btn" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label={t("菜单", "Menu")}>
+          <Menu className="h-5 w-5" />
+        </button>
+        <span className="truncate font-semibold">{workspace?.project_name ?? "popsicle"}</span>
+      </header>
+      {menu && <div className="menu-shade" onClick={() => setMenu(false)} />}
+      <aside className={`sidebar ${menu ? "sidebar-open" : ""}`}>
+        <WorkspaceSwitcher current={project} name={workspace?.project_name} onSelect={selectProject} />
         <button type="button" className="search-trigger" onClick={() => setPalette(true)}>
           <Search className="h-3.5 w-3.5" />
           <span className="flex-1 text-left">{t("搜索或跳转…", "Search or jump…")}</span>
           <kbd className="kbd">⌘K</kbd>
         </button>
-        <nav className="mt-2 space-y-0.5">
-          {nav.map((n) => (
-            <button key={n.id} type="button" onClick={() => navigate(n.page)} className={`nav-item ${active === n.id ? "nav-item-on" : ""}`}>
-              <n.icon className="h-4 w-4" />
-              <span className="flex-1 text-left">{n.label}</span>
-              {!!n.badge && <span className="nav-badge">{n.badge}</span>}
-            </button>
+        <nav className="mt-1">
+          {nav.map((group) => (
+            <div key={group.title} className="mb-2">
+              <div className="nav-group">{group.title}</div>
+              {group.entries.map((n) => (
+                <button key={n.id} type="button" onClick={() => navigate(n.page)} aria-current={active === n.id ? "page" : undefined} className={`nav-item ${active === n.id ? "nav-item-on" : ""}`}>
+                  <n.icon className="h-4 w-4" />
+                  <span className="flex-1 text-left">{n.label}</span>
+                  {!!n.badge && <span className="nav-badge">{n.badge}</span>}
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
-        <div className="mt-auto flex items-center justify-between px-2 pt-4 text-[11px] text-[var(--text-muted)]">
+        {trouble ? (
+          <div className="team-state" title={trouble}>
+            <span className="live-dot live-dot-bad" />
+            <span className="min-w-0 flex-1 truncate">{trouble.split("\n")[0]}</span>
+          </div>
+        ) : (
+          workspace?.team && (
+            <div className="team-state" title={workspace.team.url}>
+              <span className="live-dot" />
+              <span className="flex-1">{t("团队共享", "Shared with the team")}</span>
+              {workspace.team.latency_ms !== null && <span>{workspace.team.latency_ms} ms</span>}
+            </div>
+          )
+        )}
+        <div className="flex items-center justify-between px-2 pt-2 text-[11px] text-[var(--text-muted)]">
           <span>popsicle {workspace?.cli_version ?? ""}</span>
           <span className="truncate" title={workspace?.storage_backend}>
             {workspace?.project_name}
@@ -136,6 +196,7 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
         </div>
       </aside>
       <main className="main" key={`${project}-${epoch}`}>
+        <Updating />
         {noWorkspace && !project ? (
           <div className="page">
             <div className="card px-6 py-8 text-center">
@@ -144,9 +205,11 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
             </div>
           </div>
         ) : !project ? (
-          <div className="page empty">…</div>
+          <div className="page"><Loading /></div>
         ) : (
-          <PageView page={page} navigate={navigate} onApprove={setApproving} onCreateIssue={() => setCreating(true)} />
+          <Suspense fallback={<div className="page"><Loading rows={6} /></div>}>
+            <PageView page={page} navigate={navigate} onApprove={setApproving} onCreateIssue={() => setCreating(true)} />
+          </Suspense>
         )}
       </main>
       <CommandPalette open={palette} onClose={() => setPalette(false)} navigate={navigate} onCreateIssue={() => setCreating(true)} onApprove={setApproving} />

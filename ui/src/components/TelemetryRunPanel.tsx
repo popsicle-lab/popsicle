@@ -1,3 +1,4 @@
+import { problem } from "../lib/api";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -131,7 +132,7 @@ export function TelemetryRunPanel({ runId, compact, className }: Props) {
   const load = useCallback(() => {
     getTelemetryRunDetail(runId)
       .then(setDetail)
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(problem(e)));
   }, [runId]);
 
   useEffect(() => {

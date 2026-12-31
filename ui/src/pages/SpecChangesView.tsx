@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Loading } from "../components/Loading";
 import type { Page } from "../app/router";
 import { VerdictBadge } from "../components/Verdict";
 import { useLoad } from "../hooks/useLoad";
@@ -54,7 +55,7 @@ export function SpecChangesView({ product, setPage }: { product: string; setPage
         </button>
       </form>
       {error && <div className="error-box">{error}</div>}
-      {!data && !error && <div className="card empty">…</div>}
+      {!data && !error && <div className="card"><Loading /></div>}
       {data && (
         <p className="text-[12px] text-[var(--text-muted)]">
           <span className="font-mono">{data.base.slice(0, 10)}</span> → {data.head ? <span className="font-mono">{data.head.slice(0, 10)}</span> : t("当前工作区", "working tree")} · {data.tool}

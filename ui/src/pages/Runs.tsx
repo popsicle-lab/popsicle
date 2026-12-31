@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { Page } from "../app/router";
-import { listIssues, useRefresh, type IssueInfo } from "../hooks/useApi";
+import type { IssueInfo } from "../hooks/useApi";
+import { useLoad } from "../hooks/useLoad";
+import { Loading } from "../components/Loading";
 import { useT } from "../i18n/t";
 
 interface Props {
@@ -10,13 +12,9 @@ interface Props {
 /** Every run, active first; each row opens the stage timeline. */
 export function Runs({ navigate }: Props) {
   const t = useT();
-  const [issues, setIssues] = useState<IssueInfo[] | null>(null);
+  const { data, error } = useLoad<{ issues: IssueInfo[] }>("/v1/views/issues");
+  const issues = data?.issues ?? null;
   const [scope, setScope] = useState<"active" | "all">("active");
-  const load = useCallback(() => {
-    listIssues().then(setIssues).catch(() => setIssues([]));
-  }, []);
-  useEffect(load, [load]);
-  useRefresh(load);
 
   const rows = useMemo(() => {
     const list = (issues ?? []).flatMap((i) =>
@@ -39,8 +37,9 @@ export function Runs({ navigate }: Props) {
           </button>
         </div>
       </div>
+      {error && <div className="error-box">{error}</div>}
       <div className="card divide-y divide-[var(--border)]">
-        {issues === null && <div className="empty">…</div>}
+        {issues === null && !error && <Loading rows={6} />}
         {issues && rows.length === 0 && <div className="empty">{scope === "active" ? t("没有进行中的 run", "No active runs") : "—"}</div>}
         {rows.map(({ issue, runId, active }) => (
           <button key={runId} type="button" className="row-interactive flex w-full items-center gap-3 px-4 py-2.5 text-left" onClick={() => navigate({ kind: "pipeline", runId })}>

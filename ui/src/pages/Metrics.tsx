@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Loading } from "../components/Loading";
 import type { Page } from "../app/router";
 import { useLoad } from "../hooks/useLoad";
 import { useT } from "../i18n/t";
@@ -78,7 +79,7 @@ export function Metrics({ navigate }: { navigate: (p: Page) => void }) {
   const time = (secs: number | null) => (secs === null ? none : duration(secs));
   const rate = (r: Rate) => (r.share === null ? none : `${Math.round(r.share * 100)}%（${r.count}/${r.of}）`);
   const issue = (key: string) => (
-    <button type="button" className="font-mono text-[12px] underline" onClick={() => navigate({ kind: "issues", selectedKey: key })}>
+    <button type="button" className="link-key" onClick={() => navigate({ kind: "issues", selectedKey: key })}>
       {key}
     </button>
   );
@@ -142,7 +143,7 @@ export function Metrics({ navigate }: { navigate: (p: Page) => void }) {
         </div>
       </div>
       {error && <div className="error-box">{error}</div>}
-      {!m && !error && <div className="card empty">…</div>}
+      {!m && !error && <div className="card"><Loading /></div>}
       {m && (
         <p className="text-[12.5px] text-[var(--text-muted)]">
           {t(`${m.runs} 个 run，${m.issues} 个 issue。`, `${m.runs} runs of ${m.issues} issues.`)}
@@ -191,7 +192,7 @@ export function Metrics({ navigate }: { navigate: (p: Page) => void }) {
               <p key={i.issue} className="flex gap-2 py-0.5">
                 <span className="w-16 shrink-0 text-right">{duration(i.secs)}</span>
                 {issue(i.issue)}
-                <span className="truncate">{i.title}</span>
+                <span className="min-w-0 truncate">{i.title}</span>
               </p>
             ))}
           </section>

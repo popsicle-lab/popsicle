@@ -2560,15 +2560,6 @@ fn local_user() -> String {
         .unwrap_or_else(|_| "unknown".into())
 }
 
-fn local_host() -> String {
-    std::env::var("HOSTNAME")
-        .ok()
-        .filter(|h| !h.is_empty())
-        .or_else(|| fs::read_to_string("/etc/hostname").ok())
-        .map(|h| h.trim().to_string())
-        .unwrap_or_else(|| "localhost".into())
-}
-
 /// CollabI4: a stage can be completed only when nobody holds a live claim on
 /// it, or the caller's session does.
 fn ensure_may_complete(
@@ -2615,7 +2606,7 @@ impl LocalWorkspace {
             label: label.to_string(),
             owner: local_user(),
             pid: i64::from(session_pid()),
-            host: local_host(),
+            host: crate::machine::this_name(),
             started_at: now.clone(),
             last_seen_at: now.clone(),
             ended_at: None,

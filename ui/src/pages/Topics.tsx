@@ -1,25 +1,9 @@
 import { useState } from "react";
 import type { Page } from "../app/router";
 import { useAction, useLoad } from "../hooks/useLoad";
+import { Loading } from "../components/Loading";
+import { NextWork, type Next } from "../components/NextWork";
 import { useT } from "../i18n/t";
-
-interface Offer {
-  issue: string | null;
-  topic: string | null;
-  title: string;
-  run_id: string | null;
-  stage: string | null;
-  directory: string | null;
-  command: string;
-  why: string;
-}
-
-interface Next {
-  answer: "do" | "wait" | "none";
-  offer?: Offer;
-  others?: Offer[];
-  waiting?: { issue: string; title: string; priority: string; why: string }[];
-}
 
 interface Topic {
   id: string;
@@ -51,42 +35,21 @@ export function Topics({ selected, navigate }: { selected?: string; navigate: (p
   const { data, error } = useLoad<{ topics: Topic[] }>("/v1/topics");
   const work = next?.next_work;
   const issue = (key: string) => (
-    <button type="button" className="shrink-0 font-mono text-[12px] underline" onClick={() => navigate({ kind: "issues", selectedKey: key })}>
+    <button type="button" className="link-key" onClick={() => navigate({ kind: "issues", selectedKey: key })}>
       {key}
     </button>
-  );
-  const offerRow = (o: Offer, first: boolean) => (
-    <div key={o.command} className="flex flex-wrap items-center gap-2 py-1.5 text-[13px]">
-      <span className={first ? "badge badge-accent" : "badge badge-neutral"}>{first ? t("做这个", "do this") : t("也可以做", "or this")}</span>
-      {o.issue ? issue(o.issue) : <span className="font-mono text-[12px]">{o.topic}</span>}
-      <span className="min-w-0 flex-1 truncate">{o.title}</span>
-      <span className="text-[12px] text-[var(--text-muted)]">{o.why}</span>
-      <code className="w-full break-all text-[11.5px] text-[var(--text-secondary)]">
-        {o.directory && `cd ${o.directory} && `}
-        {o.command}
-      </code>
-    </div>
   );
   return (
     <div className="page space-y-5">
       <h1 className="page-title">{t("议题", "Topics")}</h1>
       <section className="card p-4">
-        <h2 className="text-[14px] font-semibold">{t("下一步", "Next")}</h2>
+        <h2 className="mb-1 text-[14px] font-semibold">{t("下一步", "Next")}</h2>
         {nextError && <div className="error-box">{nextError}</div>}
-        {work?.answer === "none" && <p className="text-[13px] text-[var(--text-muted)]">{t("没有剩余工作。", "Nothing is left to do.")}</p>}
-        {work?.answer === "wait" && <p className="text-[13px] text-[var(--text-secondary)]">{t("现在都做不了：", "Nothing can be done now:")}</p>}
-        {work?.offer && offerRow(work.offer, true)}
-        {work?.others?.map((o) => offerRow(o, false))}
-        {work?.waiting?.map((w) => (
-          <div key={w.issue} className="flex flex-wrap items-center gap-2 py-1.5 text-[13px]">
-            <span className="badge badge-warning">{t("在等", "waits")}</span>
-            {issue(w.issue)}
-            <span className="min-w-0 flex-1 truncate">{w.title}</span>
-            <span className="text-[12px] text-[var(--text-muted)]">{w.why}</span>
-          </div>
-        ))}
+        {!work && !nextError && <Loading />}
+        {work && <NextWork work={work} few={5} navigate={navigate} />}
       </section>
       {error && <div className="error-box">{error}</div>}
+      {!data && !error && <div className="card"><Loading /></div>}
       {data?.topics.length === 0 && (
         <div className="card empty">
           {t("还没有议题。几个 issue 要一起交付时，运行 ", "No topics. To deliver several issues together, run ")}
@@ -135,7 +98,7 @@ function Wrapup({ target }: { target: string }) {
   return (
     <div className="space-y-1">
       {error && <div className="error-box">{error}</div>}
-      {!w && !error && <p>…</p>}
+      {!w && !error && <Loading rows={3} />}
       {w && <p className="font-medium">{w.finished ? t("真的结束了。", "It is finished.") : t("还没有结束：", "It is not finished:")}</p>}
       {w?.items.map((i) => (
         <p key={i.what} className="flex flex-wrap items-center gap-2">

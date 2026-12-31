@@ -1,0 +1,13 @@
+{
+  "team::tests::an_answer_is_not_used_a_version_later_or_earlier": [
+    "ServeHeldAnswer/current"
+  ],
+  "team::tests::two_machines_keep_both_members_and_agree": [
+    "MergeSharedRecord/mine",
+    "MergeSharedRecord/theirs"
+  ],
+  "team::tests::records_and_what_is_in_use_stay": [
+    "CleanStored/regenerable",
+    "CleanStored/idle"
+  ]
+}
