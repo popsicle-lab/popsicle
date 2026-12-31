@@ -257,7 +257,7 @@ are verified on their own first. After the joint acceptance, one document per sk
   the implementation did on the same steps. Bind them as checks that write to `{evidence_dir}`, for example
   `intent --format json explore <file> > {evidence_dir}/explore.json` and `intent --format json replay <trace> --binding <b> > {evidence_dir}/replay.json`.
   The check fails on a counterexample (unless clauses were left out with `--without`), an unfinished search, or a trace the implementation
-  reproduces. None of it counts as acceptance of a clause. Needs an intent-lang newer than 0.5.0
+  reproduces. None of it counts as acceptance of a clause. Needs intent-lang 0.6.0 or later
 - `popsicle product changes <product> [--base <commit>] [--head <commit>] [--run <run_id>] [--lang en|zh-cn]` — what the
   product's requirements promise differently, as Markdown for a pull request: calls that may now be refused, promises that
   got weaker, changes whose direction could not be determined and why, then what is accepted or promised in addition.

@@ -11,7 +11,7 @@ last_verified: 2026-12-31
 intent_kind: operate
 involved_features: ["popsicle"]
 prerequisites:
-  - "intent-lang 新于 0.5.0"
+  - "intent-lang 0.6.0 或更新"
 limits:
   - "界内没找到反例不等于安全"
 related_intents:

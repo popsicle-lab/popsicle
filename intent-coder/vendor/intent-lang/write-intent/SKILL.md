@@ -8,8 +8,7 @@ description: 把自然语言需求形式化为 intent-lang 的 .intent 文件，
 把用户的自然语言需求写成 `.intent` 文件，然后用 `intent check` 的反例反馈循环修正，直到全部 verified。
 
 > **自包含**：只依赖已安装的 `intent` 命令行。正文即全部规范与语法，不要去读、引用
-> 或依赖 intent-lang 源码仓库里的 RFC、SPEC、示例或其它文件。可选的可视化 companion
-> 二进制若未安装，跳过一切画图相关步骤，不影响形式化与 `intent check`。
+> 或依赖 intent-lang 源码仓库里的 RFC、SPEC、示例或其它文件。
 
 ## 统一 SSOT：PRD 与 facts 合流
 
@@ -34,7 +33,7 @@ facts.md   ──▶ write-intent ──▶ @asis intent（实然）     ──�
 3. **类型对齐领域实体**——用 `Order`、`ModelSpec`、`VerificationPhase` 等
    业务/type 名；禁止捏 `CheckSession` 这类只为过 Z3 的类型。
 4. **有阶段就用 `@lifecycle enum`**——管线类能力（验证、注册、基线确认）
-   用 require 源态 / ensure 次态，可视化与结构门控才能读出「系统在做什么」。
+   用 require 源态 / ensure 次态，结构门控与下游工具才能读出「系统在做什么」。
 5. **`fact_id` 是溯源注释，不是建模单位**——子句旁 `// F-XX-BEH-001` 即可；
    不为 trace 写恒真 ensure 或空 intent。
 
@@ -63,6 +62,7 @@ intent 常在不同文件，逐个文件检查会把每条 intent 都报成「�
 | S0008 | 一条生命周期有多个入口——通常是某条迁移把前提写成 Bool 而非 `phase ==`，链条被切断 |
 | S0009 | goal 的 `realized_by` 为空（目录检查） |
 | W0010 | `realized_by` 指向不存在的 intent（目录检查下 `--strict` 为错误） |
+| S0014 / S0015 / S0016 | 操作可能破坏一条没有附加到它的 safety（在别的文件里，或参数名不同），或改动了 safety 依赖的字段却没说改成什么。补 `ensure` / `require`，或从 `modifies` 里去掉；S0015 在 `--strict` 下为错误 |
 | W0013 / W0014 | 未知注解名（多半是拼错，如 `@tobee`）/ 注解放错位置 |
 | E0014 | 重复声明：同一文件里类型重名，或整个目录里 intent 重名 |
 
@@ -75,6 +75,14 @@ intent 常在不同文件，逐个文件检查会把每条 intent 都报成「�
 □ 需求原文里的冲突已如实并列翻译，没有私自挑一方"修好"（质量规则 6）
 □ [仅存量逆向] intent trace <file>.intent 通过——每条 confirmed 事实都落到了 clause
 ```
+
+需求里有异步消息、重试、断线重连，或“后来的指令优先”“取消之后不再……”这类话时，逐个操作的
+验证发现不了次序问题。再写一份 `<文件>.explore.toml`（对象与初始状态、谁发起操作、哪条通道会乱序 /
+重发 / 丢失、搜索深度），跑 `intent explore <文件>.intent`：
+
+- 有反例：把最短序列念给用户听，问清楚应该怎样，再补规则（例如按次序号拒绝旧请求）；
+- 没有反例：用 `--without <子句 ID>` 去掉关键规则再跑一次，确认会出反例，否则这份设定没有检验到它；
+- 通道会出哪些故障由用户确认，不要自己假设网络是可靠的，也不要把“界内没有找到”说成“安全”。
 
 ## 语法模板
 
@@ -157,9 +165,25 @@ example Op "场景名" { given: { t.status: Open, n: -5 }  expect: { t.status': 
 - `@tobe` 新承诺的应然（默认验证）/ `@asis` 老代码的实然（`intent check` 默认跳过）；
 - `@lifecycle` 标在 `enum` 上，声明"这是一条生命周期，请检查它"——只有被声明的
   enum 才跑状态机结构检查（S0003–S0008）。可标多个（如订单状态与支付状态两条线），
-  各自独立检查。**不声明就完全不检查**：转账、排序这类域本来就没有生命周期，
+  各自独立检查。创建发生在这些文件之外，或确有多个起点时，写
+  `@lifecycle(initial: A, initial: B, terminal: C)`，不要为了过检查编一个创建操作。
+  **不声明就完全不检查**：转账、排序这类域本来就没有生命周期，
   对它们报警是误报；
 - `@capability("组名")` / `@guardrail("组名")` 标 `goal` 的类型与主题组；
+- 一个目录（程序）可以写一个 `product` 声明，说明产品名、一句话摘要和能力的介绍顺序：
+
+  ```intent
+  product "售后工单" {
+    summary: "客户自己提交，客服按时处理"
+    capability "自助售后": "客户从提交到关单"
+    capability "流转协作": "客服接手、转派和升级"
+  }
+  ```
+
+  写了之后 `@capability` / `@guardrail` 的组名要与这里的能力名一致，拼错报 `W0015`
+  （`--strict` 下为错误）。产品名、能力与顺序向用户确认，不要自己编；用户没提就不写；
+- `@id("英文短标识")` 给 `goal` 一个稳定标识：目标名是给人看的句子，改措辞时标识不变，
+  下游工具与 `intent diff` 靠它认出是同一个目标。整个目录里唯一；
 - `@doc("一句话")` 给 `intent` / `goal` 挂人类可读说明。
 
 ### 多文件与目录
@@ -447,8 +471,7 @@ intent CreateTicketSoftReview(c: Customer, t: Ticket, o: Order) { ... }
 
 - `@doc` 是**非验证的补充散文**，不影响 Z3——纯给人看，别往里塞可验证语义；
 - 一行讲清"这个操作在业务上做什么/什么边界情形"，不要复述子句；
-- 若装了可选的可视化 companion，它会把 `@doc` 渲成图例/悬浮提示；没装也不影响
-  交付——`intent check --strict` 才是门槛。
+- 下游工具从 `intent symbols` 读取 `@doc` 用于展示；交付的门槛仍是 `intent check --strict`。
 
 ### 6. 禁止「一条 fact 一个 intent」（打卡式翻译）
 
