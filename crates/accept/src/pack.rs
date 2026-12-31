@@ -20,6 +20,14 @@ pub struct PackLock {
 }
 
 #[derive(Debug, Clone)]
+pub struct OldRun {
+    pub stages: i64,
+    pub now_in_pipeline: i64,
+    pub known: bool,
+    pub shown: i64,
+}
+
+#[derive(Debug, Clone)]
 pub struct PackUse {
     pub locked_by_open_run: bool,
     pub is_default: bool,
@@ -311,4 +319,72 @@ pub fn edit(i: &mut IssueText, new_description: i64) -> Outcome {
     i.runs += after.1 - before.1;
     i.key += i64::from(issue.key != key);
     Ok(())
+}
+/// The project's pipeline `one` with these stages, each after the one before.
+fn write_pipeline(root: &std::path::Path, stages: &[String]) {
+    let mut text = String::from("name: one\ndescription: d\nstages:\n");
+    let mut before = "[]".to_string();
+    for stage in stages {
+        text.push_str(&format!(
+            "  - {{name: {stage}, description: d, depends_on: {before}}}\n"
+        ));
+        before = format!("[{stage}]");
+    }
+    let dir = root.join(".popsicle/pipelines");
+    std::fs::create_dir_all(&dir).expect("dir");
+    std::fs::write(dir.join("one.pipeline.yaml"), text).expect("pipeline");
+}
+
+pub fn continue_old(r: &mut OldRun) -> Outcome {
+    let (stages, now) = (
+        u32::try_from(r.stages)?.min(5),
+        u32::try_from(r.now_in_pipeline)?.min(9),
+    );
+    let mut w = World::new();
+    let root = w.ws.root.clone();
+    let old: Vec<String> = (0..stages).map(|i| format!("s{i}")).collect();
+    write_pipeline(&root, &old);
+    let key = w.new_issue("d");
+    let run = w.start(&key)?;
+    // From before runs were locked; then the pipeline changed, first of all
+    // at its beginning.
+    std::fs::remove_file(w.ws.artifacts_dir(&run).join("pack.json")).expect("lock");
+    let mut new: Vec<String> = (stages..now).map(|i| format!("new{i}")).collect();
+    new.extend(old.iter().take(now as usize).cloned());
+    if !r.known {
+        if let Some(last) = new.last_mut() {
+            *last = "renamed".into();
+        }
+    }
+    write_pipeline(&root, &new);
+    let opened = w.store.load_run_session(&run)?;
+    let names: Vec<&str> = opened.stages.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, old, "its stages, in their order");
+    r.shown = names.len() as i64;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_old_run_keeps_its_stages_or_says_which_is_gone() {
+        for (stages, now_in_pipeline, known) in [
+            (2, 3, true),
+            (3, 3, true),
+            (1, 4, true),
+            (2, 3, false),
+            (2, 2, false),
+        ] {
+            let mut r = OldRun {
+                stages,
+                now_in_pipeline,
+                known,
+                shown: 0,
+            };
+            assert_eq!(continue_old(&mut r).is_ok(), known, "{r:?}");
+            assert_eq!(r.shown, if known { stages } else { 0 }, "{r:?}");
+        }
+    }
 }

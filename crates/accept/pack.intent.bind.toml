@@ -97,3 +97,22 @@ reject_signal = "err:accept::Rejected"
 [ops.EditIssue]
 call = "accept::pack::edit(&mut {i}, {newDescription})"
 reject_signal = "err:accept::Rejected"
+
+[types.OldRun]
+construct = "accept::pack::OldRun { stages: {stages}, now_in_pipeline: {nowInPipeline}, known: {known}, shown: {shown} }"
+
+[state."OldRun.stages"]
+read = "{self}.stages"
+
+[state."OldRun.nowInPipeline"]
+read = "{self}.now_in_pipeline"
+
+[state."OldRun.known"]
+read = "{self}.known"
+
+[state."OldRun.shown"]
+read = "{self}.shown"
+
+[ops.ContinueOldRun]
+call = "accept::pack::continue_old(&mut {r})"
+reject_signal = "err:accept::Rejected"
