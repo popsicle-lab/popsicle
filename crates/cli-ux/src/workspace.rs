@@ -3823,6 +3823,35 @@ fn initial_run_state(session: &PipelineSession) -> RunStateRow {
     }
 }
 
+/// `pipeline` with the stages a run without a lock was started with: the
+/// ones added since are left out, along with what depends on them.
+///
+/// `cli-ux/pack#ContinueOldRun`.
+fn as_started(
+    mut pipeline: PipelineDef,
+    run_id: &str,
+    recorded: &[StageRow],
+) -> Result<PipelineDef, WorkspaceError> {
+    let mut stages = Vec::with_capacity(recorded.len());
+    for row in recorded {
+        let known = pipeline.stages.iter().position(|s| s.name == row.name);
+        let Some(at) = known else {
+            return Err(WorkspaceError::InvalidState(format!(
+                "pipeline `{}` no longer has the stage `{}` that run `{run_id}` was started with",
+                pipeline.name, row.name
+            )));
+        };
+        stages.push(pipeline.stages.remove(at));
+    }
+    for stage in &mut stages {
+        stage
+            .depends_on
+            .retain(|on| recorded.iter().any(|row| row.name == *on));
+    }
+    pipeline.stages = stages;
+    Ok(pipeline)
+}
+
 pub(crate) fn load_session(
     db: &dyn StateRead,
     workspace: &Workspace,
@@ -3836,7 +3865,8 @@ pub(crate) fn load_session(
             .map_err(|e| WorkspaceError::Io(e.to_string()))?,
         None => {
             let pack = packs::selected(workspace, None)?;
-            load_pipeline_def(workspace, &pack, &run.pipeline_name)?.1
+            let now = load_pipeline_def(workspace, &pack, &run.pipeline_name)?.1;
+            as_started(now, run_id, &state.stages)?
         }
     };
     let mut session = PipelineSession::new_pending(run_id, pipeline);

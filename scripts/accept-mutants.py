@@ -308,6 +308,12 @@ MUTANTS = {
         "        if true {",
         "metrics", "PrepareProblem/clean",
     ),
+    "a run from before an upgrade takes whatever stage is there": (
+        f"{CLI}/workspace.rs",
+        "        let known = pipeline.stages.iter().position(|s| s.name == row.name);",
+        "        let known = pipeline.stages.iter().position(|_| true);",
+        "pack", "ContinueOldRun/known",
+    ),
 }
 
 
