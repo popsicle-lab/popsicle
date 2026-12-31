@@ -1,6 +1,6 @@
 # Project Context
 
-> **Last-Updated**: 2026-06-26
+> **Last-Updated**: 2026-12-31
 > **Last-Decision-Ref**: ADR-001
 > **Owner**: 仓库维护者 + Settings UI；进度由 `popsicle context` 生成
 
@@ -23,9 +23,11 @@
 | `crates/artifact-system/` | Document、Guard、Context 装配 |
 | `crates/cli-ux/` | `popsicle` CLI + 本地 HTTP API（`serve`）+ 内嵌网页 UI + telemetry inject |
 | `crates/telemetry/` | Agent 观测旁路：WAL + OTLP export（fail-open） |
-| `crates/storage/` | DocumentRow / WorkspaceStore |
+| `crates/storage/` | 状态库、团队存储协议、机器登记库与队列 |
+| `crates/api-spec/` | 本地 HTTP API 的 OpenAPI 描述 |
+| `crates/accept/` | 本仓库需求的验收绑定（`make accept`） |
 | `products/<product>/` | IDD 四件套（PRODUCT / ARCHITECTURE / intents / decisions） |
-| `docs/` | CHARTER、PROJECT_CONTEXT、golden baseline 脚本 |
+| `docs/` | CHARTER、PROJECT_CONTEXT、网页导览（`web-ui.md`，截图在 `images/`）、golden baseline 脚本 |
 
 Workspace members：`crates/*`（ADR-003）。
 
@@ -34,6 +36,7 @@ Workspace members：`crates/*`（ADR-003）。
 - **本地门禁**：`make check`（fmt + clippy + test，`-Dwarnings`）
 - **Golden**：`make golden`（self-host 回归链，见 `tests/golden/`）
 - **Intent**：`make intent` / `popsicle tool run intent-validate path=products`
+- **验收**：`make accept`（`products/` 的需求在真实实现上逐条执行）；`make accept-mutants`（植入错误，确认验收抓得到）
 - **Hooks**：`make install-hooks`（pre-commit fmt/clippy/test）
 - **CI/Release**：GitHub Actions 纯 Rust 矩阵 + 可选 UI job（ADR-014）
 - **安装**：`scripts/install.sh`（无 UI/completions defer）

@@ -8,9 +8,9 @@ Popsicle is a local CLI and web dashboard for spec-driven development with AI co
 It shows what each change requires, runs your project's checks before work can advance, and records
 the results for review. Use your own agent or work directly in the CLI. No model or cloud account required.
 
-[Quickstart](#quickstart) · [What gets checked](#what-gets-checked) · [Choose a workflow](#choose-a-workflow) · [CLI reference](intent-coder/guides/commands.md)
+[Quickstart](#quickstart) · [What gets checked](#what-gets-checked) · [Web UI](docs/web-ui.md) · [Choose a workflow](#choose-a-workflow) · [CLI reference](intent-coder/guides/commands.md)
 
-![Popsicle dashboard with a CSV requirement awaiting approval, a separate bug fix in progress, and two active sessions](docs/images/popsicle-dashboard.png)
+![Popsicle home page of a sample shop: a question waits for a decision, three issues are in progress, and two sessions are active](docs/images/en/home.png)
 
 **Should an empty CSV have a header?** A rewritten exporter exits successfully on a day with no orders,
 but writes zero bytes. The importer needs exactly one line: `order_id,total`.
@@ -124,7 +124,18 @@ earlier run doesn't count. Follow that behavior from request to regression test:
 [user task](products/cli-ux/tasks/daily-ops/T-CU-0026-stage-complete-landed-artifacts.md) →
 [decision](products/cli-ux/decisions/pdr/PDR-014-stage-completion-machine-checkable.md) →
 [formal rule](products/cli-ux/intents/acceptance.intent#L440-L445) →
-[test](crates/cli-ux/tests/local_workspace.rs#L1230-L1269)
+[test](crates/cli-ux/tests/local_workspace.rs#L1348-L1388)
+
+### See what is promised, and what was tested
+
+The product page reads your requirements and the recorded results. Each rule shows whether it **holds**,
+is **violated**, is **unproven**, or has **no evidence**. Results from another commit are marked as such.
+
+![Product page of the sample shop: most rules hold, one guardrail is unproven, and the Refund capability has nothing promised yet](docs/images/en/product-map.png)
+
+Here, shipping was tested. The rule that a cancelled order is never shipped has no acceptance evidence,
+so that promise stays unproven. Nobody has promised anything about refunds. The [web UI tour](docs/web-ui.md)
+shows the other pages.
 
 ## Choose a workflow
 
@@ -146,17 +157,28 @@ For example, a project with these two Make targets can run `fix-regression` with
 checks:
   unit: {run: "make test"}
   accept: {run: "make acceptance"}
+  accept-red: {skip: "no acceptance bindings yet"}
 ```
+
+`accept-red` belongs to the first stage, `red`, which shows that the new test fails before you write the fix.
+It needs intent-lang acceptance reports; until your project has them, skip it and say why.
 
 `pipeline next` lists the current stage's guides, templates, and checks. `pipeline stage complete`
 runs the checks and blocks the stage if a required check is unbound. See [named checks](intent-coder/guides/commands.md#named-checks-gates)
 for spec validation, acceptance reports, and explicit skips with reasons.
+
+Checks can also [be reused on the same commit](intent-coder/guides/commands.md#named-checks-gates), [run in a background queue](intent-coder/guides/commands.md#queuepdr-020)
+that survives a closed terminal, or [run on GitHub Actions](intent-coder/guides/commands.md#mainline-and-external-evidencepdr-025).
 
 Repeat for each stage. When `popsicle pipeline status --run <id>` reports `run_status: completed`,
 close the issue with `popsicle issue close <key>`.
 
 ### Work across sessions
 
+- **Find the next step.** `popsicle next` names an issue you can work on now, or says what the others are waiting for.
+- **Deliver several issues together.** A [topic](intent-coder/guides/commands.md#topic-dependencies-and-nextpdr-023) gives them one directory, one branch, and one acceptance run.
+- **Leave decisions to people.** An agent records a question with `popsicle decision ask`. The issues it affects wait until someone answers.
+- **Check that it's really over.** `popsicle wrapup <key>` looks for unpushed commits, open questions, and whether the pull request was merged.
 - **Hand off work.** `popsicle run note` leaves the next session a note. `popsicle context` shows active work, recent conclusions, and open items.
 - **Run agents in parallel.** After committing `.popsicle/project.yaml`, use `popsicle issue start <key> --worktree` for each issue. Give each agent a [session](intent-coder/guides/commands.md#sessionadr-035) and claim a stage so another session can't complete it.
 - **Know where the data lives.** Product tasks, requirements, and decisions live in `products/`. Local checkouts with the same workspace ID share state and evidence under `~/.popsicle/workspaces/`. [Cross-machine sharing](intent-coder/guides/commands.md#team-modeadr-042) needs a separate team server.

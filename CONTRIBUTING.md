@@ -10,6 +10,8 @@ cargo build -p cli-ux            # ./target/debug/popsicle
 make check                       # fmt + clippy + test, all -Dwarnings (CI runs the same)
 make golden                      # shell golden baselines (needs intent on PATH)
 make intent                      # Z3 intent validation of products/
+make accept                      # executable acceptance of popsicle's own requirements
+make accept-mutants              # plant mistakes and see that the acceptance catches them
 make build-ui                    # web UI build, embedded into the CLI
 make install-hooks               # pre-commit: fmt / clippy / test
 ```
@@ -26,7 +28,7 @@ make install-hooks               # pre-commit: fmt / clippy / test
 ./target/debug/popsicle pipeline next --run <run_id>
 ```
 
-- Pick the pipeline with `intent-coder/skills/issue-author/guide.md`: spec changes (`.intent`, tasks, decisions)
+- Pick the pipeline with `popsicle guide pipelines`: spec changes (`.intent`, tasks, decisions)
   go through a spec pipeline (`feature-spec`, `feature-arch-spec`, `doc-retro-spec`); code goes through
   `feature-delivery`, `fix-regression` or `platform-refactor`. Delivery pipelines may not change `products/**/*.intent`.
 - Each stage document must pass `popsicle doc check`; stage gates run `make check` / `make intent` themselves.
@@ -37,11 +39,11 @@ make install-hooks               # pre-commit: fmt / clippy / test
 
 | Path | Content |
 |---|---|
-| `crates/` | `cli-ux` (CLI, HTTP API, web UI embedding), `skill-runtime`, `artifact-system`, `storage`, `telemetry`, `api-spec` |
+| `crates/` | `cli-ux` (CLI, HTTP API, web UI embedding), `skill-runtime`, `artifact-system`, `storage`, `telemetry`, `api-spec`, `accept` (acceptance bindings) |
 | `ui/` | web UI (Vite + React), served by `popsicle serve` |
 | `products/<product>/` | living docs: `PRODUCT.md`, `ARCHITECTURE.md`, `tasks/`, `intents/`, `decisions/` |
 | `intent-coder/` | the bundled skills, pipelines and tools (embedded into the binary) |
-| `docs/` | charter, glossary, project context, cross-product decisions |
+| `docs/` | charter, glossary, project context, cross-product decisions, [web UI tour](docs/web-ui.md) with its screenshots |
 | `tests/golden/` | golden baseline scripts (`make golden`) |
 
 ## 4. Rules
