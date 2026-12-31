@@ -1,0 +1,85 @@
+# Bindings of the team rules (I14-I18) of products/cli-ux/intents/collaboration.intent;
+# the functions are in src/collaboration.rs. The other rules have no binding yet.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/collaboration.intent"
+adapter = "rust-cargo"
+target = "."
+name = "collaboration"
+
+[types.RemoteTx]
+construct = "accept::collaboration::RemoteTx { failed_midway: {failedMidway}, committed: {committed}, partial_rows_visible: {partialRowsVisible} }"
+
+[state."RemoteTx.failedMidway"]
+read = "{self}.failed_midway"
+
+[state."RemoteTx.committed"]
+read = "{self}.committed"
+
+[state."RemoteTx.partialRowsVisible"]
+read = "{self}.partial_rows_visible"
+
+[types.MachineBatch]
+construct = "accept::collaboration::MachineBatch { machines: {machines}, requested: {requested}, succeeded: {succeeded}, distinct_numbers: {distinctNumbers} }"
+
+[state."MachineBatch.machines"]
+read = "{self}.machines"
+
+[state."MachineBatch.requested"]
+read = "{self}.requested"
+
+[state."MachineBatch.succeeded"]
+read = "{self}.succeeded"
+
+[state."MachineBatch.distinctNumbers"]
+read = "{self}.distinct_numbers"
+
+[types.TeamCommand]
+construct = "accept::collaboration::TeamCommand { server_reachable: {serverReachable}, schema_matches: {schemaMatches}, ran: {ran}, wrote_local_state: {wroteLocalState} }"
+
+[state."TeamCommand.serverReachable"]
+read = "{self}.server_reachable"
+
+[state."TeamCommand.schemaMatches"]
+read = "{self}.schema_matches"
+
+[state."TeamCommand.ran"]
+read = "{self}.ran"
+
+[state."TeamCommand.wroteLocalState"]
+read = "{self}.wrote_local_state"
+
+[types.SyncedFile]
+construct = "accept::collaboration::SyncedFile { local_edited: {localEdited}, remote_changed: {remoteChanged}, overwritten: {overwritten}, conflict_reported: {conflictReported} }"
+
+[state."SyncedFile.localEdited"]
+read = "{self}.local_edited"
+
+[state."SyncedFile.remoteChanged"]
+read = "{self}.remote_changed"
+
+[state."SyncedFile.overwritten"]
+read = "{self}.overwritten"
+
+[state."SyncedFile.conflictReported"]
+read = "{self}.conflict_reported"
+
+[ops.CollabI14RemoteWriteIsAtomic]
+call = "accept::collaboration::write(&mut {t})"
+reject_signal = "err:accept::Rejected"
+
+[ops.CollabI15CrossMachineNumbersDistinct]
+call = "accept::collaboration::number(&mut {b})"
+reject_signal = "err:accept::Rejected"
+
+[ops.CollabI16TeamUnreachableFailsClosed]
+call = "accept::collaboration::reach(&mut {c})"
+reject_signal = "err:accept::Rejected"
+
+[ops.CollabI17SchemaVersionMustMatch]
+call = "accept::collaboration::same_schema(&mut {c})"
+reject_signal = "err:accept::Rejected"
+
+[ops.CollabI18SyncNeverOverwritesUnsyncedEdits]
+call = "accept::collaboration::sync(&mut {f})"
+reject_signal = "err:accept::Rejected"
