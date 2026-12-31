@@ -6,7 +6,7 @@ journey_stage: daily-ops
 audience: ["maintainer", "ai-coding-agent"]
 task_type: 操作指南
 decision_ref: PDR-023
-last_updated: 2026-12-31
+last_updated: 2027-01-01
 last_verified: 2026-12-31
 intent_kind: operate
 involved_features: ["popsicle"]
@@ -18,10 +18,12 @@ related_intents:
   - "cli-ux/topic#AddDependency"
   - "cli-ux/topic#StartIssue"
   - "cli-ux/topic#OfferNext"
+  - "cli-ux/team#OfferRunHere"
 related_next_tasks:
   - T-CU-0004
 fact_cite:
   - "products/cli-ux/decisions/pdr/PDR-023-topics-dependencies-and-joint-acceptance.md"
+  - "products/cli-ux/decisions/pdr/PDR-029-team-copy-merge-and-cache.md"
 ---
 
 # 我问现在该做哪个
@@ -44,6 +46,7 @@ fact_cite:
 - 依赖没满足的 issue 不会作为“做这个”给出，强行 `issue start` 也被拒绝。
 - 会成环的依赖被拒绝。
 - 优先级高但还不能开始的，列在等待里。
+- 目录在另一台机器上的 run 也列在等待里，写明在哪台。
 
 ## Related Next Tasks
 

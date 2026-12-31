@@ -1,0 +1,102 @@
+// Product: cli-ux
+// Domain: team（团队模式的本地副本、共享记录合并、本机缓存）
+// Source: PDR-029
+
+type Answer {
+  heldVersion: Int       // 本机留着的回答对应的数据版本
+  hostVersion: Int       // 刚向服务端核对到的数据版本
+  served: Bool           // 用本机留着的回答
+}
+
+type SharedRecord {
+  structured: Bool       // 议题、先后、待答问题；其他文件不合并
+  mineChanged: Bool      // 本机自上次同步后改过
+  theirsChanged: Bool    // 服务端自上次同步后改过
+  clash: Bool            // 两边把同一处改成了不同的值
+  mineKept: Bool         // 结果里有本机的改动
+  theirsKept: Bool       // 结果里有服务端的改动
+}
+
+type RunPlace {
+  here: Bool             // 目录在这台机器上
+  offered: Bool          // next 把它作为能做的事给出
+}
+
+type Stored {
+  regenerable: Bool      // 删了能重新生成；状态、文档、证据都不是
+  inUse: Bool            // 有 run 锁定、任务在用，或检出还指向它
+  present: Bool
+}
+
+@capability("团队配合")
+goal "两台机器共用一份状态时，看到的不过时，改动不丢，也不让人去做别的机器上的活" {
+  rationale: "每次都从服务端重取，页面要等十几秒；留副本又可能看到旧的。整份文件比对会把互不相干的改动当成冲突，挡住全部命令"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "版本不同的副本从不使用；两台机器给同一议题各加一个成员，两个都在；next 不给出目录在别处的 run"
+  realized_by: [ServeHeldAnswer, MergeSharedRecord, OfferRunHere]
+}
+
+@capability("本机缓存")
+goal "清理缓存不会丢任何记录" {
+  rationale: "缓存和记录放在同一个目录下，手工删很容易把证据一起删掉"
+  stakeholder: ["maintainer"]
+  measure: "清理前后 issue、run、文档与证据完全一致"
+  realized_by: [CleanStored]
+}
+
+@source("PDR-029", section: "Decision 1")
+@tobe
+@doc("本机留着的回答，只有版本与服务端刚核对到的相同才用")
+intent ServeHeldAnswer(a: Answer) {
+  modifies a.served
+  require current: a.heldVersion == a.hostVersion else reject
+  ensure served: a.served' == true
+}
+example ServeHeldAnswer "服务端没有变化" {
+  given:  { a.heldVersion: 7, a.hostVersion: 7, a.served: false }
+  expect: { a.served': true }
+}
+
+@source("PDR-029", section: "Decision 7 / Decision 8 / Decision 9")
+@tobe
+@doc("两边改了不同的地方就都保留；同一处改得不一样时不猜")
+intent MergeSharedRecord(r: SharedRecord) {
+  modifies r.mineKept, r.theirsKept
+  require structured: r.structured else reject
+  require both_changed: r.mineChanged && r.theirsChanged else reject
+  require disjoint: !r.clash else reject
+  ensure mine: r.mineKept' == true
+  ensure theirs: r.theirsKept' == true
+}
+example MergeSharedRecord "两台机器给同一议题各加一个成员" {
+  given:  { r.structured: true, r.mineChanged: true, r.theirsChanged: true, r.clash: false, r.mineKept: false, r.theirsKept: false }
+  expect: { r.mineKept': true, r.theirsKept': true }
+}
+
+@source("PDR-029", section: "Decision 10")
+@tobe
+@doc("next 只给出目录在这台机器上的 run")
+intent OfferRunHere(p: RunPlace) {
+  modifies p.offered
+  require here: p.here else reject
+  ensure offered: p.offered' == true
+}
+example OfferRunHere "worktree 就在本机" {
+  given:  { p.here: true, p.offered: false }
+  expect: { p.offered': true }
+}
+
+@source("PDR-029", section: "Decision 12 / Decision 13")
+@tobe
+@doc("只清能重新生成、又没有人在用的")
+intent CleanStored(s: Stored) {
+  modifies s.present
+  require present: s.present else reject
+  require regenerable: s.regenerable else reject
+  require idle: !s.inUse else reject
+  ensure gone: s.present' == false
+}
+example CleanStored "没有 run 用到的旧技能包" {
+  given:  { s.regenerable: true, s.inUse: false, s.present: true }
+  expect: { s.present': false }
+}
