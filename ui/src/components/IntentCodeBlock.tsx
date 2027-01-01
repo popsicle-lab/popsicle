@@ -52,7 +52,7 @@ export function IntentCodeBlock({ code, highlightBlock }: Props) {
   return (
     <pre
       ref={preRef}
-      className="text-xs font-mono bg-[var(--bg-primary)] border border-[var(--border)] rounded-lg p-4 overflow-auto whitespace-pre-wrap leading-relaxed max-h-[70vh]"
+      className="text-xs font-mono bg-background border rounded-lg p-4 overflow-auto whitespace-pre-wrap leading-relaxed max-h-[70vh]"
     >
       {code}
     </pre>

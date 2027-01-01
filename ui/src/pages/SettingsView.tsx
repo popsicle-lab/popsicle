@@ -7,6 +7,10 @@ import {
 import { normalizeLocale, useLocale } from "../i18n/LocaleContext";
 import { problem } from "../lib/api";
 import { StorageView } from "./StorageView";
+import { Loading } from "../components/Loading";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   onSaved?: () => void;
@@ -76,15 +80,17 @@ export function SettingsView({ onSaved }: Props) {
 
   if (loading) {
     return (
-      <div className="flex h-full items-center justify-center text-[var(--text-muted)]">
-        <div className="spinner" aria-hidden />
+      <div className="page">
+        <div className="card">
+          <Loading rows={6} />
+        </div>
       </div>
     );
   }
 
   if (!config) {
     return (
-      <div className="card border-[rgba(239,68,68,0.25)] bg-[rgba(239,68,68,0.08)] p-6 text-sm text-[var(--accent-red)]">
+      <div className="card border-destructive/40 bg-destructive/10 p-6 text-sm text-destructive">
         {error ?? m.settings.loadError}
       </div>
     );
@@ -94,51 +100,51 @@ export function SettingsView({ onSaved }: Props) {
     <div className="page mx-auto flex max-w-2xl flex-col gap-6">
       <div>
         <h1 className="page-title">{m.settings.title}</h1>
-        <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+        <p className="mt-1 text-sm text-muted-foreground">
           {m.settings.intro}
         </p>
       </div>
 
       <section className="card space-y-5 p-5">
         <div>
-          <label className="mb-1.5 block text-[13px] font-medium">
+          <label className="mb-1.5 block text-sm font-medium">
             {m.settings.language}
           </label>
-          <select
-            className="filter-select w-full max-w-xs"
+          <NativeSelect
+            className="w-full max-w-xs"
             value={config.language}
             onChange={(e) => update("language", e.target.value)}
           >
             <option value="zh-CN">简体中文</option>
             <option value="en">English</option>
-          </select>
-          <p className="mt-1 text-[12px] text-[var(--text-muted)]">
+          </NativeSelect>
+          <p className="mt-1 text-xs text-muted-foreground">
             {m.settings.languageHint}
           </p>
         </div>
 
         <div>
-          <label className="mb-1.5 block text-[13px] font-medium">
+          <label className="mb-1.5 block text-sm font-medium">
             {m.settings.productsDir}
           </label>
-          <input
+          <Input
             type="text"
-            className="input w-full max-w-md"
+            className="max-w-md"
             value={config.products_dir}
             onChange={(e) => update("products_dir", e.target.value)}
             placeholder="products"
           />
-          <p className="mt-1 text-[12px] text-[var(--text-muted)]">
+          <p className="mt-1 text-xs text-muted-foreground">
             {m.settings.productsDirHint}
           </p>
         </div>
 
         <div>
-          <label className="mb-1.5 block text-[13px] font-medium">
+          <label className="mb-1.5 block text-sm font-medium">
             {m.settings.defaultProduct}
           </label>
-          <select
-            className="filter-select w-full max-w-md"
+          <NativeSelect
+            className="w-full max-w-md"
             value={config.default_product}
             onChange={(e) => update("default_product", e.target.value)}
           >
@@ -148,18 +154,18 @@ export function SettingsView({ onSaved }: Props) {
                 {p}
               </option>
             ))}
-          </select>
-          <p className="mt-1 text-[12px] text-[var(--text-muted)]">
+          </NativeSelect>
+          <p className="mt-1 text-xs text-muted-foreground">
             {m.settings.defaultProductHint}
           </p>
         </div>
 
         <div>
-          <label className="mb-1.5 block text-[13px] font-medium">
+          <label className="mb-1.5 block text-sm font-medium">
             {m.settings.workflowProfile}
           </label>
-          <select
-            className="filter-select w-full max-w-md"
+          <NativeSelect
+            className="w-full max-w-md"
             value={config.workflow_profile}
             onChange={(e) => update("workflow_profile", e.target.value)}
           >
@@ -167,18 +173,18 @@ export function SettingsView({ onSaved }: Props) {
             <option value="migration">{m.settings.profileMigration}</option>
             <option value="pm-spec-only">{m.settings.profilePmSpec}</option>
             <option value="opc-full">{m.settings.profileOpcFull}</option>
-          </select>
-          <p className="mt-1 text-[12px] text-[var(--text-muted)]">
+          </NativeSelect>
+          <p className="mt-1 text-xs text-muted-foreground">
             {m.settings.workflowProfileHint}
           </p>
         </div>
 
         <div>
-          <label className="mb-1.5 block text-[13px] font-medium">
+          <label className="mb-1.5 block text-sm font-medium">
             {m.settings.approvalMode}
           </label>
-          <select
-            className="filter-select w-full max-w-md"
+          <NativeSelect
+            className="w-full max-w-md"
             value={config.approval_mode}
             onChange={(e) =>
               update(
@@ -192,26 +198,26 @@ export function SettingsView({ onSaved }: Props) {
             <option value="delegate-dangerous">
               {m.settings.approvalDelegate}
             </option>
-          </select>
-          <p className="mt-1 text-[12px] text-[var(--text-muted)]">
+          </NativeSelect>
+          <p className="mt-1 text-xs text-muted-foreground">
             {m.settings.approvalHint}
           </p>
         </div>
 
-        <div className="space-y-3 border-t border-[var(--border)] pt-4">
-          <label className="flex cursor-pointer items-center gap-2.5 text-[13px]">
+        <div className="space-y-3 border-t pt-4">
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-[var(--border-strong)]"
+              className="h-4 w-4 rounded border-input"
               checked={config.sync_agents_md}
               onChange={(e) => update("sync_agents_md", e.target.checked)}
             />
             {m.settings.syncAgents}
           </label>
-          <label className="flex cursor-pointer items-center gap-2.5 text-[13px]">
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-[var(--border-strong)]"
+              className="h-4 w-4 rounded border-input"
               checked={config.inject_on_run}
               onChange={(e) => update("inject_on_run", e.target.checked)}
             />
@@ -221,25 +227,25 @@ export function SettingsView({ onSaved }: Props) {
       </section>
 
       <div className="flex items-center gap-3">
-        <button
+        <Button
           type="button"
-          className="btn btn-primary"
+          size="sm"
           disabled={saving}
           onClick={handleSave}
         >
           {saving ? m.settings.saving : m.settings.save}
-        </button>
+        </Button>
         {saved && (
-          <span className="text-[13px] text-[var(--accent-green)]">
+          <span className="text-sm text-success">
             {m.settings.saved}
           </span>
         )}
         {error && (
-          <span className="text-[13px] text-[var(--accent-red)]">{error}</span>
+          <span className="text-sm text-destructive">{error}</span>
         )}
       </div>
 
-      <p className="text-[12px] text-[var(--text-muted)]">
+      <p className="text-xs text-muted-foreground">
         {m.settings.configPath}：{config.config_path}
       </p>
 

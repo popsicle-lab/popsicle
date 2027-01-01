@@ -1,3 +1,5 @@
+import { useT } from "../i18n/t";
+
 interface Props {
   data: Record<string, unknown>;
   keys?: string[];
@@ -27,19 +29,20 @@ const PREFERRED_KEYS = [
 ];
 
 export function FrontmatterSidebar({ data, keys }: Props) {
+  const t = useT();
   const ordered = keys ?? [
     ...PREFERRED_KEYS.filter((k) => k in data),
     ...Object.keys(data).filter((k) => !PREFERRED_KEYS.includes(k)),
   ];
 
   return (
-    <aside className="detail-rail card p-3.5 text-[12px]">
-      <h3 className="section-label mb-3">Metadata</h3>
+    <aside className="card sticky top-4 self-start p-3.5 text-xs">
+      <h3 className="section-title mb-3">{t("文档信息", "Metadata")}</h3>
       <dl className="space-y-2.5">
         {ordered.map((key) => (
           <div key={key}>
-            <dt className="font-mono text-[10px] text-[var(--text-muted)]">{key}</dt>
-            <dd className="mt-0.5 break-words text-[var(--text-secondary)]">
+            <dt className="font-mono text-xs text-muted-foreground">{key}</dt>
+            <dd className="mt-0.5 break-words text-muted-foreground">
               {fmt(data[key])}
             </dd>
           </div>

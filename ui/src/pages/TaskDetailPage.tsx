@@ -15,7 +15,7 @@ export function TaskDetailPage({
   setPage,
 }: Props) {
   return (
-    <div className="page-frame mx-auto max-w-5xl">
+    <div className="page">
       <TaskDetailPanel
         product={product}
         taskId={taskId}

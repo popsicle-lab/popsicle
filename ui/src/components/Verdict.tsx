@@ -1,11 +1,12 @@
 import type { Counts, Shown } from "../lib/productMap";
 import { useT } from "../i18n/t";
+import { Badge, type BadgeVariant } from "@/components/ui/badge";
 
-const LOOK: Record<Shown, { zh: string; en: string; badge: string; color: string }> = {
-  holds: { zh: "成立", en: "holds", badge: "badge badge-success", color: "var(--accent-green)" },
-  violated: { zh: "违反", en: "violated", badge: "badge badge-danger", color: "var(--accent-red)" },
-  unproven: { zh: "未证明", en: "unproven", badge: "badge badge-warning", color: "var(--accent-yellow)" },
-  no_evidence: { zh: "没有证据", en: "no evidence", badge: "badge badge-neutral", color: "var(--text-muted)" },
+const LOOK: Record<Shown, { zh: string; en: string; tone: BadgeVariant; color: string }> = {
+  holds: { zh: "成立", en: "holds", tone: "success", color: "var(--success)" },
+  violated: { zh: "违反", en: "violated", tone: "danger", color: "var(--destructive)" },
+  unproven: { zh: "未证明", en: "unproven", tone: "warning", color: "var(--warning)" },
+  no_evidence: { zh: "没有证据", en: "no evidence", tone: "neutral", color: "var(--muted-foreground)" },
 };
 const ORDER: Shown[] = ["violated", "holds", "unproven", "no_evidence"];
 
@@ -21,14 +22,14 @@ const STATE: Record<string, [string, string]> = {
 
 export function VerdictBadge({ shown, current = true }: { shown: Shown | null; current?: boolean }) {
   const t = useT();
-  if (!shown) return <span className="badge badge-neutral">{t("没有规则", "no rules")}</span>;
+  if (!shown) return <Badge variant="neutral">{t("没有规则", "no rules")}</Badge>;
   const look = LOOK[shown];
   const old = shown !== "no_evidence" && !current;
   return (
-    <span className={look.badge} style={old ? { borderStyle: "dashed", opacity: 0.8 } : undefined} title={old ? t("结论来自别的提交", "found on another commit") : undefined}>
+    <Badge variant={look.tone} className={old ? "border-dashed border-current/40" : undefined} title={old ? t("结论来自别的提交", "found on another commit") : undefined}>
       {t(look.zh, look.en)}
       {old && t(" · 非当前提交", " · other commit")}
-    </span>
+    </Badge>
   );
 }
 
@@ -44,10 +45,10 @@ export function CountsBar({ counts }: { counts: Counts }) {
   if (!total) return null;
   return (
     <div className="flex items-center gap-3">
-      <div className="flex h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-[var(--bg-hover)]">
+      <div className="flex h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-muted">
         {ORDER.map((k) => counts[k] > 0 && <span key={k} style={{ width: `${(counts[k] / total) * 100}%`, background: LOOK[k].color }} />)}
       </div>
-      <span className="shrink-0 text-[11.5px] text-[var(--text-muted)]">
+      <span className="shrink-0 text-xs text-muted-foreground">
         {ORDER.filter((k) => counts[k] > 0)
           .map((k) => `${counts[k]} ${t(LOOK[k].zh, LOOK[k].en)}`)
           .join(" · ")}

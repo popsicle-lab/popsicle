@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleDot, FileText, Home, LayoutList, Plus, Search, Settings, ShieldCheck, Workflow, Boxes, Layers, Server, GitMerge, HelpCircle, BarChart3 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { CircleDot, FileText, Home, LayoutList, Plus, Settings, ShieldCheck, Workflow, Boxes, Layers, Server, GitMerge, HelpCircle, BarChart3 } from "lucide-react";
 import type { Page } from "./router";
 import { listIssues, getInbox, type InboxItem, type IssueInfo } from "../hooks/useApi";
 import { useT } from "../i18n/t";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 interface Props {
   open: boolean;
@@ -27,13 +29,10 @@ export function CommandPalette({ open, onClose, navigate, onCreateIssue, onAppro
   const [query, setQuery] = useState("");
   const [issues, setIssues] = useState<IssueInfo[]>([]);
   const [inbox, setInbox] = useState<InboxItem[]>([]);
-  const [cursor, setCursor] = useState(0);
-  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
-    setCursor(0);
     listIssues().then(setIssues).catch(() => setIssues([]));
     getInbox().then(setInbox).catch(() => setInbox([]));
   }, [open]);
@@ -84,71 +83,39 @@ export function CommandPalette({ open, onClose, navigate, onCreateIssue, onAppro
   const q = query.trim().toLowerCase();
   const filtered = (q ? entries.filter((e) => `${e.label} ${e.hint ?? ""}`.toLowerCase().includes(q)) : entries.filter((e) => e.group !== "Issues" || entries.indexOf(e) < 16)).slice(0, 40);
 
-  useEffect(() => setCursor(0), [query]);
-  useEffect(() => {
-    listRef.current?.querySelector(`[data-idx="${cursor}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [cursor]);
+  const groups = [...new Set(filtered.map((e) => e.group))];
 
-  if (!open) return null;
-  const pick = (e: Entry | undefined) => {
-    if (!e) return;
-    onClose();
-    e.run();
-  };
-  let lastGroup = "";
   return (
-    <div className="overlay" onMouseDown={onClose}>
-      <div className="palette" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Command palette">
-        <div className="flex items-center gap-2 border-b border-[var(--border)] px-4">
-          <Search className="h-4 w-4 text-[var(--text-muted)]" />
-          <input
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setCursor((c) => Math.min(c + 1, filtered.length - 1));
-              } else if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setCursor((c) => Math.max(c - 1, 0));
-              } else if (e.key === "Enter") {
-                e.preventDefault();
-                pick(filtered[cursor]);
-              } else if (e.key === "Escape") {
-                onClose();
-              }
-            }}
-            placeholder={t("跳转、搜索 issue、审批…", "Jump to, search issues, approve…")}
-            className="h-12 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--text-muted)]"
-          />
-          <kbd className="kbd">esc</kbd>
-        </div>
-        <div ref={listRef} className="max-h-[52vh] overflow-y-auto p-1.5">
-          {filtered.length === 0 && <div className="empty">{t("没有匹配项", "No matches")}</div>}
-          {filtered.map((e, idx) => {
-            const header = e.group !== lastGroup ? e.group : null;
-            lastGroup = e.group;
-            const Icon = e.icon;
-            return (
-              <div key={e.id}>
-                {header && <div className="px-2.5 pb-1 pt-2 text-[11px] font-medium text-[var(--text-muted)]">{header}</div>}
-                <button
-                  type="button"
-                  data-idx={idx}
-                  onMouseEnter={() => setCursor(idx)}
-                  onClick={() => pick(e)}
-                  className={`menu-item w-full ${idx === cursor ? "menu-item-active" : ""}`}
-                >
-                  <Icon className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
-                  <span className="min-w-0 flex-1 truncate text-left">{e.label}</span>
-                  {e.hint && <span className="truncate text-[11px] text-[var(--text-muted)]">{e.hint}</span>}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent showCloseButton={false} className="top-[12vh] translate-y-0 p-0 sm:max-w-2xl">
+        <DialogTitle className="sr-only">{t("命令面板", "Command palette")}</DialogTitle>
+        <Command shouldFilter={false} loop>
+          <CommandInput value={query} onValueChange={setQuery} placeholder={t("跳转、搜索 issue、审批…", "Jump to, search issues, approve…")} />
+          <CommandList className="max-h-[52vh]">
+            <CommandEmpty>{t("没有匹配项", "No matches")}</CommandEmpty>
+            {groups.map((g) => (
+              <CommandGroup key={g} heading={g}>
+                {filtered
+                  .filter((e) => e.group === g)
+                  .map((e) => (
+                    <CommandItem
+                      key={e.id}
+                      value={e.id}
+                      onSelect={() => {
+                        onClose();
+                        e.run();
+                      }}
+                    >
+                      <e.icon className="text-muted-foreground" />
+                      <span className="min-w-0 flex-1 truncate">{e.label}</span>
+                      {e.hint && <span className="max-w-60 truncate text-xs text-muted-foreground">{e.hint}</span>}
+                    </CommandItem>
+                  ))}
+              </CommandGroup>
+            ))}
+          </CommandList>
+        </Command>
+      </DialogContent>
+    </Dialog>
   );
 }

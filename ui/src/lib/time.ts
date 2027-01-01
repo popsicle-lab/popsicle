@@ -23,3 +23,5 @@ export function formatTime(ts: string | undefined | null): string {
   // Around the new year "12-31" is still clear; half a year later it is not.
   return Math.abs(diff) < 180 * 86400 ? day : `${d.getFullYear()}-${day}`;
 }
+
+export const minutesSince = (ts: string) => (Date.now() - new Date(ts).getTime()) / 60000;

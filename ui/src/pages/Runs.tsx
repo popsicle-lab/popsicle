@@ -3,6 +3,8 @@ import type { Page } from "../app/router";
 import type { IssueInfo } from "../hooks/useApi";
 import { useLoad } from "../hooks/useLoad";
 import { Loading } from "../components/Loading";
+import { StatusDot } from "../components/StatusBadge";
+import { Segmented } from "../components/Segmented";
 import { useT } from "../i18n/t";
 
 interface Props {
@@ -28,26 +30,27 @@ export function Runs({ navigate }: Props) {
     <div className="page space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="page-title">Runs</h1>
-        <div className="segmented">
-          <button type="button" className={scope === "active" ? "on" : ""} onClick={() => setScope("active")}>
-            {t("进行中", "Active")}
-          </button>
-          <button type="button" className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>
-            {t("全部", "All")}
-          </button>
-        </div>
+        <Segmented
+          label={t("范围", "Scope")}
+          value={scope}
+          onChange={setScope}
+          options={[
+            { value: "active", label: t("进行中", "Active") },
+            { value: "all", label: t("全部", "All") },
+          ]}
+        />
       </div>
       {error && <div className="error-box">{error}</div>}
-      <div className="card divide-y divide-[var(--border)]">
+      <div className="card divide-y divide-border">
         {issues === null && !error && <Loading rows={6} />}
         {issues && rows.length === 0 && <div className="empty">{scope === "active" ? t("没有进行中的 run", "No active runs") : "—"}</div>}
         {rows.map(({ issue, runId, active }) => (
           <button key={runId} type="button" className="row-interactive flex w-full items-center gap-3 px-4 py-2.5 text-left" onClick={() => navigate({ kind: "pipeline", runId })}>
-            <span className={`status-dot ${active ? "status-dot-active" : "status-dot-done"}`} />
-            <span className="w-20 shrink-0 font-mono text-[12px] text-[var(--text-secondary)]">{issue.key}</span>
-            <span className="min-w-0 flex-1 truncate text-[13.5px]">{issue.title}</span>
-            <span className="hidden shrink-0 text-[12px] text-[var(--text-muted)] md:inline">{issue.pipeline}</span>
-            <span className="hidden w-28 shrink-0 truncate text-right font-mono text-[11px] text-[var(--text-muted)] lg:inline">{runId.slice(-10)}</span>
+            <StatusDot status={active ? "active" : "done"} />
+            <span className="w-20 shrink-0 font-mono text-xs text-muted-foreground">{issue.key}</span>
+            <span className="min-w-0 flex-1 truncate text-sm">{issue.title}</span>
+            <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">{issue.pipeline}</span>
+            <span className="hidden w-28 shrink-0 truncate text-right font-mono text-xs text-muted-foreground lg:inline">{runId.slice(-10)}</span>
           </button>
         ))}
       </div>

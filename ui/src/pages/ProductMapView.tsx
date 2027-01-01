@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { Page } from "../app/router";
 import { CountsBar, stateText, VerdictBadge } from "../components/Verdict";
+import { Segmented } from "../components/Segmented";
 import { useT } from "../i18n/t";
 import type { Capability, Clause, Pair, ProductMap, Promise_, Rule } from "../lib/productMap";
 import { formatTime } from "../lib/time";
@@ -25,14 +26,15 @@ export function ProductMapView({ map, selected, onSelect, setPage }: Props) {
   return (
     <div className="space-y-3">
       <div className="flex justify-end">
-        <div className="segmented">
-          <button type="button" className={layout === "cards" ? "on" : ""} onClick={() => setLayout("cards")}>
-            {t("卡片", "Cards")}
-          </button>
-          <button type="button" className={layout === "table" ? "on" : ""} onClick={() => setLayout("table")}>
-            {t("表格", "Table")}
-          </button>
-        </div>
+        <Segmented
+          label={t("显示方式", "Layout")}
+          value={layout}
+          onChange={setLayout}
+          options={[
+            { value: "cards", label: t("卡片", "Cards") },
+            { value: "table", label: t("表格", "Table") },
+          ]}
+        />
       </div>
       <div className={rule ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" : ""}>
         <div className="min-w-0 space-y-3">
@@ -45,8 +47,8 @@ export function ProductMapView({ map, selected, onSelect, setPage }: Props) {
               ))}
               {map.unclassified.length > 0 && (
                 <section className="card p-4">
-                  <h3 className="text-[14px] font-semibold">{t("未归类", "Unclassified")}</h3>
-                  <p className="mb-2 text-[12px] text-[var(--text-muted)]">{t("没有任何承诺引用这些规则。", "No promise refers to these rules.")}</p>
+                  <h3 className="text-base font-semibold">{t("未归类", "Unclassified")}</h3>
+                  <p className="mb-2 text-xs text-muted-foreground">{t("没有任何承诺引用这些规则。", "No promise refers to these rules.")}</p>
                   {map.unclassified.map((id) => (
                     <RuleRow key={id} rule={map.rules[id]} on={id === selected} onSelect={onSelect} />
                   ))}
@@ -70,16 +72,16 @@ function CapabilityCard({ capability, titled, ...rest }: ListProps & { capabilit
       {titled && (
         <div>
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[14px] font-semibold">{capability.name ?? t("没有归入能力的承诺", "Promises without a capability")}</h3>
+            <h3 className="text-base font-semibold">{capability.name ?? t("没有归入能力的承诺", "Promises without a capability")}</h3>
             <VerdictBadge shown={capability.verdict} current={areCurrent(rest.map, capability.promises.flatMap((p) => p.rules))} />
           </div>
-          {capability.description && <p className="text-[12.5px] text-[var(--text-secondary)]">{capability.description}</p>}
+          {capability.description && <p className="text-sm text-muted-foreground">{capability.description}</p>}
           <div className="mt-2">
             <CountsBar counts={capability.counts} />
           </div>
         </div>
       )}
-      {capability.promises.length === 0 && <p className="text-[12.5px] text-[var(--text-muted)]">{t("还没有承诺。", "Nothing is promised yet.")}</p>}
+      {capability.promises.length === 0 && <p className="text-sm text-muted-foreground">{t("还没有承诺。", "Nothing is promised yet.")}</p>}
       {capability.promises.map((p) => (
         <PromiseRow key={p.name} promise={p} {...rest} />
       ))}
@@ -92,26 +94,26 @@ function PromiseRow({ promise, map, selected, onSelect }: ListProps & { promise:
   const [open, setOpen] = useState(promise.verdict === "violated" || promise.rules.includes(selected ?? ""));
   const Arrow = open ? ChevronDown : ChevronRight;
   return (
-    <div className="border-t border-[var(--border)] pt-2">
+    <div className="border-t pt-2">
       <button type="button" className="flex w-full items-start gap-2 text-left" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <Arrow className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-        <span className="min-w-0 flex-1 text-[13.5px]">
+        <Arrow className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 text-sm">
           {promise.name}
-          {promise.kind === "guardrail" && <span className="ml-2 text-[11px] text-[var(--text-muted)]">{t("护栏", "guardrail")}</span>}
+          {promise.kind === "guardrail" && <span className="ml-2 text-xs text-muted-foreground">{t("护栏", "guardrail")}</span>}
         </span>
         <VerdictBadge shown={promise.verdict} current={areCurrent(map, promise.rules)} />
       </button>
       {open && (
         <div className="ml-6 mt-1 space-y-1">
           {promise.rationale && (
-            <p className="text-[12px] text-[var(--text-secondary)]">
-              <span className="text-[var(--text-muted)]">{t("为什么：", "Why: ")}</span>
+            <p className="text-xs text-muted-foreground">
+              <span className="text-muted-foreground">{t("为什么：", "Why: ")}</span>
               {promise.rationale}
             </p>
           )}
           {promise.measure && (
-            <p className="text-[12px] text-[var(--text-secondary)]">
-              <span className="text-[var(--text-muted)]">{t("怎么算做到：", "Measure: ")}</span>
+            <p className="text-xs text-muted-foreground">
+              <span className="text-muted-foreground">{t("怎么算做到：", "Measure: ")}</span>
               {promise.measure}
             </p>
           )}
@@ -119,7 +121,7 @@ function PromiseRow({ promise, map, selected, onSelect }: ListProps & { promise:
             <RuleRow key={id} rule={map.rules[id]} on={id === selected} onSelect={onSelect} />
           ))}
           {promise.unknown_rules.map((name) => (
-            <p key={name} className="text-[12px] text-[var(--accent-red)]">
+            <p key={name} className="text-xs text-destructive">
               {t(`引用的规则 ${name} 不存在`, `it refers to ${name}, which does not exist`)}
             </p>
           ))}
@@ -131,10 +133,10 @@ function PromiseRow({ promise, map, selected, onSelect }: ListProps & { promise:
 
 function RuleRow({ rule, on, onSelect }: { rule: Rule; on: boolean; onSelect: (id: string) => void }) {
   return (
-    <button type="button" onClick={() => onSelect(rule.id)} className={`row-interactive flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left ${on ? "bg-[var(--bg-hover)]" : ""}`}>
+    <button type="button" onClick={() => onSelect(rule.id)} className={`row-interactive flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left ${on ? "bg-muted" : ""}`}>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px]">{rule.doc ?? rule.name}</span>
-        {rule.doc && <span className="block truncate font-mono text-[11px] text-[var(--text-muted)]">{rule.name}</span>}
+        <span className="block truncate text-sm">{rule.doc ?? rule.name}</span>
+        {rule.doc && <span className="block truncate font-mono text-xs text-muted-foreground">{rule.name}</span>}
       </span>
       <VerdictBadge shown={rule.verdict} current={isCurrent(rule.clauses)} />
     </button>
@@ -149,8 +151,8 @@ function RuleTable({ map, selected, onSelect }: ListProps) {
   ];
   return (
     <div className="card overflow-x-auto">
-      <table className="w-full text-left text-[12.5px]">
-        <thead className="text-[11px] text-[var(--text-muted)]">
+      <table className="w-full text-left text-sm">
+        <thead className="text-xs text-muted-foreground">
           <tr>
             {[t("能力", "Capability"), t("承诺", "Promise"), t("规则", "Rule"), t("结论", "Verdict"), t("子句", "Clauses")].map((h) => (
               <th key={h} className="px-3 py-2 font-medium">
@@ -159,18 +161,18 @@ function RuleTable({ map, selected, onSelect }: ListProps) {
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-[var(--border)]">
+        <tbody className="divide-y divide-border">
           {rows.map(({ capability, promise, id }) => {
             const rule = map.rules[id];
             return (
-              <tr key={`${promise}-${id}`} className={`row-interactive cursor-pointer ${id === selected ? "bg-[var(--bg-hover)]" : ""}`} onClick={() => onSelect(id)}>
+              <tr key={`${promise}-${id}`} className={`row-interactive cursor-pointer ${id === selected ? "bg-muted" : ""}`} onClick={() => onSelect(id)}>
                 <td className="px-3 py-1.5">{capability ?? "—"}</td>
                 <td className="px-3 py-1.5">{promise ?? t("未归类", "Unclassified")}</td>
-                <td className="px-3 py-1.5 font-mono text-[11.5px]">{rule.name}</td>
+                <td className="px-3 py-1.5 font-mono text-xs">{rule.name}</td>
                 <td className="whitespace-nowrap px-3 py-1.5">
                   <VerdictBadge shown={rule.verdict} current={isCurrent(rule.clauses)} />
                 </td>
-                <td className="whitespace-nowrap px-3 py-1.5 text-[var(--text-muted)]">
+                <td className="whitespace-nowrap px-3 py-1.5 text-muted-foreground">
                   {rule.counts.holds}/{rule.clauses.length}
                 </td>
               </tr>
@@ -200,16 +202,16 @@ const pairs = (list?: Pair[]) => (list ?? []).map((p) => `${p.path} = ${String(p
 export function ClauseList({ clauses }: { clauses: Clause[] }) {
   const t = useT();
   return (
-    <ul className="divide-y divide-[var(--border)]">
+    <ul className="divide-y divide-border">
       {clauses.map((c) => (
         <li key={c.id} className="flex items-start gap-3 py-2">
           <div className="min-w-0 flex-1">
-            <div className="text-[12px]">
-              {clauseTitle(c, t)} <span className="font-mono text-[11px] text-[var(--text-muted)]">{c.id}</span>
-              {c.else_reject && <span className="ml-1 text-[11px] text-[var(--text-muted)]">{t("不满足就拒绝", "else refused")}</span>}
+            <div className="text-xs">
+              {clauseTitle(c, t)} <span className="font-mono text-xs text-muted-foreground">{c.id}</span>
+              {c.else_reject && <span className="ml-1 text-xs text-muted-foreground">{t("不满足就拒绝", "else refused")}</span>}
             </div>
-            {c.text && <code className="block break-words text-[11.5px] text-[var(--text-secondary)]">{c.text}</code>}
-            {stateText(c.state, t) && <div className="text-[11px] text-[var(--text-muted)]">{stateText(c.state, t)}</div>}
+            {c.text && <code className="block break-words text-xs text-muted-foreground">{c.text}</code>}
+            {stateText(c.state, t) && <div className="text-xs text-muted-foreground">{stateText(c.state, t)}</div>}
           </div>
           <VerdictBadge shown={c.shown} current={c.current} />
         </li>
@@ -227,11 +229,11 @@ function RuleDetail({ rule, map, setPage }: { rule: Rule; map: ProductMap; setPa
     <aside className="card h-fit min-w-0 space-y-4 p-4 lg:sticky lg:top-4">
       <div>
         <div className="flex items-start justify-between gap-2">
-          <h3 className="break-words font-mono text-[13.5px] font-semibold">{rule.name}</h3>
+          <h3 className="break-words font-mono text-sm font-semibold">{rule.name}</h3>
           <VerdictBadge shown={rule.verdict} current={isCurrent(rule.clauses)} />
         </div>
-        {rule.doc && <p className="mt-1 text-[13px]">{rule.doc}</p>}
-        <p className="mt-1 text-[11.5px] text-[var(--text-muted)]">
+        {rule.doc && <p className="mt-1 text-sm">{rule.doc}</p>}
+        <p className="mt-1 text-xs text-muted-foreground">
           <button type="button" className="underline" onClick={() => setPage({ kind: "intent", product: map.product, file, block: rule.name })}>
             {file}
             {rule.line ? `:${rule.line}` : ""}
@@ -241,40 +243,40 @@ function RuleDetail({ rule, map, setPage }: { rule: Rule; map: ProductMap; setPa
       </div>
       {promises.length > 0 && (
         <div>
-          <div className="section-label mb-1">{t("影响的承诺", "Promises it carries")}</div>
+          <div className="section-title mb-1">{t("影响的承诺", "Promises it carries")}</div>
           {promises.map(({ c, p }) => (
-            <p key={p.name} className="text-[12.5px]">
-              {c.name && <span className="text-[var(--text-muted)]">{c.name} › </span>}
+            <p key={p.name} className="text-sm">
+              {c.name && <span className="text-muted-foreground">{c.name} › </span>}
               {p.name}
             </p>
           ))}
         </div>
       )}
       <div>
-        <div className="section-label mb-1">{t("证据", "Evidence")}</div>
+        <div className="section-title mb-1">{t("证据", "Evidence")}</div>
         {acceptance ? (
-          <p className="text-[12px] text-[var(--text-secondary)]">
+          <p className="text-xs text-muted-foreground">
             <button type="button" className="font-mono underline" onClick={() => setPage({ kind: "pipeline", runId: acceptance.run_id })} disabled={acceptance.run_id.startsWith("t-")}>
               {acceptance.run_id}
             </button>{" "}
             · {acceptance.check} · {t("提交", "commit")} <span className="font-mono">{acceptance.commit.slice(0, 10)}</span>
             {acceptance.dirty && t("（工作区有改动）", " (with changes)")} · {formatTime(acceptance.at)}
-            {!acceptance.current && <span className="text-[var(--accent-yellow)]"> · {t("不是当前提交", "not the current commit")}</span>}
+            {!acceptance.current && <span className="text-warning"> · {t("不是当前提交", "not the current commit")}</span>}
           </p>
         ) : (
-          <p className="text-[12px] text-[var(--text-muted)]">{t("还没有验收过这个需求文件。", "This requirement file was never verified.")}</p>
+          <p className="text-xs text-muted-foreground">{t("还没有验收过这个需求文件。", "This requirement file was never verified.")}</p>
         )}
-        {rule.kind !== "intent" && <p className="text-[12px] text-[var(--text-muted)]">{t("安全规则与定理由 intent check 在模型上证明，验收不执行它们。", "Safety rules and theorems are proved on the model by intent check; acceptance does not run them.")}</p>}
+        {rule.kind !== "intent" && <p className="text-xs text-muted-foreground">{t("安全规则与定理由 intent check 在模型上证明，验收不执行它们。", "Safety rules and theorems are proved on the model by intent check; acceptance does not run them.")}</p>}
         <ClauseList clauses={rule.clauses} />
       </div>
       {rule.examples.length > 0 && (
         <div>
-          <div className="section-label mb-1">{t("例子", "Examples")}</div>
+          <div className="section-title mb-1">{t("例子", "Examples")}</div>
           {rule.examples.map((e, i) => (
-            <div key={i} className="mb-2 text-[12.5px]">
+            <div key={i} className="mb-2 text-sm">
               {e.title ?? rule.name}
               {e.given && (
-                <code className="block break-words text-[11.5px] text-[var(--text-secondary)]">
+                <code className="block break-words text-xs text-muted-foreground">
                   {pairs(e.given)} → {pairs(e.expect)}
                 </code>
               )}
@@ -284,9 +286,9 @@ function RuleDetail({ rule, map, setPage }: { rule: Rule; map: ProductMap; setPa
       )}
       {rule.tasks.length > 0 && (
         <div>
-          <div className="section-label mb-1">{t("相关任务", "Tasks")}</div>
+          <div className="section-title mb-1">{t("相关任务", "Tasks")}</div>
           {rule.tasks.map((task) => (
-            <button key={task.id} type="button" className="block text-left text-[12.5px] underline" onClick={() => setPage({ kind: "products", product: map.product, tab: "tasks", taskId: task.id })}>
+            <button key={task.id} type="button" className="block text-left text-sm underline" onClick={() => setPage({ kind: "products", product: map.product, tab: "tasks", taskId: task.id })}>
               {task.id} {task.title}
             </button>
           ))}

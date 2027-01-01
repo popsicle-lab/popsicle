@@ -1,107 +1,39 @@
-import { problem } from "../lib/api";
-import { useCallback, useEffect, useState } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import rehypeHighlight from "rehype-highlight";
 import { CheckCircle2, XCircle } from "lucide-react";
-import { readDoc, useRefresh, type DocFull } from "../hooks/useApi";
-import { LoadingState } from "../components/LoadingState";
+import { MarkdownWithMermaid } from "../components/MarkdownWithMermaid";
+import { Loading } from "../components/Loading";
 import { StatusBadge } from "../components/StatusBadge";
-import { MermaidRenderer } from "../components/MermaidRenderer";
-import type { Page } from "../app/router";
+import type { DocFull } from "../hooks/useApi";
+import { useLoad } from "../hooks/useLoad";
+import { useT } from "../i18n/t";
 
-interface Props {
-  docId: string;
-  setPage: (p: Page) => void;
-}
-
-export function DocumentView({ docId, setPage: _setPage }: Props) {
-  const [doc, setDoc] = useState<DocFull | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    readDoc(docId)
-      .then(setDoc)
-      .catch((e) => setError(problem(e)));
-  }, [docId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  useRefresh(load);
-
-  if (error) {
-    return (
-      <div className="page-frame">
-        <div className="card border-[rgba(239,68,68,0.25)] bg-[rgba(239,68,68,0.08)] p-4 text-[13px] text-[var(--accent-red)]">
-          {error}
-        </div>
-      </div>
-    );
-  }
-  if (!doc) {
-    return (
-      <div className="page-frame">
-        <LoadingState label="Loading document…" />
-      </div>
-    );
-  }
-
+/** One stage document on a page of its own. */
+export function DocumentView({ docId }: { docId: string }) {
+  const t = useT();
+  const { data: doc, error } = useLoad<DocFull>(`/v1/docs/${encodeURIComponent(docId)}/content`);
+  if (error) return <div className="page"><div className="error-box">{error}</div></div>;
+  if (!doc) return <div className="page"><div className="card"><Loading rows={10} /></div></div>;
   return (
-    <div className="page-frame mx-auto max-w-5xl">
-      <div className="detail-grid">
-        <div className="min-w-0 space-y-3">
-          <div>
-            <h2 className="text-lg font-semibold leading-snug">{doc.title}</h2>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-[var(--text-muted)]">
-              <StatusBadge status={doc.status} />
-              <span>{doc.doc_type}</span>
-              <span className="font-mono text-[11px]">{doc.file_path}</span>
-            </div>
-          </div>
-          <div className="card p-5 prose prose-invert max-w-none">
-            <Markdown
-              remarkPlugins={[remarkGfm]}
-              rehypePlugins={[rehypeHighlight]}
-              components={{
-                code(props) {
-                  const { className, children, ...rest } = props;
-                  const match = /language-(\w+)/.exec(className || "");
-                  const lang = match?.[1];
-                  const text = String(children).replace(/\n$/, "");
-                  if (lang === "mermaid") {
-                    return <MermaidRenderer chart={text} className="my-4" />;
-                  }
-                  return (
-                    <code className={className} {...rest}>
-                      {children}
-                    </code>
-                  );
-                },
-              }}
-            >
-              {doc.body}
-            </Markdown>
-          </div>
+    <div className="page space-y-4">
+      <header className="space-y-2">
+        <h1 className="page-title">{doc.title}</h1>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <StatusBadge status={doc.status} />
+          {doc.check_passed ? (
+            <span className="inline-flex items-center gap-1 text-success">
+              <CheckCircle2 className="size-3.5" /> {t("文档检查通过", "doc check passed")}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-destructive">
+              <XCircle className="size-3.5" /> {t("文档检查没过", "doc check failed")}
+            </span>
+          )}
+          <span>{doc.doc_type}</span>
+          <span className="font-mono break-all">{doc.file_path}</span>
         </div>
-        <aside className="detail-rail card p-3.5 text-[12px]">
-          <h3 className="section-label mb-2">Doc check</h3>
-          <div className="flex items-center gap-2">
-            {doc.check_passed ? (
-              <>
-                <CheckCircle2 size={16} className="text-[var(--accent-green)]" />
-                <span className="text-[var(--accent-green)]">Passed</span>
-              </>
-            ) : (
-              <>
-                <XCircle size={16} className="text-[var(--accent-red)]" />
-                <span className="text-[var(--accent-red)]">Failed</span>
-              </>
-            )}
-          </div>
-        </aside>
-      </div>
+      </header>
+      <article className="card p-6">
+        <MarkdownWithMermaid content={doc.body.replace(/^---[\s\S]*?\n---\n/, "")} />
+      </article>
     </div>
   );
 }

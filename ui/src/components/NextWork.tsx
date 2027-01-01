@@ -3,6 +3,8 @@ import type { Page } from "../app/router";
 import { reasonText, type Reason } from "../lib/reason";
 import { useT } from "../i18n/t";
 import { CopyCommand } from "./CopyCommand";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 export interface Offer {
   issue: string | null;
@@ -39,37 +41,37 @@ export function NextWork({ work, few, navigate }: { work: Next; few: number; nav
   const cut = <X,>(list: X[]) => (all ? list : list.slice(0, few));
   const hidden = others.length + waiting.length - cut(others).length - cut(waiting).length;
   const row = (o: Offer, first: boolean) => (
-    <div key={o.command} className="next-row">
-      <span className={first ? "badge badge-accent" : "badge badge-neutral"}>{first ? t("做这个", "do this") : t("也可以做", "or this")}</span>
-      {o.issue ? issue(o.issue) : <span className="font-mono text-[12px]">{o.topic}</span>}
-      <span className="next-title" title={o.title}>
+    <div key={o.command} className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t py-2 text-sm first:border-t-0">
+      <Badge variant={first ? "info" : "neutral"}>{first ? t("做这个", "do this") : t("也可以做", "or this")}</Badge>
+      {o.issue ? issue(o.issue) : <span className="font-mono text-xs">{o.topic}</span>}
+      <span className="min-w-40 flex-1 truncate" title={o.title}>
         {o.title}
       </span>
-      <span className="next-why">{reasonText(t, o.reason, o.why)}</span>
+      <span className="max-w-full text-xs wrap-anywhere text-muted-foreground">{reasonText(t, o.reason, o.why)}</span>
       {!first && <CopyCommand short command={fullCommand(o)} />}
       {first && <CopyCommand command={fullCommand(o)} />}
     </div>
   );
   return (
     <div>
-      {work.answer === "none" && <p className="text-[13px] text-[var(--text-muted)]">{t("没有剩余工作。", "Nothing is left to do.")}</p>}
-      {work.answer === "wait" && <p className="text-[13px] text-[var(--text-secondary)]">{t("现在都做不了：", "Nothing can be done now:")}</p>}
+      {work.answer === "none" && <p className="text-sm text-muted-foreground">{t("没有剩余工作。", "Nothing is left to do.")}</p>}
+      {work.answer === "wait" && <p className="text-sm text-muted-foreground">{t("现在都做不了：", "Nothing can be done now:")}</p>}
       {work.offer && row(work.offer, true)}
       {cut(others).map((o) => row(o, false))}
       {cut(waiting).map((w) => (
-        <div key={w.issue} className="next-row">
-          <span className="badge badge-warning">{t("在等", "waits")}</span>
+        <div key={w.issue} className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t py-2 text-sm first:border-t-0">
+          <Badge variant="warning">{t("在等", "waits")}</Badge>
           {issue(w.issue)}
-          <span className="next-title" title={w.title}>
+          <span className="min-w-40 flex-1 truncate" title={w.title}>
             {w.title}
           </span>
-          <span className="next-why">{reasonText(t, w.reason, w.why)}</span>
+          <span className="max-w-full text-xs wrap-anywhere text-muted-foreground">{reasonText(t, w.reason, w.why)}</span>
         </div>
       ))}
       {(hidden > 0 || all) && (
-        <button type="button" className="btn btn-ghost mt-1" onClick={() => setAll(!all)}>
+        <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => setAll(!all)}>
           {all ? t("收起", "Show fewer") : t(`再显示 ${hidden} 个`, `Show ${hidden} more`)}
-        </button>
+        </Button>
       )}
     </div>
   );

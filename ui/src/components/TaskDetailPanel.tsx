@@ -4,9 +4,12 @@ import { MarkdownWithMermaid } from "./MarkdownWithMermaid";
 import { ArrowLeft } from "lucide-react";
 import { readTaskContent, type TaskFull } from "../hooks/useApi";
 import { FrontmatterSidebar } from "./FrontmatterSidebar";
-import { LoadingState } from "./LoadingState";
-import type { Page } from "../app/router";
+import { Loading } from "./Loading";
+import { backLabel, type Page } from "../app/router";
+import { useT } from "../i18n/t";
 import { productOfRule, ruleIdOf } from "../lib/productMap";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 interface Props {
   product: string;
@@ -16,14 +19,6 @@ interface Props {
   showBack?: boolean;
 }
 
-function backLabel(returnTo?: Page): string {
-  if (returnTo?.kind === "issue") return `Back to ${returnTo.issueKey}`;
-  if (returnTo?.kind === "issues" && returnTo.selectedKey) {
-    return `Back to ${returnTo.selectedKey}`;
-  }
-  return "Back to Products";
-}
-
 export function TaskDetailPanel({
   product,
   taskId,
@@ -31,6 +26,7 @@ export function TaskDetailPanel({
   setPage,
   showBack,
 }: Props) {
+  const t = useT();
   const [task, setTask] = useState<TaskFull | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,13 +39,13 @@ export function TaskDetailPanel({
 
   if (error) {
     return (
-      <div className="card border-[rgba(239,68,68,0.25)] bg-[rgba(239,68,68,0.08)] p-4 text-[13px] text-[var(--accent-red)]">
+      <div className="card border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
         {error}
       </div>
     );
   }
   if (!task) {
-    return <LoadingState label="Loading task…" />;
+    return <div className="card"><Loading rows={8} /></div>;
   }
 
   const rawIntents = task.frontmatter.related_intents;
@@ -62,7 +58,7 @@ export function TaskDetailPanel({
   return (
     <div className="flex flex-col gap-3">
       {showBack && (
-        <button
+        <Button
           type="button"
           onClick={() =>
             setPage(
@@ -74,34 +70,35 @@ export function TaskDetailPanel({
               }
             )
           }
-          className="btn btn-ghost w-fit gap-1.5 px-0"
+          variant="ghost" size="sm" className="w-fit gap-1.5 px-0"
         >
-          <ArrowLeft size={15} /> {backLabel(returnTo)}
-        </button>
+          <ArrowLeft size={15} /> {backLabel(returnTo, t)}
+        </Button>
       )}
-      <div className="detail-grid">
+      <div className="grid items-start gap-4 min-[900px]:grid-cols-[minmax(0,1fr)_17rem]">
         <div className="min-w-0">
-          <p className="font-mono text-[12px] text-[#93c5fd]">{task.task_id}</p>
+          <p className="font-mono text-xs text-primary">{task.task_id}</p>
           <h2 className="mb-3 text-base font-semibold leading-snug">{task.title}</h2>
-          <div className="card p-5 prose prose-invert max-w-none">
+          <div className="card p-5">
             <MarkdownWithMermaid content={task.body} />
           </div>
           {relatedIntents.length > 0 && (
             <div className="mt-3">
-              <h3 className="section-label mb-2">Related intents</h3>
+              <h3 className="section-title mb-2">{t("相关规则", "Related rules")}</h3>
               <div className="flex flex-wrap gap-1.5">
                 {relatedIntents.map((ref) => (
-                  <button
+                  <Badge
                     key={ref}
-                    type="button"
+                    render={<button type="button" />}
+                    variant="info"
                     onClick={() => {
                       const rule = ruleIdOf(ref, product);
                       setPage({ kind: "products", product: productOfRule(rule), tab: "map", rule });
                     }}
-                    className="badge badge-accent font-mono transition-opacity hover:opacity-90"
+                    className="font-mono hover:underline"
                   >
                     {ref}
-                  </button>
+                  </Badge>
                 ))}
               </div>
             </div>

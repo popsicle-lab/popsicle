@@ -17,7 +17,7 @@ export function IntentDetailPage({
   setPage,
 }: Props) {
   return (
-    <div className="page-frame mx-auto max-w-5xl">
+    <div className="page">
       <IntentDetailPanel
         product={product}
         file={file}

@@ -3,6 +3,9 @@ import type { Page } from "../app/router";
 import { useAction, useLoad } from "../hooks/useLoad";
 import { useT } from "../i18n/t";
 import { formatTime } from "../lib/time";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 interface Decision {
   id: string;
@@ -49,7 +52,7 @@ export function Decisions({ navigate }: { navigate: (p: Page) => void }) {
         .filter((g) => g.list.length > 0)
         .map((g) => (
           <section key={g.title} className="space-y-2">
-            <h2 className="text-[17px] font-semibold">{g.title}</h2>
+            <h2 className="text-lg font-semibold">{g.title}</h2>
             {g.list.map((d) => (
               <DecisionCard key={d.id} decision={d} reload={reload} navigate={navigate} />
             ))}
@@ -71,31 +74,31 @@ function DecisionCard({ decision: d, reload, navigate }: { decision: Decision; r
   return (
     <div className="card space-y-2 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 flex-1 text-[14.5px] font-semibold">{d.question}</span>
-        {d.due && <span className="badge badge-warning">{t("条件已满足，可以重提", "due")}</span>}
-        {d.self_answered && <span className="badge badge-warning">{t("自问自答", "answered by who asked")}</span>}
-        {d.standing !== "decided" && d.blocking && d.issues.length > 0 && <span className="badge badge-danger">{t("挡住", "holds up")}</span>}
+        <span className="min-w-0 flex-1 text-base font-semibold">{d.question}</span>
+        {d.due && <Badge variant="warning">{t("条件已满足，可以重提", "due")}</Badge>}
+        {d.self_answered && <Badge variant="warning">{t("自问自答", "answered by who asked")}</Badge>}
+        {d.standing !== "decided" && d.blocking && d.issues.length > 0 && <Badge variant="danger">{t("挡住", "holds up")}</Badge>}
         {d.issues.map((i) => (
-          <button key={i} type="button" className="font-mono text-[12px] underline" onClick={() => navigate({ kind: "issues", selectedKey: i })}>
+          <button key={i} type="button" className="font-mono text-xs underline" onClick={() => navigate({ kind: "issues", selectedKey: i })}>
             {i}
           </button>
         ))}
       </div>
-      {d.context && <p className="whitespace-pre-wrap text-[13px] text-[var(--text-secondary)]">{d.context}</p>}
-      <p className="text-[12px] text-[var(--text-muted)]">
+      {d.context && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{d.context}</p>}
+      <p className="text-xs text-muted-foreground">
         <span className="font-mono">{d.id}</span> · {t("提于 ", "asked ")}
         {formatTime(d.asked_at)}
         {d.supersedes && ` · ${t("取代 ", "replaces ")}${d.supersedes}`}
       </p>
       {d.standing === "decided" ? (
-        <p className="text-[13.5px]">
+        <p className="text-sm">
           <strong>{d.chosen}</strong> · {d.decided_by} · {formatTime(d.decided_at)}
-          {d.reason && <span className="block text-[12.5px] text-[var(--text-secondary)]">{d.reason}</span>}
+          {d.reason && <span className="block text-sm text-muted-foreground">{d.reason}</span>}
         </p>
       ) : (
         <>
           {d.standing === "shelved" && d.shelved && (
-            <p className="text-[13px]">
+            <p className="text-sm">
               {t(`先放着：${d.shelved.reason}。恢复条件：${d.shelved.until}`, `Put off: ${d.shelved.reason}. Until: ${d.shelved.until}`)}{" "}
               <button type="button" className="underline" disabled={busy} onClick={() => void act("POST", `${path}/resume`, {})}>
                 {t("重提", "Ask again")}
@@ -104,27 +107,27 @@ function DecisionCard({ decision: d, reload, navigate }: { decision: Decision; r
           )}
           <fieldset className="space-y-1">
             {d.options.map((o, i) => (
-              <label key={i} className="flex items-start gap-2 text-[13.5px]">
+              <label key={i} className="flex items-start gap-2 text-sm">
                 <input type="radio" name={d.id} checked={picked === i + 1} onChange={() => setPicked(i + 1)} />
                 {o}
               </label>
             ))}
-            <label className="flex items-center gap-2 text-[13.5px]">
+            <label className="flex items-center gap-2 text-sm">
               <input type="radio" name={d.id} checked={picked === "other"} onChange={() => setPicked("other")} />
-              <input className="input" value={other} placeholder={t("其他", "something else")} onFocus={() => setPicked("other")} onChange={(e) => setOther(e.target.value)} />
+              <Input  value={other} placeholder={t("其他", "something else")} onFocus={() => setPicked("other")} onChange={(e) => setOther(e.target.value)} />
             </label>
           </fieldset>
           <div className="flex flex-wrap items-center gap-2">
-            <input className="input max-w-40" value={by} placeholder={t("谁定的", "who decides")} aria-label={t("谁定的", "who decides")} onChange={(e) => setBy(e.target.value)} />
-            <input className="input max-w-md flex-1" value={reason} placeholder={t("理由（可不写）", "why (optional)")} aria-label={t("理由", "why")} onChange={(e) => setReason(e.target.value)} />
-            <button
+            <Input className="max-w-40" value={by} placeholder={t("谁定的", "who decides")} aria-label={t("谁定的", "who decides")} onChange={(e) => setBy(e.target.value)} />
+            <Input className="max-w-md flex-1" value={reason} placeholder={t("理由（可不写）", "why (optional)")} aria-label={t("理由", "why")} onChange={(e) => setReason(e.target.value)} />
+            <Button
               type="button"
-              className="btn btn-primary"
+              size="sm"
               disabled={busy || !ready}
               onClick={() => void act("POST", `${path}/answer`, { ...(picked === "other" ? { other } : { option: picked }), by, reason })}
             >
               {t("决定", "Decide")}
-            </button>
+            </Button>
           </div>
         </>
       )}

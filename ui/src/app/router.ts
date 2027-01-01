@@ -164,3 +164,8 @@ export function section(p: Page): "home" | "runs" | "issues" | "topics" | "specs
       return p.kind;
   }
 }
+
+export function backLabel(returnTo: Page | undefined, t: (zh: string, en: string) => string): string {
+  const key = returnTo?.kind === "issue" ? returnTo.issueKey : returnTo?.kind === "issues" ? returnTo.selectedKey : undefined;
+  return key ? t(`回到 ${key}`, `Back to ${key}`) : t("回到产品", "Back to the product");
+}

@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock, GitPullRequestArrow, ShieldCheck, Sparkles, Users, HelpCircle } from "lucide-react";
 import type { Page } from "../app/router";
-import { formatTime } from "../lib/time";
+import { formatTime, minutesSince } from "../lib/time";
 import type { ActivityRow, InboxItem } from "../hooks/useApi";
 import { useLoad } from "../hooks/useLoad";
 import { Loading } from "../components/Loading";
 import { NextWork, type Next } from "../components/NextWork";
 import { StageBar } from "../components/StageBar";
 import { useT } from "../i18n/t";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 interface ActiveRun {
   issue_key: string;
@@ -39,11 +41,11 @@ interface Props {
 }
 
 const KIND: Record<InboxItem["kind"], { icon: typeof ShieldCheck; tone: string }> = {
-  approval: { icon: ShieldCheck, tone: "var(--accent)" },
-  gate_failed: { icon: AlertTriangle, tone: "var(--accent-red)" },
-  rebase_required: { icon: GitPullRequestArrow, tone: "var(--accent-yellow)" },
-  claim_expired: { icon: Clock, tone: "var(--text-secondary)" },
-  decision: { icon: HelpCircle, tone: "var(--accent)" },
+  approval: { icon: ShieldCheck, tone: "var(--primary)" },
+  gate_failed: { icon: AlertTriangle, tone: "var(--destructive)" },
+  rebase_required: { icon: GitPullRequestArrow, tone: "var(--warning)" },
+  claim_expired: { icon: Clock, tone: "var(--muted-foreground)" },
+  decision: { icon: HelpCircle, tone: "var(--primary)" },
 };
 
 /** Home: what needs me, and what every session is doing (PDR-009, T-CU-0023). */
@@ -80,7 +82,7 @@ export function Home({ navigate, onApprove }: Props) {
   const pageOf = (item: InboxItem): Page => (item.kind === "decision" ? { kind: "decisions" } : { kind: "pipeline", runId: item.run_id });
 
   // A session is not told when its terminal is closed, so they pile up.
-  const quiet = (s: SessionView) => (Date.now() - new Date(s.last_seen_at).getTime()) / 60000;
+  const quiet = (s: SessionView) => minutesSince(s.last_seen_at);
   const lately = sessions.filter((s) => s.claims.length > 0 || quiet(s) < 24 * 60).sort((a, b) => b.last_seen_at.localeCompare(a.last_seen_at));
   const shown = allSessions ? [...sessions].sort((a, b) => b.last_seen_at.localeCompare(a.last_seen_at)) : lately;
   const forgotten = sessions.length - lately.length;
@@ -95,48 +97,48 @@ export function Home({ navigate, onApprove }: Props) {
         <section>
           <div className="mb-3 flex items-baseline justify-between">
             <h1 className="page-title">{t("待我处理", "Needs you")}</h1>
-            {inbox && <span className="text-[12px] text-[var(--text-muted)]">{inbox.length}</span>}
+            {inbox && <span className="text-xs text-muted-foreground">{inbox.length}</span>}
           </div>
           {inbox === null ? (
             <div className="card"><Loading rows={2} /></div>
           ) : inbox.length === 0 ? (
             <div className="card flex items-center gap-3 px-5 py-6">
-              <CheckCircle2 className="h-5 w-5 text-[var(--accent-green)]" />
+              <CheckCircle2 className="h-5 w-5 text-success" />
               <div>
-                <div className="text-[14px] font-medium">{t("没有等你处理的事", "Nothing waiting on you")}</div>
-                <div className="text-[12px] text-[var(--text-secondary)]">
+                <div className="text-base font-medium">{t("没有等你处理的事", "Nothing waiting on you")}</div>
+                <div className="text-xs text-muted-foreground">
                   {t("审批、门禁失败、需要 rebase、认领过期会出现在这里。", "Approvals, failed gates, rebases and expired claims show up here.")}
                 </div>
               </div>
             </div>
           ) : (
-            <div className="card divide-y divide-[var(--border)]">
+            <div className="card divide-y divide-border">
               {inbox.map((item) => {
                 const { icon: Icon, tone } = KIND[item.kind];
                 return (
                   <div key={`${item.kind}-${item.run_id}-${item.stage}-${item.detail}`} className="flex items-center gap-3 px-4 py-3">
                     <Icon className="h-4 w-4 shrink-0" style={{ color: tone }} />
                     <button type="button" className="min-w-0 flex-1 text-left" onClick={() => navigate(pageOf(item))}>
-                      <div className="flex items-center gap-2 text-[12px]">
+                      <div className="flex items-center gap-2 text-xs">
                         <span className="font-medium" style={{ color: tone }}>{label(item.kind)}</span>
-                        <span className="text-[var(--text-muted)]">·</span>
-                        <span className="font-mono text-[var(--text-secondary)]">{item.issue_key}</span>
-                        <span className="text-[var(--text-muted)]">·</span>
-                        <span className="text-[var(--text-secondary)]">{item.stage}</span>
+                        <span className="text-muted-foreground">·</span>
+                        <span className="font-mono text-muted-foreground">{item.issue_key}</span>
+                        <span className="text-muted-foreground">·</span>
+                        <span className="text-muted-foreground">{item.stage}</span>
                       </div>
-                      <div className="truncate text-[13.5px] font-medium">{item.title}</div>
+                      <div className="truncate text-sm font-medium">{item.title}</div>
                       {item.kind !== "approval" && item.detail && (
-                        <div className="truncate font-mono text-[11.5px] text-[var(--text-muted)]">{item.detail}</div>
+                        <div className="truncate font-mono text-xs text-muted-foreground">{item.detail}</div>
                       )}
                     </button>
                     {item.kind === "approval" ? (
-                      <button type="button" className="btn btn-primary shrink-0" onClick={() => onApprove(item)}>
+                      <Button type="button" size="sm" className="shrink-0" onClick={() => onApprove(item)}>
                         {t("审批", "Approve")}
-                      </button>
+                      </Button>
                     ) : (
-                      <button type="button" className="btn btn-secondary shrink-0" onClick={() => navigate(pageOf(item))}>
+                      <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => navigate(pageOf(item))}>
                         {t("查看", "Open")}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 );
@@ -155,17 +157,17 @@ export function Home({ navigate, onApprove }: Props) {
             <div className="grid gap-3 lg:grid-cols-2">
               {active.map((r) => (
                 <button key={r.run_id} type="button" onClick={() => navigate({ kind: "pipeline", runId: r.run_id })} className="card card-interactive p-4 text-left">
-                  <div className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-                    <span className="font-mono text-[var(--accent)]">{r.issue_key}</span>
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span className="font-mono text-primary">{r.issue_key}</span>
                     <span>{r.product}</span>
-                    <span className="ml-auto pill">{r.pipeline}</span>
+                    <Badge variant="outline" className="ml-auto">{r.pipeline}</Badge>
                   </div>
-                  <div className="mt-1 truncate text-[14px] font-medium">{r.title}</div>
-                  <div className="mt-3 flex items-center justify-between text-[12px] text-[var(--text-secondary)]">
+                  <div className="mt-1 truncate text-base font-medium">{r.title}</div>
+                  <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
                     <span>
                       {r.stage}
                       {r.claimed_by && (
-                        <span className="ml-2 inline-flex items-center gap-1 text-[var(--text-muted)]">
+                        <span className="ml-2 inline-flex items-center gap-1 text-muted-foreground">
                           <Users className="h-3 w-3" /> <span title={r.claimed_by}>{r.claimed_by.replace(/ \([0-9A-Z]{26}\)$/, "")}</span>
                         </span>
                       )}
@@ -191,28 +193,28 @@ export function Home({ navigate, onApprove }: Props) {
       <aside className="space-y-8">
         <section>
           <h2 className="section-title">{t("会话", "Sessions")}</h2>
-          <div className="card divide-y divide-[var(--border)]">
+          <div className="card divide-y divide-border">
             {!views.data && <Loading rows={3} />}
             {views.data && shown.length === 0 && <div className="empty">{t("最近没有会话", "No recent sessions")}</div>}
             {shown.map((s) => (
               <div key={s.id} className="px-3.5 py-2.5">
                 <div className="flex items-center gap-2">
                   <span className={quiet(s) < 10 ? "live-dot" : "live-dot live-dot-quiet"} title={quiet(s) < 10 ? t("正在工作", "at work") : t("有一阵没有动静", "quiet for a while")} />
-                  <span className="truncate text-[13px] font-medium">{s.label || s.id.slice(-8)}</span>
-                  <span className="ml-auto shrink-0 whitespace-nowrap text-[11px] text-[var(--text-muted)]">{formatTime(s.last_seen_at)}</span>
+                  <span className="truncate text-sm font-medium">{s.label || s.id.slice(-8)}</span>
+                  <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-muted-foreground">{formatTime(s.last_seen_at)}</span>
                 </div>
                 {s.claims.map((c) => (
-                  <div key={`${c.run_id}-${c.stage}`} className="mt-1 truncate pl-4 text-[11.5px] text-[var(--text-secondary)]">
+                  <div key={`${c.run_id}-${c.stage}`} className="mt-1 truncate pl-4 text-xs text-muted-foreground">
                     {c.stage} · {t("至", "until")} {formatTime(c.expires_at)}
                   </div>
                 ))}
-                <div className="truncate pl-4 text-[11px] text-[var(--text-muted)]">{s.host}</div>
+                <div className="truncate pl-4 text-xs text-muted-foreground">{s.host}</div>
               </div>
             ))}
             {(forgotten > 0 || allSessions) && (
-              <button type="button" className="btn btn-ghost w-full" onClick={() => setAllSessions(!allSessions)}>
+              <Button type="button" variant="ghost" size="sm" className="w-full" onClick={() => setAllSessions(!allSessions)}>
                 {allSessions ? t("只看最近的", "Only recent ones") : t(`另有 ${forgotten} 个一天以上没动静`, `${forgotten} more, quiet for over a day`)}
-              </button>
+              </Button>
             )}
           </div>
         </section>
@@ -220,7 +222,7 @@ export function Home({ navigate, onApprove }: Props) {
           <h2 className="section-title flex items-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5" /> {t("动态", "Activity")}
           </h2>
-          <ol className="activity">
+          <ol className="ml-1 border-l [&>li]:relative [&>li]:pb-2.5 [&>li]:pl-3.5 [&>li]:before:absolute [&>li]:before:top-2 [&>li]:before:-left-[3.5px] [&>li]:before:size-1.5 [&>li]:before:rounded-full [&>li]:before:bg-input">
             {!feed.data && <Loading rows={5} />}
             {feed.data && activity.length === 0 && <li className="empty">{t("还没有动态", "Nothing yet")}</li>}
             {activity.map((a) => (
@@ -231,11 +233,11 @@ export function Home({ navigate, onApprove }: Props) {
                   onClick={() => a.run_id && navigate({ kind: "pipeline", runId: a.run_id })}
                   className="w-full text-left"
                 >
-                  <div className="text-[12.5px]">
+                  <div className="text-sm">
                     <span className="font-medium">{actionLabel(a.action)}</span>
-                    {a.stage && <span className="text-[var(--text-secondary)]"> · {a.stage}</span>}
+                    {a.stage && <span className="text-muted-foreground"> · {a.stage}</span>}
                   </div>
-                  <div className="text-[11px] text-[var(--text-muted)]">
+                  <div className="text-xs text-muted-foreground">
                     {a.issue_key && <span className="font-mono">{a.issue_key} · </span>}
                     {a.actor && <span title={a.actor}>{sessionLabel(a.actor)} · </span>}
                     {formatTime(a.at)}

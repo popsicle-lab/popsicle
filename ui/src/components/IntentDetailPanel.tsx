@@ -3,7 +3,10 @@ import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { readIntentFile, type IntentFileFull } from "../hooks/useApi";
 import { IntentCodeBlock } from "./IntentCodeBlock";
-import type { Page } from "../app/router";
+import { backLabel, type Page } from "../app/router";
+import { useT } from "../i18n/t";
+import { Loading } from "./Loading";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   product: string;
@@ -14,14 +17,6 @@ interface Props {
   showBack?: boolean;
 }
 
-function backLabel(returnTo?: Page): string {
-  if (returnTo?.kind === "issue") return `Back to ${returnTo.issueKey}`;
-  if (returnTo?.kind === "issues" && returnTo.selectedKey) {
-    return `Back to ${returnTo.selectedKey}`;
-  }
-  return "Back to Products";
-}
-
 export function IntentDetailPanel({
   product,
   file,
@@ -30,6 +25,7 @@ export function IntentDetailPanel({
   setPage,
   showBack,
 }: Props) {
+  const t = useT();
   const [intent, setIntent] = useState<IntentFileFull | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,19 +38,19 @@ export function IntentDetailPanel({
 
   if (error) {
     return (
-      <div className="text-[var(--accent-red)] p-4 bg-red-500/10 rounded-lg">
+      <div className="error-box">
         {error}
       </div>
     );
   }
   if (!intent) {
-    return <div className="text-[var(--text-secondary)]">Loading…</div>;
+    return <div className="card"><Loading rows={10} /></div>;
   }
 
   return (
     <div className="flex flex-col gap-4">
       {showBack && (
-        <button
+        <Button
           type="button"
           onClick={() =>
             setPage(
@@ -66,15 +62,15 @@ export function IntentDetailPanel({
               }
             )
           }
-          className="btn btn-ghost w-fit gap-1.5 px-0"
+          variant="ghost" size="sm" className="w-fit gap-1.5 px-0"
         >
-          <ArrowLeft size={15} /> {backLabel(returnTo)}
-        </button>
+          <ArrowLeft size={15} /> {backLabel(returnTo, t)}
+        </Button>
       )}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold font-mono">{intent.file}</h2>
-          {block && <p className="text-sm text-[var(--accent)]">{block}</p>}
+          {block && <p className="text-sm text-primary">{block}</p>}
         </div>
       </div>
       <IntentCodeBlock code={intent.content} highlightBlock={block ? `intent ${block}` : undefined} />

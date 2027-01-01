@@ -18,7 +18,7 @@ export function sanitizeMermaidChart(input: string): string {
     const m = line.match(/^(\s*)(.+)$/);
     if (!m) return null;
     const [, indent, content] = m;
-    const shapeIdx = content.search(/[\[(]/);
+    const shapeIdx = content.search(/[[(]/);
     if (shapeIdx <= 0) return null;
     const oldId = content.slice(0, shapeIdx).trim();
     if (!oldId) return null;

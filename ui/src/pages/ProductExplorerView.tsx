@@ -7,21 +7,26 @@ import { TaskDetailPanel } from "../components/TaskDetailPanel";
 import { CountsBar, VerdictBadge } from "../components/Verdict";
 import type { ProductHealthReport, TaskNode } from "../hooks/useApi";
 import { useLoad } from "../hooks/useLoad";
+import { Segmented } from "../components/Segmented";
+import { useDark } from "../lib/theme";
 import { useT } from "../i18n/t";
 import type { ProductMap, ProductSummary } from "../lib/productMap";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LifecycleView } from "./LifecycleView";
 import { ProductMapView } from "./ProductMapView";
 import { SpecChangesView } from "./SpecChangesView";
 import { TracesView } from "./TracesView";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 const JOURNEY_ORDER = ["onboarding", "daily-ops", "troubleshooting", "admin", "lifecycle"];
 
-const JOURNEY_LABELS: Record<string, string> = {
-  onboarding: "Onboarding",
-  "daily-ops": "Daily ops",
-  troubleshooting: "Troubleshooting",
-  admin: "Admin",
-  lifecycle: "Lifecycle",
+const JOURNEY_LABELS: Record<string, [string, string]> = {
+  onboarding: ["上手", "Onboarding"],
+  "daily-ops": ["日常", "Daily ops"],
+  troubleshooting: ["排障", "Troubleshooting"],
+  admin: ["管理", "Admin"],
+  lifecycle: ["生命周期", "Lifecycle"],
 };
 
 interface Props {
@@ -59,9 +64,9 @@ function layoutProductTasks(nodes: TaskNode[]): { nodes: Node[]; edges: Edge[] }
           padding: 8,
           fontSize: 10,
           borderRadius: 8,
-          border: "2px solid var(--accent)",
-          background: "var(--bg-secondary)",
-          color: "var(--text-primary)",
+          border: "2px solid var(--primary)",
+          background: "var(--sidebar)",
+          color: "var(--foreground)",
           whiteSpace: "pre-wrap",
         },
       });
@@ -95,14 +100,15 @@ function Products({ setPage }: { setPage: (p: Page) => void }) {
     <div className="page space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="page-title">{t("产品", "Products")}</h1>
-        <div className="segmented">
-          <button type="button" className={layout === "cards" ? "on" : ""} onClick={() => setLayout("cards")}>
-            {t("卡片", "Cards")}
-          </button>
-          <button type="button" className={layout === "table" ? "on" : ""} onClick={() => setLayout("table")}>
-            {t("表格", "Table")}
-          </button>
-        </div>
+        <Segmented
+          label={t("显示方式", "Layout")}
+          value={layout}
+          onChange={setLayout}
+          options={[
+            { value: "cards", label: t("卡片", "Cards") },
+            { value: "table", label: t("表格", "Table") },
+          ]}
+        />
       </div>
       {error && <div className="error-box">{error}</div>}
       {!data && !error && <div className="card"><Loading /></div>}
@@ -113,28 +119,28 @@ function Products({ setPage }: { setPage: (p: Page) => void }) {
             <button key={p.product} type="button" onClick={() => open(p.product)} className="card card-interactive flex flex-col items-stretch justify-start gap-2 p-4 text-left">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[15px] font-semibold">{p.name ?? p.product}</div>
-                  {p.name && <div className="font-mono text-[11.5px] text-[var(--text-muted)]">{p.product}</div>}
+                  <div className="text-base font-semibold">{p.name ?? p.product}</div>
+                  {p.name && <div className="font-mono text-xs text-muted-foreground">{p.product}</div>}
                 </div>
                 {!p.why && <VerdictBadge shown={p.verdict} current={p.current} />}
               </div>
               {p.why ? (
-                <p className="text-[12.5px] text-[var(--text-muted)]">{p.why}</p>
+                <p className="text-sm text-muted-foreground">{p.why}</p>
               ) : (
                 <>
-                  {p.summary && <p className="text-[13px] text-[var(--text-secondary)]">{p.summary}</p>}
+                  {p.summary && <p className="text-sm text-muted-foreground">{p.summary}</p>}
                   {p.capabilities.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {p.capabilities.map((c) => (
-                        <span key={c.name} className={c.promises ? "badge" : "badge badge-neutral"} title={t(`${c.promises} 条承诺`, `${c.promises} promise(s)`)}>
+                        <Badge key={c.name} variant={c.promises ? "outline" : "neutral"} title={t(`${c.promises} 条承诺`, `${c.promises} promise(s)`)}>
                           {c.name}
                           {!c.promises && t(" · 还没有承诺", " · nothing promised")}
-                        </span>
+                        </Badge>
                       ))}
                     </div>
                   )}
                   <CountsBar counts={p.counts} />
-                  <div className="text-[12px] text-[var(--text-muted)]">
+                  <div className="text-xs text-muted-foreground">
                     {t(`${p.promises} 条承诺 · ${p.rules} 条规则`, `${p.promises} promises · ${p.rules} rules`)}
                     {p.unclassified > 0 && t(` · ${p.unclassified} 条未归类`, ` · ${p.unclassified} unclassified`)}
                   </div>
@@ -146,8 +152,8 @@ function Products({ setPage }: { setPage: (p: Page) => void }) {
       )}
       {data && layout === "table" && (
         <div className="card overflow-x-auto">
-          <table className="w-full text-left text-[12.5px]">
-            <thead className="text-[11px] text-[var(--text-muted)]">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs text-muted-foreground">
               <tr>
                 {[t("产品", "Product"), t("能力", "Capabilities"), t("承诺", "Promises"), t("规则", "Rules"), t("结论", "Verdict"), t("子句", "Clauses")].map((h) => (
                   <th key={h} className="px-3 py-2 font-medium">
@@ -156,12 +162,12 @@ function Products({ setPage }: { setPage: (p: Page) => void }) {
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--border)]">
+            <tbody className="divide-y divide-border">
               {data.products.map((p) => (
                 <tr key={p.product} className="row-interactive cursor-pointer" onClick={() => open(p.product)}>
                   <td className="px-3 py-2">{p.name ?? p.product}</td>
                   {p.why ? (
-                    <td className="px-3 py-2 text-[var(--text-muted)]" colSpan={5}>
+                    <td className="px-3 py-2 text-muted-foreground" colSpan={5}>
                       {p.why}
                     </td>
                   ) : (
@@ -206,18 +212,18 @@ function Product({ setPage, product, tab = "map", taskId, rule }: Props & { prod
   return (
     <div className="page space-y-4" style={{ maxWidth: 1280 }}>
       <div>
-        <button type="button" className="btn btn-ghost px-0 text-[12.5px]" onClick={() => setPage({ kind: "products" })}>
+        <Button type="button" variant="ghost" size="sm" className="px-0 text-sm" onClick={() => setPage({ kind: "products" })}>
           ← {t("全部产品", "All products")}
-        </button>
+        </Button>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="page-title">{map?.name ?? product}</h1>
           {map && <VerdictBadge shown={map.verdict} current={!old} />}
         </div>
-        {map?.summary && <p className="text-[13.5px] text-[var(--text-secondary)]">{map.summary}</p>}
+        {map?.summary && <p className="text-sm text-muted-foreground">{map.summary}</p>}
         {map && (
           <div className="mt-2 max-w-2xl space-y-1">
             <CountsBar counts={map.counts} />
-            <p className="text-[12px] text-[var(--text-muted)]">
+            <p className="text-xs text-muted-foreground">
               {t("当前提交 ", "current commit ")}
               <span className="font-mono">{map.head.commit?.slice(0, 10) ?? "—"}</span>
               {map.head.dirty && t("（工作区有改动）", " (with changes)")} · {map.tool}
@@ -227,20 +233,22 @@ function Product({ setPage, product, tab = "map", taskId, rule }: Props & { prod
           </div>
         )}
         {map?.missing.map((m) => (
-          <p key={m.what} className="mt-1 text-[12px] text-[var(--accent-yellow)]">
+          <p key={m.what} className="mt-1 text-xs text-warning">
             {m.what === "product" ? t("看不到产品名称与摘要：", "No product name and summary: ") : t("看不到生命周期：", "No lifecycles: ")}
             {m.why}
           </p>
         ))}
         {map && map.errors.length > 0 && <div className="error-box mt-2">{map.errors.map((e) => `${e.file}: ${JSON.stringify(e.error)}`).join("; ")}</div>}
       </div>
-      <div className="tab-group w-fit">
-        {tabs.map((x) => (
-          <button key={x.id} type="button" onClick={() => go({ tab: x.id, rule: undefined, taskId: undefined })} className={`tab-btn ${tab === x.id ? "tab-btn-active" : ""}`}>
-            {x.label}
-          </button>
-        ))}
-      </div>
+      <Tabs value={tab} onValueChange={(v) => go({ tab: v as ProductTab, rule: undefined, taskId: undefined })}>
+        <TabsList>
+          {tabs.map((x) => (
+            <TabsTrigger key={x.id} value={x.id} className="px-3">
+              {x.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
       {error && (tab === "map" || tab === "states") && <div className="error-box">{error}</div>}
       {!map && !error && (tab === "map" || tab === "states") && <div className="card"><Loading /></div>}
       {tab === "map" && map && <ProductMapView map={map} selected={rule} onSelect={(id) => go({ rule: id })} setPage={setPage} />}
@@ -261,6 +269,7 @@ function Tasks({ product, taskId: selectedTaskId, onSelect: setSelectedTaskId, s
   const t = useT();
   const { data, error } = useLoad<{ nodes: TaskNode[] }>(`/v1/graph/tasks?product=${encodeURIComponent(product)}`);
   const [graph, setGraph] = useState(false);
+  const dark = useDark();
   const tasks = useMemo(() => data?.nodes ?? [], [data]);
   const journeyGroups = useMemo(() => groupByJourney(tasks), [tasks]);
   const flow = useMemo(() => layoutProductTasks(tasks), [tasks]);
@@ -268,11 +277,11 @@ function Tasks({ product, taskId: selectedTaskId, onSelect: setSelectedTaskId, s
   if (error) return <div className="error-box">{error}</div>;
   return (
     <>
-      <button type="button" className="btn btn-secondary" onClick={() => setGraph((v) => !v)}>
+      <Button type="button" variant="outline" size="sm" onClick={() => setGraph((v) => !v)}>
         {graph ? t("列表", "List") : t("依赖图", "Graph")}
-      </button>
+      </Button>
       {graph ? (
-        <div className="graph-panel h-[520px]">
+        <div className="card h-[520px] overflow-hidden">
           <ReactFlow
             nodes={flow.nodes}
             edges={flow.edges}
@@ -280,36 +289,35 @@ function Tasks({ product, taskId: selectedTaskId, onSelect: setSelectedTaskId, s
               setGraph(false);
               setSelectedTaskId(n.id);
             }}
+            colorMode={dark ? "dark" : "light"}
             fitView
             fitViewOptions={{ padding: 0.2 }}
             proOptions={{ hideAttribution: true }}
           >
             <Background color="var(--border)" gap={16} />
-            <Controls showInteractive={false} position="bottom-right" className="graph-flow-controls" />
+            <Controls showInteractive={false} position="bottom-right" />
           </ReactFlow>
         </div>
       ) : (
-        <div className="explorer-split min-h-0 flex-1">
-          <div className="master-panel">
-            <div className="master-panel-scroll space-y-3 p-2">
+        <div className="grid items-start gap-3 min-[900px]:grid-cols-[17rem_minmax(0,1fr)]">
+          <div className="card">
+            <div className="space-y-3 p-2">
               {sortedStages.map((stage) => (
-                <div key={stage} className="product-journey-card">
-                  <p className="section-label">
-                    {JOURNEY_LABELS[stage] ?? stage}
+                <div key={stage}>
+                  <p className="section-title px-2 pt-1">
+                    {t(...(JOURNEY_LABELS[stage] ?? [stage, stage]))}
                   </p>
                   {(journeyGroups.get(stage) ?? []).map((task) => (
                     <button
                       key={task.task_id}
                       type="button"
                       onClick={() => setSelectedTaskId(task.task_id)}
-                      className={`product-task-row ${
-                        selectedTaskId === task.task_id ? "product-task-row-active" : ""
-                      }`}
+                      className={`block w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted ${selectedTaskId === task.task_id ? "bg-primary/10" : ""}`}
                     >
-                      <span className="font-mono text-[11px] text-[#93c5fd]">
+                      <span className="font-mono text-xs text-primary">
                         {task.task_id}
                       </span>
-                      <span className="mt-0.5 line-clamp-2 block text-[var(--text-primary)]">
+                      <span className="mt-0.5 line-clamp-2 block text-foreground">
                         {task.title}
                       </span>
                     </button>
@@ -317,12 +325,12 @@ function Tasks({ product, taskId: selectedTaskId, onSelect: setSelectedTaskId, s
                 </div>
               ))}
               {tasks.length === 0 && (
-                <p className="empty-state">{t("这个产品还没有任务文档。", "No tasks in this product.")}</p>
+                <p className="empty">{t("这个产品还没有任务文档。", "No tasks in this product.")}</p>
               )}
             </div>
           </div>
-          <div className="detail-panel">
-            <div className="detail-panel-scroll">
+          <div className="card min-w-0">
+            <div className="p-4">
               {selectedTaskId ? (
                 <TaskDetailPanel
                   product={product}
@@ -331,10 +339,10 @@ function Tasks({ product, taskId: selectedTaskId, onSelect: setSelectedTaskId, s
                 />
               ) : (
                 <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
-                  <p className="text-[13px] font-medium text-[var(--text-secondary)]">
+                  <p className="text-sm font-medium text-muted-foreground">
                     {t("选择任务查看详情", "Pick a task")}
                   </p>
-                  <p className="max-w-xs text-[12px] text-[var(--text-muted)]">
+                  <p className="max-w-xs text-xs text-muted-foreground">
                     {t("左侧按旅程阶段分组。", "Grouped by journey stage.")}
                   </p>
                 </div>

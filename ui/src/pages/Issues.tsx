@@ -5,11 +5,17 @@ import type { Page } from "../app/router";
 import { getIssue, useRefresh, type IssueInfo } from "../hooks/useApi";
 import { useLoad } from "../hooks/useLoad";
 import { Loading } from "../components/Loading";
+import { StatusDot } from "../components/StatusBadge";
 import { IssueTypeBadge } from "../components/IssueTypeBadge";
 import { getLinkedTaskIds } from "../lib/issueListUtils";
 import { useLocale } from "../i18n/LocaleContext";
 import { issueStatusLabel } from "../lib/issueLabels";
+import { Segmented } from "../components/Segmented";
 import { useT } from "../i18n/t";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Badge } from "@/components/ui/badge";
 
 interface Props {
   selectedKey?: string;
@@ -95,42 +101,48 @@ export function Issues({ selectedKey, navigate, onCreateIssue }: Props) {
   ];
 
   return (
-    <div className={`issues-layout ${selectedKey ? "issues-layout-peek" : ""}`}>
+    <div className={`h-full ${selectedKey ? "grid grid-cols-[minmax(0,1fr)_26rem] *:overflow-y-auto max-[820px]:grid-cols-1 max-[820px]:[&>div]:hidden" : "overflow-y-auto"}`}>
       <div className="flex min-w-0 flex-col">
-        <div className="sticky top-0 z-10 border-b border-[var(--border)] bg-[var(--bg-primary)] px-6 pb-3 pt-5">
+        <div className="sticky top-0 z-10 border-b bg-background px-6 pb-3 pt-5">
           <div className="flex items-center gap-3">
             <h1 className="page-title">Issues</h1>
-            <button type="button" className="btn btn-primary ml-auto" onClick={onCreateIssue} title="c">
+            <Button type="button" size="sm" className="ml-auto" onClick={onCreateIssue} title="c">
               <Plus className="h-4 w-4" /> {t("新建", "New")}
-            </button>
+            </Button>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <div className="segmented">
-              {tabs.map(([k, label]) => (
-                <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
-                  {label} {issues && <span className="ml-1 tabular-nums text-[var(--text-muted)]">{counts[k]}</span>}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label={t("状态", "Status")}
+              value={tab}
+              onChange={setTab}
+              options={tabs.map(([value, label]) => ({
+                value,
+                label: (
+                  <>
+                    {label} {issues && <span className="tabular-nums">{counts[value]}</span>}
+                  </>
+                ),
+              }))}
+            />
             <div className="relative ml-auto">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("搜索编号、标题、task…", "Search key, title, task…")} className="field field-search w-64" />
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("搜索编号、标题、task…", "Search key, title, task…")} className="w-64 pl-8" />
             </div>
-            <select value={type} onChange={(e) => setType(e.target.value)} className="field">
+            <NativeSelect value={type} onChange={(e) => setType(e.target.value)} >
               <option value="all">{t("全部类型", "All types")}</option>
               <option value="product">product</option>
               <option value="technical">technical</option>
               <option value="bug">bug</option>
               <option value="idea">idea</option>
-            </select>
-            <select value={product} onChange={(e) => setProduct(e.target.value)} className="field">
+            </NativeSelect>
+            <NativeSelect value={product} onChange={(e) => setProduct(e.target.value)} >
               <option value="all">{t("全部产品", "All products")}</option>
               {products.map((p) => (
                 <option key={p} value={p}>
                   {p}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         </div>
         <div className="px-3 py-2">
@@ -143,18 +155,18 @@ export function Issues({ selectedKey, navigate, onCreateIssue }: Props) {
               data-issue={i.key}
               type="button"
               onClick={() => select(i.key)}
-              className={`issue-row ${selectedKey === i.key ? "issue-row-on" : ""}`}
+              className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-muted ${selectedKey === i.key ? "bg-primary/10" : ""}`}
             >
-              <span className={`status-dot ${i.status === "in_progress" ? "status-dot-active" : i.status === "done" ? "status-dot-done" : ""}`} />
-              <span className="w-[4.5rem] shrink-0 font-mono text-[12px] text-[var(--text-secondary)]">{i.key}</span>
+              <StatusDot status={i.status === "in_progress" ? "active" : i.status === "done" ? "done" : "open"} />
+              <span className="w-[4.5rem] shrink-0 font-mono text-xs text-muted-foreground">{i.key}</span>
               <span className="min-w-0 flex-1 truncate">{i.title}</span>
               {i.topic && (
-                <span className="pill max-w-40 shrink-0" title={t(`议题：${i.topic.title}`, `Topic: ${i.topic.title}`)}>
+                <Badge variant="outline" className="max-w-40 shrink-0" title={t(`议题：${i.topic.title}`, `Topic: ${i.topic.title}`)}>
                   <Layers className="h-3 w-3 shrink-0" /> <span className="truncate">{i.topic.title}</span>
-                </span>
+                </Badge>
               )}
-              <span className="hidden shrink-0 text-[11.5px] text-[var(--text-muted)] lg:inline">{i.pipeline ?? "—"}</span>
-              <span className="hidden w-24 shrink-0 truncate text-right text-[11.5px] text-[var(--text-muted)] md:inline">{i.product_id}</span>
+              <span className="hidden shrink-0 text-xs text-muted-foreground lg:inline">{i.pipeline ?? "—"}</span>
+              <span className="hidden w-24 shrink-0 truncate text-right text-xs text-muted-foreground md:inline">{i.product_id}</span>
               <IssueTypeBadge type={i.issue_type} />
             </button>
           ))}
@@ -181,40 +193,40 @@ function IssuePeek({ issueKey, navigate, onClose }: { issueKey: string; navigate
   useEffect(load, [load]);
   useRefresh(load);
   return (
-    <aside className="peek">
-      <div className="flex items-center gap-2 border-b border-[var(--border)] px-5 py-3">
-        <span className="font-mono text-[12px] text-[var(--text-secondary)]">{issueKey}</span>
-        <button type="button" className="icon-btn ml-auto" onClick={onClose} aria-label="Close" title="esc">
+    <aside className="border-l bg-card">
+      <div className="flex items-center gap-2 border-b px-5 py-3">
+        <span className="font-mono text-xs text-muted-foreground">{issueKey}</span>
+        <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" onClick={onClose} aria-label={t("关闭", "Close")} title="esc">
           <X className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
       {error && <div className="error-box m-5">{error}</div>}
       {!issue && !error && <Loading />}
       {issue && (
         <div className="space-y-5 px-5 py-4">
           <div>
-            <h2 className="text-[17px] font-semibold leading-snug">{issue.title}</h2>
+            <h2 className="text-lg font-semibold leading-snug">{issue.title}</h2>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <IssueTypeBadge type={issue.issue_type} />
-              <span className="pill">{issueStatusLabel(issue.status, m)}</span>
-              <span className="pill">{issue.product_id}</span>
-              {issue.pipeline && <span className="pill">{issue.pipeline}</span>}
-              <span className="pill">{issue.priority}</span>
+              <Badge variant="outline">{issueStatusLabel(issue.status, m)}</Badge>
+              <Badge variant="outline">{issue.product_id}</Badge>
+              {issue.pipeline && <Badge variant="outline">{issue.pipeline}</Badge>}
+              <Badge variant="outline">{issue.priority}</Badge>
             </div>
           </div>
           {(issue.topic || issue.depends_on.length > 0) && (
-            <section className="space-y-1 text-[13px]">
+            <section className="space-y-1 text-sm">
               {issue.topic && (
                 <p>
-                  <span className="text-[var(--text-muted)]">{t("议题：", "Topic: ")}</span>
-                  <button type="button" className="text-[var(--accent)] hover:underline" onClick={() => navigate({ kind: "topics", topic: issue.topic?.id })}>
+                  <span className="text-muted-foreground">{t("议题：", "Topic: ")}</span>
+                  <button type="button" className="text-primary hover:underline" onClick={() => navigate({ kind: "topics", topic: issue.topic?.id })}>
                     {issue.topic.title}
                   </button>
                 </p>
               )}
               {issue.depends_on.length > 0 && (
                 <p className="flex flex-wrap gap-2">
-                  <span className="text-[var(--text-muted)]">{t("要等：", "Waits for: ")}</span>
+                  <span className="text-muted-foreground">{t("要等：", "Waits for: ")}</span>
                   {issue.depends_on.map((k) => (
                     <button key={k} type="button" className="link-key" onClick={() => navigate({ kind: "issues", selectedKey: k })}>
                       {k}
@@ -224,7 +236,7 @@ function IssuePeek({ issueKey, navigate, onClose }: { issueKey: string; navigate
               )}
             </section>
           )}
-          {issue.description && <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[var(--text-secondary)]">{issue.description}</p>}
+          {issue.description && <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{issue.description}</p>}
           {issue.task_links.length > 0 && (
             <section>
               <h3 className="section-title">Tasks</h3>
@@ -237,8 +249,8 @@ function IssuePeek({ issueKey, navigate, onClose }: { issueKey: string; navigate
                     onClick={() => l.task_id && navigate({ kind: "task", product: issue.product_id, taskId: l.task_id })}
                     className="menu-item w-full"
                   >
-                    <span className="font-mono text-[12px]">{l.task_id ?? "—"}</span>
-                    <span className="min-w-0 flex-1 truncate text-left text-[12.5px] text-[var(--text-secondary)]">{l.proposed_title ?? l.role}</span>
+                    <span className="font-mono text-xs">{l.task_id ?? "—"}</span>
+                    <span className="min-w-0 flex-1 truncate text-left text-sm text-muted-foreground">{l.proposed_title ?? l.role}</span>
                   </button>
                 ))}
               </div>
@@ -247,16 +259,16 @@ function IssuePeek({ issueKey, navigate, onClose }: { issueKey: string; navigate
           <section>
             <h3 className="section-title">Runs</h3>
             {issue.run_ids.length === 0 ? (
-              <div className="text-[12.5px] text-[var(--text-muted)]">
+              <div className="text-sm text-muted-foreground">
                 {t("还没有 run；由 agent 执行 popsicle issue start", "No run yet; an agent starts it with popsicle issue start")} {issue.key}
               </div>
             ) : (
               <div className="space-y-1">
                 {[...issue.run_ids].reverse().map((r) => (
                   <button key={r} type="button" onClick={() => navigate({ kind: "pipeline", runId: r })} className="menu-item w-full">
-                    <span className={`status-dot ${r === issue.active_run_id ? "status-dot-active" : "status-dot-done"}`} />
-                    <span className="min-w-0 flex-1 truncate text-left font-mono text-[12px]">{r}</span>
-                    <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    <StatusDot status={r === issue.active_run_id ? "active" : "done"} />
+                    <span className="min-w-0 flex-1 truncate text-left font-mono text-xs">{r}</span>
+                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
                   </button>
                 ))}
               </div>
