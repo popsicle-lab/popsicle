@@ -15,10 +15,10 @@
 - `popsicle init` / `doctor`：准备 workspace 并校验二进制/工作区来源。
 - `popsicle issue` / `pipeline`：完整生命周期（create/list/show/start/**close** · status/next/stage complete）；issue 类型默认管线全部 bundled（含最小 `fix-regression` 模板，ADR-012）；`--tasks` 关联 task、`--scope` 声明写入范围（ADR-036）；`stage complete` 还核对技能声明的落盘产物（`lands_at`，PDR 写进 `decisions/pdr/`、RFC 写进 `proposals/`、ADR 写进 `decisions/adr/`，须由本 run 写入，PDR-014）；检查声明 `reuse: same-commit` 时沿用同一提交、等价环境里已通过的结果并写明来源，`--no-reuse` 强制重跑（PDR-015、PDR-017）。
 - **工作流画像**（`workflow.profile` in `project.yaml`）：`daily-dev` / `migration` / `pm-spec-only` / `opc-full` 切换默认 pipeline 与审批模式（ADR-022）。
-- **网页 UI**（`popsicle ui`，PDR-009 / ADR-041 / PDR-029）：首页是 agent 控制台（接下来做什么；待我处理：待审批、门禁失败、需要 rebase、认领过期；各会话实时动态）；Runs 阶段时间线；Issues 列表与侧边预览；规约（task / intent / 决策）；⌘K 命令面板；workspace 切换器自动列出本机全部 workspace。网页里监控与审批，审批与 CLI `--confirm` 同一命令。
+- **网页 UI**（`popsicle ui`，PDR-009 / ADR-041 / PDR-029 / PDR-031）：首页是项目总览（待我处理、进行中与阶段、接下来做什么；构建机、主干、最近一次验收、会话与动态）；Issues 分组列表与看板；Runs 阶段进度；规格按目录阅读，可搜索、可打开来源决策；机器与队列用表格比较，直接读日志；⌘K 跳转与搜索；浅色与深色；workspace 切换器自动列出本机全部 workspace。网页里监控与审批，审批与 CLI `--confirm` 同一命令。
 - `popsicle machine`：登记本机，让多个项目关联同一台机器；查看资源、管理状态与能否接单的全部原因；暂停 / 恢复 / 停用（PDR-016）。
 - `popsicle product changes`：把规格改了什么写成可放进 PR 的文字；门禁记录写明验收子句通过、未触发、待人工、没有证据各多少（PDR-018）。
-- `popsicle queue`：检查在后台按固定提交执行，断开会话不停；查看等待原因、取消、重试（PDR-020）。
+- `popsicle queue`：检查在后台按固定提交执行，断开会话不停；查看等待原因、取消、重试（PDR-020）；清单写明没列出多少，`queue log` 读日志（PDR-031）。
 - `popsicle pack` / `pipeline read` / `issue edit`：技能包统一安装与选择、run 锁定版本；工作单直接给当前步骤正文；更正 issue（PDR-021）。
 - `popsicle next` / `topic` / `issue depend` / `worktree`：现在做什么、几个 issue 一次交付与合验、先后、目录写入权（PDR-023）；议题存在状态库里，没关闭就能追加 issue，只有一个 worktree（PDR-030）。
 - `popsicle product map`：产品承诺了什么、哪些验过；网页同一份数据，另有议题、机器与队列、技能包、规格变更页面（PDR-024）。

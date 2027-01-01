@@ -10,7 +10,7 @@ the results for review. Use your own agent or work directly in the CLI. No model
 
 [Quickstart](#quickstart) · [What gets checked](#what-gets-checked) · [Web UI](docs/web-ui.md) · [Choose a workflow](#choose-a-workflow) · [CLI reference](intent-coder/guides/commands.md)
 
-![Popsicle home page of a sample shop: a question waits for a decision, three issues are in progress, and two sessions are active](docs/images/en/home.png)
+![Popsicle home page of a sample shop: a question waits for a decision, five issues are under way, and one check is queued on the build machine](docs/images/en/home.png)
 
 **Should an empty CSV have a header?** A rewritten exporter exits successfully on a day with no orders,
 but writes zero bytes. The importer needs exactly one line: `order_id,total`.
@@ -129,7 +129,7 @@ earlier run doesn't count. Follow that behavior from request to regression test:
 ### See what is promised, and what was tested
 
 The product page reads your requirements and the recorded results. Each rule shows whether it **holds**,
-is **violated**, is **unproven**, or has **no evidence**. Results from another commit are marked as such.
+is **violated**, is **unproven**, or has **no evidence**. If results are from another commit, the page says so.
 
 ![Product page of the sample shop: most rules hold, one guardrail is unproven, and the Refund capability has nothing promised yet](docs/images/en/product-map.png)
 
