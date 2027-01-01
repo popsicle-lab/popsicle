@@ -1,5 +1,6 @@
 //! Thin IO shell for the `cli-ux` slice (ADR-007 / ADR-009 Phase 1).
 
+pub mod board;
 pub mod cache;
 pub mod check_cli;
 pub mod check_reuse;

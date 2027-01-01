@@ -430,6 +430,61 @@ pub fn complete(m: &mut Member) -> Outcome {
     Ok(())
 }
 
+pub use cli_ux::board::Column;
+
+#[derive(Debug, Clone)]
+pub struct IssueFacts {
+    pub closed: bool,
+    pub needs_person: bool,
+    pub awaiting_joint: bool,
+    pub unmet: i64,
+    pub started: bool,
+    pub column: Column,
+}
+
+/// An issue of which all this is true.
+fn with_facts(i: &IssueFacts) -> Result<(World, String), Rejected> {
+    let mut w = World::new();
+    let unmet = u32::try_from(i.unmet)?.min(3);
+    let (key, other) = (w.issue(), w.issue());
+    if i.awaiting_joint {
+        // Every stage is done, and the other member has not come yet.
+        w.topic(&[key.clone(), other])?;
+        let (run, dir) = w.start(&key)?;
+        assert!(finish(&dir, &run).is_err());
+    } else if i.started {
+        w.start(&key)?;
+    }
+    // It may turn out only later that it has to wait.
+    for _ in 0..unmet {
+        let on = w.issue();
+        topics::depend(&mut w.store, &key, std::slice::from_ref(&on))?;
+    }
+    if i.needs_person {
+        // Not the first one the question is about.
+        let first = w.issue();
+        let question = cli_ux::decisions::Question {
+            question: "Which one?".into(),
+            options: vec!["a".into(), "b".into()],
+            issues: vec![first, key.clone()],
+            ..Default::default()
+        };
+        cli_ux::decisions::ask(&w.store, &question, None)?;
+    }
+    if i.closed {
+        w.close(&key);
+    }
+    Ok((w, key))
+}
+
+pub fn place(i: &mut IssueFacts) -> Outcome {
+    let (w, key) = with_facts(i)?;
+    let placed = cli_ux::board::place(&w.store)?;
+    assert_eq!(placed.len(), w.store.list_issues()?.len());
+    i.column = placed[&key];
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -498,5 +553,50 @@ mod tests {
             assert!(verify(&mut j).is_err() && !j.verified, "{j:?}");
             assert_eq!(j.executions, 0);
         }
+    }
+
+    #[test]
+    fn an_issue_is_in_the_first_column_that_fits() {
+        // closed, needs a person, awaits the joint acceptance, unmet, started
+        for (facts, column) in [
+            ((true, true, false, 2, false), Column::Done),
+            ((false, true, true, 1, true), Column::NeedsPerson),
+            ((false, true, false, 0, false), Column::NeedsPerson),
+            ((false, false, true, 1, true), Column::AwaitingJoint),
+            ((false, false, false, 1, true), Column::UnderWay),
+            ((false, false, false, 2, false), Column::Waiting),
+            ((false, false, false, 0, false), Column::Ready),
+        ] {
+            let (closed, needs_person, awaiting_joint, unmet, started) = facts;
+            let mut i = IssueFacts {
+                closed,
+                needs_person,
+                awaiting_joint,
+                unmet,
+                started,
+                column: Column::Done,
+            };
+            place(&mut i).expect("placed");
+            assert_eq!(i.column, column, "{i:?}");
+        }
+    }
+
+    /// What the home page lists is in that column, and the other way round.
+    #[test]
+    fn the_board_and_the_inbox_agree() {
+        let facts = IssueFacts {
+            closed: false,
+            needs_person: true,
+            awaiting_joint: false,
+            unmet: 0,
+            started: true,
+            column: Column::Ready,
+        };
+        let (w, key) = with_facts(&facts).expect("world");
+        let placed = cli_ux::board::place(&w.store).expect("placed");
+        for item in w.store.inbox().expect("inbox") {
+            assert_eq!(placed[&item.issue_key], Column::NeedsPerson, "{item:?}");
+        }
+        assert_eq!(placed[&key], Column::NeedsPerson);
     }
 }
