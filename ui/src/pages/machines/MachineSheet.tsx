@@ -191,7 +191,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 function Row({ label, share, value, short = false }: { label: string; share: number | null; value: string; short?: boolean }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="w-12 shrink-0 text-muted-foreground">{label}</span>
+      <span className="w-16 shrink-0 text-muted-foreground">{label}</span>
       <Meter share={share} tone={short ? "destructive" : "primary"} label={`${label} ${value}`} className="flex-1" />
       <span className="w-44 shrink-0 text-right tabular-nums">{value}</span>
     </div>
@@ -201,7 +201,7 @@ function Row({ label, share, value, short = false }: { label: string; share: num
 function Tags({ label, list, none }: { label: string; list: string[]; none: string }) {
   return (
     <div className="flex gap-3">
-      <span className="w-12 shrink-0 text-muted-foreground">{label}</span>
+      <span className="w-16 shrink-0 text-muted-foreground">{label}</span>
       <span className="flex flex-wrap gap-1.5">
         {list.length === 0 && <span className="text-muted-foreground">{none}</span>}
         {list.map((x) => (

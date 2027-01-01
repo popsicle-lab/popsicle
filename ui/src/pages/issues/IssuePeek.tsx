@@ -16,15 +16,17 @@ interface Props {
   issueKey: string;
   issue?: IssueInfo;
   run?: ActiveRun;
+  /** Why `next` does not offer it. */
+  held?: string;
   /** Over the page, where there is no room beside it. */
   over: boolean;
   navigate: Navigate;
   onClose: () => void;
 }
 
-export function IssuePeek({ issueKey, issue, run, over, navigate, onClose }: Props) {
+export function IssuePeek({ issueKey, issue, run, held, over, navigate, onClose }: Props) {
   const t = useT();
-  const body = issue ? <Detail issue={issue} run={run} navigate={navigate} /> : <p className="empty">{t(`没有 ${issueKey} 这个 issue。`, `There is no issue ${issueKey}.`)}</p>;
+  const body = issue ? <Detail issue={issue} run={run} held={held} navigate={navigate} /> : <p className="empty">{t(`没有 ${issueKey} 这个 issue。`, `There is no issue ${issueKey}.`)}</p>;
   if (over) {
     return (
       <Sheet open onOpenChange={(open) => !open && onClose()}>
@@ -48,7 +50,7 @@ export function IssuePeek({ issueKey, issue, run, over, navigate, onClose }: Pro
   );
 }
 
-function Detail({ issue, run, navigate }: { issue: IssueInfo; run?: ActiveRun; navigate: Navigate }) {
+function Detail({ issue, run, held, navigate }: { issue: IssueInfo; run?: ActiveRun; held?: string; navigate: Navigate }) {
   const t = useT();
   const column = columnOf(issue);
   const toIssue = (key: string) => (
@@ -80,7 +82,8 @@ function Detail({ issue, run, navigate }: { issue: IssueInfo; run?: ActiveRun; n
           {run.last_note && <span className="line-clamp-3 text-xs text-muted-foreground">{run.last_note}</span>}
         </button>
       )}
-      {column === "ready" && <CopyCommand command={issue.run_ids.length > 0 ? `popsicle issue close ${issue.key}` : `popsicle issue start ${issue.key}`} />}
+      {held && (column === "ready" || column === "waiting") && <p className="note wrap-anywhere">{held}</p>}
+      {column === "ready" && !held && <CopyCommand command={issue.run_ids.length > 0 ? `popsicle issue close ${issue.key}` : `popsicle issue start ${issue.key}`} />}
 
       <dl className="grid grid-cols-[5rem_1fr] gap-x-3 gap-y-1.5 text-sm">
         <Line name={t("产品", "Product")}>{issue.product_id}</Line>

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 const LATELY = 10;
 
 /** A place for each issue, as the engine sees it; nothing to drag, for the engine moves them (PDR-031). */
-export function Board({ issues, runs, onOpen }: { issues: IssueInfo[]; runs: Map<string, ActiveRun>; onOpen: (key: string) => void }) {
+export function Board({ issues, runs, held, onOpen }: { issues: IssueInfo[]; runs: Map<string, ActiveRun>; held: Map<string, string>; onOpen: (key: string) => void }) {
   const t = useT();
   const [all, setAll] = useState(false);
   return (
@@ -31,7 +31,7 @@ export function Board({ issues, runs, onOpen }: { issues: IssueInfo[]; runs: Map
                     <IssueTypeBadge type={i.issue_type} />
                   </span>
                   <span className="line-clamp-3 text-sm">{i.title}</span>
-                  <span className="block text-xs text-muted-foreground empty:hidden">{c !== "done" && <Whereabouts issue={i} run={runs.get(i.key)} />}</span>
+                  <span className="block text-xs text-muted-foreground empty:hidden">{c !== "done" && <Whereabouts issue={i} run={runs.get(i.key)} held={held.get(i.key)} />}</span>
                   {i.topic && (
                     <span className="flex items-center gap-1 text-xs text-muted-foreground">
                       <Layers aria-hidden className="size-3.5 shrink-0" /> <span className="truncate">{i.topic.title}</span>

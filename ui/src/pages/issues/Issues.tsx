@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronRight, Plus, Search } from "lucide-react";
 import type { Navigate, Page } from "../../app/router";
 import { Loading } from "../../components/Loading";
+import type { Next } from "../../components/NextWork";
 import { Segmented } from "../../components/Segmented";
 import type { IssueInfo } from "../../hooks/useApi";
 import { useLoad } from "../../hooks/useLoad";
 import { useLocale } from "../../i18n/LocaleContext";
 import { useT } from "../../i18n/t";
 import { issueTypeLabel } from "../../lib/issueLabels";
+import { reasonText } from "../../lib/reason";
 import { columnOf, columnWords, keyNumber, URGENCY, useWork, type ActiveRun } from "../../lib/work";
 import { Board } from "./Board";
 import { IssuePeek } from "./IssuePeek";
@@ -38,12 +40,14 @@ export function Issues({ page, navigate, onCreateIssue }: { page: At; navigate: 
   const { m } = useLocale();
   const { data, error } = useLoad<{ issues: IssueInfo[] }>("/v1/views/issues");
   const work = useWork();
+  const next = useLoad<{ next_work: Next }>("/v1/next");
   const issues = data?.issues;
   const selected = page.selectedKey;
   const go = useCallback((change: Partial<At>, replace = true) => navigate({ ...page, ...change }, replace), [navigate, page]);
   const select = useCallback((key?: string) => go({ selectedKey: key }, !!key && !!page.selectedKey), [go, page.selectedKey]);
 
   const runs = useMemo(() => new Map(work.data?.active_runs.map((r): [string, ActiveRun] => [r.issue_key, r])), [work.data]);
+  const held = useMemo(() => new Map(next.data?.next_work.waiting?.map((w): [string, string] => [w.issue, reasonText(t, w.reason, w.why)])), [next.data, t]);
   const products = useMemo(() => [...new Set(issues?.map((i) => i.product_id))].sort(), [issues]);
   const open = issues?.filter((i) => i.status !== "done").length ?? 0;
   const board = page.view === "board";
@@ -193,7 +197,7 @@ export function Issues({ page, navigate, onCreateIssue }: { page: At; navigate: 
         </header>
         {error && <div className="error-box m-6">{error}</div>}
         {!issues && !error && <Loading rows={10} />}
-        {issues && board && <Board issues={groups.flatMap((g) => g.issues)} runs={runs} onOpen={(key) => select(key)} />}
+        {issues && board && <Board issues={groups.flatMap((g) => g.issues)} runs={runs} held={held} onOpen={(key) => select(key)} />}
         {issues && !board && (
           <div className="@container px-5 py-3 max-[820px]:px-1">
             {count === 0 && <div className="empty">{narrowed ? t("没有符合的 issue。换个词，或放宽筛选。", "No issue matches. Try another word or fewer filters.") : t("这里还没有 issue。按 c 新建一个。", "No issues here. Press c to create one.")}</div>}
@@ -208,13 +212,13 @@ export function Issues({ page, navigate, onCreateIssue }: { page: At; navigate: 
                     </button>
                   </h2>
                 )}
-                {!closed[g.id] && g.issues.map((i) => <IssueRow key={i.key} issue={i} run={runs.get(i.key)} on={i.key === selected} grouped={page.group ?? "status"} onOpen={() => select(i.key)} />)}
+                {!closed[g.id] && g.issues.map((i) => <IssueRow key={i.key} issue={i} run={runs.get(i.key)} held={held.get(i.key)} on={i.key === selected} grouped={page.group ?? "status"} onOpen={() => select(i.key)} />)}
               </section>
             ))}
           </div>
         )}
       </div>
-      {selected && issues && <IssuePeek key={selected} issueKey={selected} issue={picked} run={runs.get(selected)} over={board} navigate={navigate} onClose={() => select(undefined)} />}
+      {selected && issues && <IssuePeek key={selected} issueKey={selected} issue={picked} run={runs.get(selected)} held={held.get(selected)} over={board} navigate={navigate} onClose={() => select(undefined)} />}
     </div>
   );
 }
