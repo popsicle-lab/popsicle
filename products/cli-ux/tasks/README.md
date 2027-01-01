@@ -1,6 +1,6 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 更新 T-CU-0002 / T-CU-0040 / T-CU-0041（PDR-030，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
+> **Status**: 新增 T-CU-0056 / T-CU-0057 / T-CU-0058（PDR-031，规格已定）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
 > **Last-Updated**: 2027-01-01
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。
@@ -8,9 +8,9 @@
 | 旅程阶段 | 任务数 | 已实施 | 健康度 |
 |---|---|---|---|
 | `onboarding/` | 6 | 6 | 🟡 T-CU-0020 spec-ready |
-| `daily-ops/` | 31 | 7 | 🟡 T-CU-0019/0021 spec-ready |
+| `daily-ops/` | 33 | 7 | 🟡 T-CU-0019/0021 spec-ready |
 | `troubleshooting/` | 5 | 1 | 🟢 implemented |
-| `admin/` | 8 | 3 | 🟢 implemented |
+| `admin/` | 9 | 3 | 🟢 implemented |
 | `lifecycle/` | 3 | 3 | 🟢 implemented |
 
 ## Task 清单（PDR-001）
@@ -70,6 +70,9 @@
 | T-CU-0053 | admin | 看换了技能包版本之后有没有变化 | ComparePacks（metrics.intent） |
 | T-CU-0054 | troubleshooting | 把工具的问题整理给上游 | PrepareProblem（metrics.intent） |
 | T-CU-0055 | admin | 看 popsicle 在本机存了什么，清掉不用的 | CleanStored（team.intent） |
+| T-CU-0056 | admin | 看出哪台构建机忙、检查的日志说了什么 | ListJobs / ReadLog（queue.intent） |
+| T-CU-0057 | daily-ops | 按关键字找到规则，并读到它的来源 | FindInSpecs / OpenSource（map.intent） |
+| T-CU-0058 | daily-ops | 一眼看出各项工作走到哪一步 | PlaceIssue（topic.intent） |
 
 ## 命名约定
 

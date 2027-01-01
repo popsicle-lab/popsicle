@@ -4,7 +4,7 @@
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
 > **Last-Updated**: 2027-01-01
-> **Last-Decision-Ref**: PDR-030（PROJ-43 议题进状态库、随时追加 issue、一个议题一个 worktree）
+> **Last-Decision-Ref**: PDR-031（PROJ-48 机器与队列、规格阅读、项目总览三类页面）
 
 ## 一行用途
 
@@ -41,9 +41,9 @@
 > 5 个旅程阶段的入口（v0.2 任务图）。具体 task 文件由 prd-writer 写到 `tasks/<stage>/` 下。
 
 - [Onboarding](tasks/onboarding/) — 初始化、从 Release 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（6 task）
-- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**（31 task）
+- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**、**搜索规则并读来源**、**看板与总览**（33 task）
 - [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（5 task）
-- [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**、**查看与清理本机缓存**（8 task）
+- [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**、**查看与清理本机缓存**、**看机器负载与检查日志**（9 task）
 - [Lifecycle](tasks/lifecycle/) — 旧命令裁剪与迁出确认、自举 provenance、大增量 pipeline（3 task）
 
 详见 [`tasks/README.md`](tasks/README.md)。
@@ -56,11 +56,11 @@
 - [`intents/collaboration.intent`](intents/collaboration.intent) — 协作与多会话不变量 I1–I11（PDR-008 / ADR-033–039）
 - [`intents/machine.intent`](intents/machine.intent) — 机器登记、管理状态与项目使用（PDR-016 / ADR-044）
 - [`intents/artifacts.intent`](intents/artifacts.intent) — 读取 intent-lang 工件：验收结论与规格变更（PDR-018）
-- [`intents/queue.intent`](intents/queue.intent) — 后台检查任务、尝试与结果（PDR-020）
+- [`intents/queue.intent`](intents/queue.intent) — 后台检查任务、尝试与结果，队列清单与日志（PDR-020、PDR-031）
 - [`intents/pack.intent`](intents/pack.intent) — 技能包锁定、工作单下发、issue 更正（PDR-021）
 - [`intents/quality.intent`](intents/quality.intent) — 红灯、转绿与覆盖变化（PDR-022）
-- [`intents/topic.intent`](intents/topic.intent) — 议题、依赖、工作目录单写与合验（PDR-023）
-- [`intents/map.intent`](intents/map.intent) — 产品地图与规格变更的展示（PDR-024）
+- [`intents/topic.intent`](intents/topic.intent) — 议题、依赖、工作目录单写与合验，看板的列（PDR-023、PDR-031）
+- [`intents/map.intent`](intents/map.intent) — 产品地图、规格变更的展示，搜索与来源（PDR-024、PDR-031）
 - [`intents/external.intent`](intents/external.intent) — 主干观测、外部证据与合并建议（PDR-025）
 - [`intents/coordination.intent`](intents/coordination.intent) — 决定、事件、收尾与反例回放（PDR-026）
 - [`intents/metrics.intent`](intents/metrics.intent) — 研发度量、技能包对照与问题材料（PDR-027）

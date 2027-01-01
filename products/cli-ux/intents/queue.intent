@@ -1,6 +1,6 @@
 // Product: cli-ux
 // Domain: queue（后台检查任务与本机队列）
-// Source: PDR-020
+// Source: PDR-020、PDR-031
 
 enum AttemptState { NotStarted, Running, Passed, Failed, Interrupted, Canceled }
 
@@ -130,4 +130,69 @@ intent ProveWithJobResult(p: Proof) {
 example ProveWithJobResult "当前提交上的任务已通过" {
   given:  { p.jobPassed: true, p.sameCommit: true, p.sameConfiguration: true, p.worktreeClean: true, p.accepted: false }
   expect: { p.accepted': true }
+}
+
+type JobList {
+  open: Int              // 排队与在跑的任务数
+  finished: Int          // 已结束的任务数
+  asked: Int             // 最多要几个已结束的
+  listed: Int
+  more: Int              // 写明还有几个已结束的没列出
+}
+
+type LogRead {
+  known: Bool            // 队列里有这个任务的这次尝试
+  written: Bool          // 它已经写下日志
+  size: Int              // 日志的字节数
+  limit: Int             // 最多给多少字节
+  given: Int
+  cut: Bool              // 写明前面还有没给的
+}
+
+@capability("后台检查")
+goal "看得出队列里有什么、没列出多少，不离开页面就能读到日志" {
+  rationale: "列表悄悄截断会让人以为那就是全部；只给日志路径还要自己去终端打开；能按路径读又等于能读任何文件"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "排队与在跑的总是列全，没列出的结束任务有数目；日志给最后一段并写明是否截断；请求里没有路径"
+  realized_by: [ListJobs, ReadLog]
+}
+
+@source("PDR-031", section: "Decision 4")
+@tobe
+@doc("排队与在跑的总是列全；结束的给最近的，并写明还有多少没列出")
+intent ListJobs(l: JobList) {
+  modifies l.listed, l.more
+  require counted: l.open >= 0 && l.finished >= 0 && l.asked >= 0 else reject
+  ensure all: l.finished <= l.asked ==> l.listed' == l.open + l.finished
+  ensure latest: l.finished > l.asked ==> l.listed' == l.open + l.asked
+  ensure more: l.more' == l.open + l.finished - l.listed'
+}
+example ListJobs "三个在跑，二十八个结束，要十个" {
+  given:  { l.open: 3, l.finished: 28, l.asked: 10, l.listed: 0, l.more: 0 }
+  expect: { l.listed': 13, l.more': 18 }
+}
+example ListJobs "一共只结束了两个" {
+  given:  { l.open: 0, l.finished: 2, l.asked: 10, l.listed: 0, l.more: 5 }
+  expect: { l.listed': 2, l.more': 0 }
+}
+
+@source("PDR-031", section: "Decision 5 / Decision 6")
+@tobe
+@doc("给出一次尝试的日志的最后一段，并写明前面有没有没给的；只有队列自己写下的日志能读")
+intent ReadLog(r: LogRead) {
+  modifies r.given, r.cut
+  require known: r.known else reject
+  require written: r.written else reject
+  require sized: r.size >= 0 && r.limit > 0 else reject
+  ensure whole: r.size <= r.limit ==> r.given' == r.size
+  ensure tail: r.size > r.limit ==> r.given' == r.limit
+  ensure cut: r.cut' == (r.size > r.limit)
+}
+example ReadLog "日志比上限长" {
+  given:  { r.known: true, r.written: true, r.size: 500, r.limit: 200, r.given: 0, r.cut: false }
+  expect: { r.given': 200, r.cut': true }
+}
+example ReadLog "短日志整份给出" {
+  given:  { r.known: true, r.written: true, r.size: 80, r.limit: 200, r.given: 0, r.cut: true }
+  expect: { r.given': 80, r.cut': false }
 }

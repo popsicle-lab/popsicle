@@ -1,6 +1,6 @@
 // Product: cli-ux
 // Domain: map（产品地图与规格变更的展示）
-// Source: PDR-024
+// Source: PDR-024、PDR-031
 
 enum Finding { Holding, Violating, Undecided }
 enum Display { NoEvidence, Holds, Violated, Unproven }
@@ -107,4 +107,58 @@ intent GroupSpecChanges(c: ChangeList) {
 example GroupSpecChanges "一处前提变严，两处承诺增强" {
   given:  { c.refusing: 1, c.weaker: 0, c.stronger: 2, c.undetermined: 0, c.refusingShown: 0, c.weakerShown: 0, c.strongerShown: 0, c.undeterminedShown: 0 }
   expect: { c.refusingShown': 1, c.weakerShown': 0, c.strongerShown': 2, c.undeterminedShown': 0 }
+}
+
+type SpecSearch {
+  asked: Bool            // 关键字不是空的
+  matching: Int          // 名字、说明、子句或来源里有关键字的规则、承诺、任务与决策数
+  limit: Int
+  shown: Int
+  more: Int              // 写明还有几个没显示
+}
+
+type SourceRef {
+  records: Int           // 以这个编号开头的决策记录数
+  opened: Int
+}
+
+@capability("产品地图")
+goal "按关键字找得到规则，也读得到它为什么这样定" {
+  rationale: "规则多了靠翻目录找不到；来源只是一个编号时，还要自己去仓库里翻；悄悄截断的结果会让人以为没有这条规则"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "名字、说明、子句与来源里的词都能搜到，没显示完时有数目；来源编号能打开，对应几份就给几份"
+  realized_by: [FindInSpecs, OpenSource]
+}
+
+@source("PDR-031", section: "Decision 9")
+@tobe
+@doc("跨全部产品搜索规则、承诺、任务与决策；没显示完时写明还有多少")
+intent FindInSpecs(s: SpecSearch) {
+  modifies s.shown, s.more
+  require asked: s.asked else reject
+  require counted: s.matching >= 0 && s.limit > 0 else reject
+  ensure all: s.matching <= s.limit ==> s.shown' == s.matching
+  ensure first: s.matching > s.limit ==> s.shown' == s.limit
+  ensure more: s.more' == s.matching - s.shown'
+}
+example FindInSpecs "四十条匹配，只显示三十条" {
+  given:  { s.asked: true, s.matching: 40, s.limit: 30, s.shown: 0, s.more: 0 }
+  expect: { s.shown': 30, s.more': 10 }
+}
+example FindInSpecs "没有匹配" {
+  given:  { s.asked: true, s.matching: 0, s.limit: 30, s.shown: 4, s.more: 1 }
+  expect: { s.shown': 0, s.more': 0 }
+}
+
+@source("PDR-031", section: "Decision 10")
+@tobe
+@doc("来源编号对应的决策记录全部给出，不替人挑；一份都没有时拒绝")
+intent OpenSource(r: SourceRef) {
+  modifies r.opened
+  require there: r.records > 0 else reject
+  ensure every: r.opened' == r.records
+}
+example OpenSource "两份记录用了同一个编号" {
+  given:  { r.records: 2, r.opened: 0 }
+  expect: { r.opened': 2 }
 }

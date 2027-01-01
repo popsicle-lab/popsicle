@@ -5,6 +5,7 @@
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-29（feature-spec run 01MB4CE4B7R30QC6WJ2PK4N5JN）
 > **Supersedes**: 产品页现有的文本扫描与 intent 关系图（没有对应的决策记录）
+> **Partially-Superseded-By**: PDR-031（Decision 7 的默认卡片、Decision 10 的页面形态）
 > **Related**: PDR-018（规格变更）· PDR-019 / PDR-020（机器与队列）· PDR-021（技能包）· PDR-022（子句证据）· PDR-023（议题）· ADR-041（网页界面）
 
 ## Context
