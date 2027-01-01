@@ -6,6 +6,7 @@ pub mod check_cli;
 pub mod check_reuse;
 pub mod coordination_cli;
 pub mod decisions;
+pub mod delivery;
 pub mod events;
 pub mod exec;
 pub mod external;

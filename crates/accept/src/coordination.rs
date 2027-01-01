@@ -49,6 +49,8 @@ pub struct Review {
 pub struct Delivery {
     pub stages_done: bool,
     pub committed: bool,
+    pub verified: bool,
+    pub way: DeliveryPolicy,
     pub pushed: bool,
     pub merged: bool,
     pub undecided: i64,
@@ -226,6 +228,82 @@ pub fn count_review(r: &mut Review) -> Outcome {
     Ok(())
 }
 
+fn joint(verified: bool, before: bool) -> Joint {
+    match (verified, before) {
+        (true, _) => Joint::Applies {
+            commit: "h1".into(),
+        },
+        (false, true) => Joint::Before {
+            commit: "h0".into(),
+            status: "passed".into(),
+            commits: Some(1),
+            why: Vec::new(),
+        },
+        (false, false) => Joint::Never,
+    }
+}
+
+pub use cli_ux::delivery::{Joint, Phase};
+pub use cli_ux::project_config::DeliveryPolicy;
+
+#[derive(Debug, Clone)]
+pub struct DeliveryFacts {
+    pub stages_done: bool,
+    pub known: bool,
+    pub committed: bool,
+    pub verified: bool,
+    pub verified_before: bool,
+    pub way: DeliveryPolicy,
+    pub pushed: bool,
+    pub asked: bool,
+    pub has_pull: bool,
+    pub checks_passed: bool,
+    pub approved: bool,
+    pub merged: bool,
+    pub undecided: i64,
+    pub closed: bool,
+    pub phase: Phase,
+}
+
+pub fn place_delivery(f: &mut DeliveryFacts) -> Outcome {
+    let undecided = u32::try_from(f.undecided)?.min(3);
+    let checks = wrapup::Checks {
+        running: (!f.checks_passed)
+            .then(|| "ci".into())
+            .into_iter()
+            .collect(),
+        failed: Vec::new(),
+    };
+    let found = Pull {
+        state: if f.merged { "closed" } else { "open" }.into(),
+        merged: f.merged,
+        checks: Some(checks),
+        ..pull(&Review {
+            authenticated: true,
+            is_author: !f.approved,
+            on_current_head: true,
+            approves: true,
+            counted: false,
+        })
+    };
+    let seen = wrapup::Seen {
+        open_stages: Some((!f.stages_done).then(|| "s".into()).into_iter().collect()),
+        uncommitted: f.known.then_some(!f.committed),
+        unpushed: f.known.then_some(u64::from(!f.pushed)),
+        // One that is merged is there.
+        pull: f.asked.then(|| (f.has_pull || f.merged).then_some(found)),
+        may_merge: Some(true),
+        undecided: Some((0..undecided).map(|i| format!("d-{i}")).collect()),
+        review_required: true,
+        policy: f.way,
+        joint: joint(f.verified, f.verified_before),
+        since_merge: 0,
+        closed: f.closed,
+    };
+    f.phase = cli_ux::delivery::phase(&seen);
+    Ok(())
+}
+
 pub fn finish(d: &mut Delivery) -> Outcome {
     let undecided = u32::try_from(d.undecided)?.min(3);
     let pull = Pull {
@@ -250,6 +328,9 @@ pub fn finish(d: &mut Delivery) -> Outcome {
         may_merge: Some(true),
         undecided: Some((0..undecided).map(|i| format!("d-{i}")).collect()),
         review_required: true,
+        policy: d.way,
+        joint: joint(d.verified, true),
+        ..Default::default()
     };
     let items = wrapup::items(&seen);
     if items.is_empty() || items.iter().any(|i| i.answer != Answer::Good) {

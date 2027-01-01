@@ -180,3 +180,19 @@ read = "{self}.column"
 [ops.PlaceIssue]
 call = "accept::topic::place(&mut {i})"
 reject_signal = "err:accept::Rejected"
+
+[types.Remaining]
+construct = "accept::topic::Remaining { issues: {issues}, deliveries: {deliveries}, says_nothing: {saysNothing} }"
+
+[state."Remaining.issues"]
+read = "{self}.issues"
+
+[state."Remaining.deliveries"]
+read = "{self}.deliveries"
+
+[state."Remaining.saysNothing"]
+read = "{self}.says_nothing"
+
+[ops.AnswerNothingLeft]
+call = "accept::topic::nothing_left(&mut {r})"
+reject_signal = "err:accept::Rejected"

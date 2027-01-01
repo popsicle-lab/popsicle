@@ -75,14 +75,23 @@ read = "{self}.approves"
 [state."Review.counted"]
 read = "{self}.counted"
 
+[enums.Way]
+variant = "accept::coordination::DeliveryPolicy::{variant}"
+
 [types.Delivery]
-construct = "accept::coordination::Delivery { stages_done: {stagesDone}, committed: {committed}, pushed: {pushed}, merged: {merged}, undecided: {undecided}, reviewed: {reviewed}, finished: {finished} }"
+construct = "accept::coordination::Delivery { stages_done: {stagesDone}, committed: {committed}, verified: {verified}, way: {way}, pushed: {pushed}, merged: {merged}, undecided: {undecided}, reviewed: {reviewed}, finished: {finished} }"
 
 [state."Delivery.stagesDone"]
 read = "{self}.stages_done"
 
 [state."Delivery.committed"]
 read = "{self}.committed"
+
+[state."Delivery.verified"]
+read = "{self}.verified"
+
+[state."Delivery.way"]
+read = "{self}.way"
 
 [state."Delivery.pushed"]
 read = "{self}.pushed"
@@ -149,4 +158,59 @@ reject_signal = "err:accept::Rejected"
 
 [ops.AcceptTraces]
 call = "accept::coordination::accept_traces(&mut {t})"
+reject_signal = "err:accept::Rejected"
+
+[enums.Phase]
+variant = "accept::coordination::Phase::{variant}"
+
+[types.DeliveryFacts]
+construct = "accept::coordination::DeliveryFacts { stages_done: {stagesDone}, known: {known}, committed: {committed}, verified: {verified}, verified_before: {verifiedBefore}, way: {way}, pushed: {pushed}, asked: {asked}, has_pull: {hasPull}, checks_passed: {checksPassed}, approved: {approved}, merged: {merged}, undecided: {undecided}, closed: {closed}, phase: {phase} }"
+
+[state."DeliveryFacts.stagesDone"]
+read = "{self}.stages_done"
+
+[state."DeliveryFacts.known"]
+read = "{self}.known"
+
+[state."DeliveryFacts.committed"]
+read = "{self}.committed"
+
+[state."DeliveryFacts.verified"]
+read = "{self}.verified"
+
+[state."DeliveryFacts.verifiedBefore"]
+read = "{self}.verified_before"
+
+[state."DeliveryFacts.way"]
+read = "{self}.way"
+
+[state."DeliveryFacts.pushed"]
+read = "{self}.pushed"
+
+[state."DeliveryFacts.asked"]
+read = "{self}.asked"
+
+[state."DeliveryFacts.hasPull"]
+read = "{self}.has_pull"
+
+[state."DeliveryFacts.checksPassed"]
+read = "{self}.checks_passed"
+
+[state."DeliveryFacts.approved"]
+read = "{self}.approved"
+
+[state."DeliveryFacts.merged"]
+read = "{self}.merged"
+
+[state."DeliveryFacts.undecided"]
+read = "{self}.undecided"
+
+[state."DeliveryFacts.closed"]
+read = "{self}.closed"
+
+[state."DeliveryFacts.phase"]
+read = "{self}.phase"
+
+[ops.PlaceDelivery]
+call = "accept::coordination::place_delivery(&mut {f})"
 reject_signal = "err:accept::Rejected"

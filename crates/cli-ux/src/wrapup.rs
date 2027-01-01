@@ -4,11 +4,13 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use storage::{WorkspaceError, WorkspaceStore};
 
+use crate::delivery::Joint;
 use crate::github::{GitHub, Host};
+use crate::project_config::DeliveryPolicy;
 use crate::workspace::LocalWorkspace;
 use crate::{decisions, topics};
 
@@ -29,7 +31,7 @@ pub struct Item {
 }
 
 /// A review as the hosting service has it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Review {
     /// Login of a person the service authenticated; empty when it names none.
     pub by: String,
@@ -37,11 +39,25 @@ pub struct Review {
     pub commit: String,
 }
 
+/// The checks of a pull request's head that are not passed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Checks {
+    pub running: Vec<String>,
+    pub failed: Vec<String>,
+}
+
 /// The pull request of a delivery.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pull {
     pub url: String,
+    /// `open` or `closed`, merged ones are closed.
+    pub state: String,
     pub merged: bool,
+    pub draft: bool,
+    /// What GitHub says about merging it: `clean`, `dirty`, `blocked`, …
+    pub mergeable: String,
+    /// `None`: they could not be read.
+    pub checks: Option<Checks>,
     pub head: String,
     /// Logins of its author and of its commits' authors; empty for a commit
     /// whose author the service does not know.
@@ -61,6 +77,13 @@ pub struct Seen {
     pub may_merge: Option<bool>,
     pub undecided: Option<Vec<String>>,
     pub review_required: bool,
+    /// What the project calls delivered.
+    pub policy: DeliveryPolicy,
+    /// Of a topic: what its joint acceptance says about the commit it is at.
+    pub joint: Joint,
+    /// Commits after the head of the pull request that was merged.
+    pub since_merge: u64,
+    pub closed: bool,
 }
 
 /// Why the pull request has no independent review of its head. How many
@@ -230,7 +253,11 @@ pub(crate) fn read_pull(host: &dyn Host, number: u64) -> Result<Pull, WorkspaceE
     }
     Ok(Pull {
         url: text(&pr["html_url"]),
+        state: text(&pr["state"]),
         merged: pr["merged"] == true,
+        draft: pr["draft"] == true,
+        mergeable: text(&pr["mergeable_state"]),
+        checks: None,
         head: text(&pr["head"]["sha"]),
         authors,
         reviews: reviews.into_iter().map(|(_, r)| r).collect(),
@@ -373,6 +400,7 @@ pub fn look(store: &LocalWorkspace, target: &str) -> Result<Value, WorkspaceErro
         may_merge,
         undecided: Some(undecided),
         review_required: review_required(&ws.root),
+        ..Default::default()
     });
     let self_answered: Vec<String> = decisions::list(ws)?
         .into_iter()
@@ -436,7 +464,7 @@ mod tests {
             })),
             may_merge: None,
             undecided: Some(vec![]),
-            review_required: false,
+            ..Default::default()
         };
         let finished = |s: &Seen| items(s).iter().all(|i| i.answer == Answer::Good);
         assert!(finished(&known), "permission no longer matters once merged");

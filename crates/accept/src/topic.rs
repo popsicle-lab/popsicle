@@ -485,6 +485,29 @@ pub fn place(i: &mut IssueFacts) -> Outcome {
     Ok(())
 }
 
+#[derive(Debug, Clone)]
+pub struct Remaining {
+    pub issues: i64,
+    pub deliveries: i64,
+    pub says_nothing: bool,
+}
+
+pub fn nothing_left(r: &mut Remaining) -> Outcome {
+    let mut w = World::new();
+    let (issues, deliveries) = (u32::try_from(r.issues)?, u32::try_from(r.deliveries)?);
+    for _ in 0..deliveries.min(2) {
+        // Every member is closed; the topic is not.
+        let key = w.issue();
+        w.topic(std::slice::from_ref(&key))?;
+        w.close(&key);
+    }
+    for _ in 0..issues.min(2) {
+        w.issue();
+    }
+    r.says_nothing = next(&w.store, None, None)? == Next::None;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
