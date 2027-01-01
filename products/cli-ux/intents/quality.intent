@@ -1,12 +1,14 @@
 // Product: cli-ux
 // Domain: quality（红灯、转绿与覆盖变化）
-// Source: PDR-022
+// Source: PDR-022、PDR-033
 
 type RedProof {
   reports: Int           // 本次写出的验收报告数
   targets: Int           // 目标 intent 数
   targetsReported: Int   // 出现在报告里的目标 intent 数
-  violated: Int          // 被违反的目标子句数
+  violated: Int          // 观察到行为违反的目标子句数
+  broken: Int            // 没跑成的目标子句数：准备、绑定、调用、读状态或收尾出错
+  unexplained: Int       // 没过而来源不明的目标子句数：旧报告不写来源
   manualOnly: Bool       // 目标子句全部由绑定写明留给人工
   proven: Bool
 }
@@ -33,21 +35,54 @@ goal "看得到同一条规则先红后绿，覆盖变差时不能悄悄放行" 
   rationale: "环境出错也会红，删掉绑定也会让失败变少；总数看不出哪条规则真的被实现、哪条不再被验证"
   stakeholder: ["maintainer", "ai-coding-agent"]
   measure: "没有写出报告的红灯不通过；当初红的子句没转绿时验收失败；删除绑定后，对应子句列为不再成立"
-  realized_by: [ProveRed, ConfirmGreen, ReportCoverageChange, AcceptCoverage]
+  realized_by: [ReadClauseFailure, ProveRed, ConfirmGreen, ReportCoverageChange, AcceptCoverage]
 }
 
-@source("PDR-022", section: "Decision 3 / Decision 4")
+enum Origin { Violation, Error, Unattributed, NotTold, Unrecognized }
+enum Failure { Violated, Broken, Unexplained }
+
+type ClauseFailure {
+  origin: Origin         // 报告写的失败性质；NotTold 是旧报告没有这个键
+  supported: Bool        // 报告的版本认识
+  read: Failure
+}
+
+@source("PDR-033", section: "Decision 1 / Decision 6")
 @tobe
-@doc("红灯要有报告、目标全部在报告里，并且至少一条目标子句被违反；全部留给人工的除外")
+@doc("失败的子句按报告写的性质分三种；没写或不认识的是来源不明，不当成违反")
+intent ReadClauseFailure(c: ClauseFailure) {
+  modifies c.read
+  require known: c.supported else reject
+  ensure violated: c.origin == Violation ==> c.read' == Violated
+  ensure broken: (c.origin == Error || c.origin == Unattributed) ==> c.read' == Broken
+  ensure unexplained: (c.origin == NotTold || c.origin == Unrecognized) ==> c.read' == Unexplained
+}
+example ReadClauseFailure "准备数据时漏了一个字段" {
+  given:  { c.origin: Error, c.supported: true, c.read: Violated }
+  expect: { c.read': Broken }
+}
+example ReadClauseFailure "intent-lang 0.6.0 的报告只写 failed" {
+  given:  { c.origin: NotTold, c.supported: true, c.read: Violated }
+  expect: { c.read': Unexplained }
+}
+
+@source("PDR-033", section: "Decision 2")
+@tobe
+@doc("红灯要有报告、目标全部在报告里，并且至少一条目标子句观察到行为违反；没跑成与来源不明的不算；全部留给人工的除外")
 intent ProveRed(r: RedProof) {
   modifies r.proven
   require ran: r.reports > 0 else reject
   require complete: r.targets >= 0 && r.targetsReported == r.targets else reject
-  require shown: r.violated > 0 || r.manualOnly else reject
+  require counted: r.broken >= 0 && r.unexplained >= 0 else reject
+  require shown: r.violated > 0 || (r.manualOnly && r.broken + r.unexplained == 0) else reject
   ensure proven: r.proven' == true
 }
 example ProveRed "两个目标 intent，其中三条子句被违反" {
-  given:  { r.reports: 1, r.targets: 2, r.targetsReported: 2, r.violated: 3, r.manualOnly: false, r.proven: false }
+  given:  { r.reports: 1, r.targets: 2, r.targetsReported: 2, r.violated: 3, r.broken: 0, r.unexplained: 0, r.manualOnly: false, r.proven: false }
+  expect: { r.proven': true }
+}
+example ProveRed "PR 22 的红灯：两条违反，十九条没跑成" {
+  given:  { r.reports: 1, r.targets: 2, r.targetsReported: 2, r.violated: 2, r.broken: 19, r.unexplained: 0, r.manualOnly: false, r.proven: false }
   expect: { r.proven': true }
 }
 

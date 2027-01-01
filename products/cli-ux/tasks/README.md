@@ -52,7 +52,7 @@
 | T-CU-0035 | admin | 统一安装、选择和升级技能包 | LockPack / OpenLockedPack / RemovePack（pack.intent） |
 | T-CU-0036 | daily-ops | 照工作单做完当前这一步 | DeliverStep（pack.intent） |
 | T-CU-0037 | daily-ops | 更正一个 issue 写错的内容 | EditIssue（pack.intent） |
-| T-CU-0038 | daily-ops | 先看到验收变红，再看到同一条规则变绿 | ProveRed / ConfirmGreen（quality.intent） |
+| T-CU-0038 | daily-ops | 先看到验收变红，再看到同一条规则变绿 | ReadClauseFailure / ProveRed / ConfirmGreen（quality.intent） |
 | T-CU-0039 | daily-ops | 看出这次改动让哪些规则不再被验证 | ReportCoverageChange / AcceptCoverage（quality.intent） |
 | T-CU-0040 | daily-ops | 把几个 issue 合成一次交付 | TakeDirectory / DeliverFromDirectory（topic.intent） |
 | T-CU-0041 | daily-ops | 问现在该做哪个 | AddDependency / StartIssue / OfferNext / AnswerNothingLeft（topic.intent） |

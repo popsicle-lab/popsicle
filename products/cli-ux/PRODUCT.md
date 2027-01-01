@@ -58,7 +58,7 @@
 - [`intents/artifacts.intent`](intents/artifacts.intent) — 读取 intent-lang 工件：验收结论与规格变更（PDR-018）
 - [`intents/queue.intent`](intents/queue.intent) — 后台检查任务、尝试与结果，队列清单与日志（PDR-020、PDR-031）
 - [`intents/pack.intent`](intents/pack.intent) — 技能包锁定、工作单下发、issue 更正（PDR-021）
-- [`intents/quality.intent`](intents/quality.intent) — 红灯、转绿与覆盖变化（PDR-022）
+- [`intents/quality.intent`](intents/quality.intent) — 红灯、转绿与覆盖变化，失败的来源（PDR-022、PDR-033）
 - [`intents/topic.intent`](intents/topic.intent) — 议题、依赖、工作目录单写与合验，看板的列，没有剩余工作的含义（PDR-023、PDR-031、PDR-032）
 - [`intents/map.intent`](intents/map.intent) — 产品地图、规格变更的展示，搜索与来源，证据是否适用（PDR-024、PDR-031、PDR-032）
 - [`intents/external.intent`](intents/external.intent) — 主干观测、外部证据与合并建议（PDR-025）
@@ -101,6 +101,7 @@
 - PDR-027：研发度量——`popsicle metrics` 汇总执行、排队、首次通过、返工、不稳定、重复、沿用、分摊时间、合并未收尾与可能漏检，每个比率带分母；`metrics packs` 只比同类且样本够的；`popsicle problem` 写出脱敏材料，不发送（PROJ-35）。
 - PDR-028：升级前开的、没有锁的 run 按开始时记下的阶段继续，新增的阶段不加进去；找不到同名阶段时报错（PROJ-38）。
 - PDR-032：交付状态与证据适用性——`next`、`wrapup`、议题与首页共用一个判断，合验之后有新提交就是待重新合验；远端事实取上次问到的，问不到不算好；`workflow.delivery` 声明项目怎样算交付；结论与证据是否适用分开，旧提交上通过的显示为“曾经成立”。
+- PDR-033：红灯只认观察到的行为违反——子句的失败分违反、没跑成、来源不明三种；准备或绑定出错、旧报告的 `failed` 都不算红灯，要重跑；需要写得出失败来源的 intent-lang（尚未发布）。
 - ADR-045：0.13 版本线——团队存储协议与 0.12 相同，固定 intent-lang 0.6.0，技能包 0.9.0（PROJ-37）。
 - ADR-046：0.14 版本线——存储契约改变，团队服务端与客户端一起升级；技能包 0.10.0（PROJ-45；0.14.1 修复 `issue show` 的文字输出，PROJ-46）。
 
