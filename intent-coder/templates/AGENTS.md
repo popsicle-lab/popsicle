@@ -8,8 +8,14 @@ Popsicle maintains this block (`popsicle init`, project settings); write your ow
 
 1. `popsicle next` — what to do now, or whom to wait for; `popsicle issue list --format json` lists every issue.
 2. No issue yet: choose the pipeline with `popsicle guide pipelines` (it names the guide to read first), then
-   `popsicle issue create --type <t> --title "…" --product <p> --pipeline <name> [--tasks T-…] [--scope 'dir/**'] --format json`.
-3. `popsicle issue start <KEY> [--worktree]` — the only way to create a pipeline run.
+   `popsicle issue create --type <t> --title "…" --product <p> --pipeline <name> [--tasks T-…] [--scope 'dir/**'] [--topic <topic>] [--after <KEY,…>] --format json`.
+   **More than one issue for what was asked**: before starting any, decide how they belong together.
+   - One pull request, the same files, or only worth accepting together → one topic: `popsicle topic create "…" --issues A,B`.
+     Something comes up later: `popsicle topic add <topic> --issue <KEY>`, as long as the topic is open.
+   - One needs the other's result → `popsicle issue depend <KEY> --on <KEY>`.
+   - Neither → leave them apart. In a topic nobody is done until all pass.
+3. `popsicle issue start <KEY> [--worktree]` — the only way to create a pipeline run. Issues of a topic share its one worktree:
+   start them without `--worktree`.
 4. Loop per stage: `popsicle pipeline next --run <id>` (the work order: goal, bounds, instructions, checks) → do the work → `popsicle doc create <skill> --title "…" --run <id>` →
    fill the document → `popsicle doc check <doc>` → `popsicle pipeline stage complete <stage> --run <id>`.
 5. Finished only when `popsicle pipeline status --run <id>` shows every stage completed; then `popsicle issue close <KEY>`.

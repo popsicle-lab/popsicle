@@ -116,7 +116,11 @@ pipeline 是单向阶段链，但迁移/探索中常在 **delivery 才发现 spe
 扫描 tasks + intents + 用户意图
     → 应用上方决策树
     → 填 issue-create-report（可选，无 run_id 时写入 description 摘要）
-    → popsicle issue create ... --tasks ... --proposed-task ...
+    → popsicle issue create ... --tasks ... --proposed-task ... --scope ...
+    → 不止一个 issue，或回答里有 overlaps：定下它们的关系（见「先后与合并交付」）
+        一起交付 → popsicle topic create / topic add
+        要等对方 → popsicle issue depend
+        互不相干 → 不关联
     →（用户确认后）popsicle issue start
 ```
 
@@ -201,12 +205,23 @@ popsicle issue create --type technical \
 4. 在相关 ADR 或 cutover 记 Divergence（若实现先于 spec）。
 5. 可选：建 Issue 仅追踪，**不启动 pipeline**；或交付完成后 `issue close`。
 
-## 先后与合并交付（PDR-023）
+## 先后与合并交付（PDR-023 / PDR-030）
 
-- 有硬性先后就登记：`popsicle issue depend <KEY> --on <KEY>`，不要只写在描述里；只是想先做，用 `--priority`。
-- 几个 issue 会进同一个 PR、改同一批文件、或要一起验收才有意义时，用 `popsicle topic create "<标题>" --issues …`。
-  互不相干的不要凑成议题：一个不通过，全部都不能完成。
+一次要做的事拆成几个 issue 时，**在开始任何一个之前**先定下关系：
+
+| 判断 | 做法 |
+|---|---|
+| 进同一个 PR、改同一批文件，或一起验收才有意义 | 合成议题：`popsicle topic create "<标题>" --issues A,B` |
+| 一个要用到另一个的结果 | 登记先后：`popsicle issue depend <KEY> --on <KEY>`，不要只写在描述里 |
+| 两者都不是 | 不关联。只是想先做，用 `--priority` |
+
+- 关系可以在创建时写好：`popsicle issue create … --topic <议题> --after <KEY>`。任何一项不成立，issue 就不创建。
+- 做到一半发现还要一个 issue：议题没关闭就能追加，`popsicle topic add <议题> --issue <KEY>`。追加后要等它到齐再合验。
+- issue 要在**开始之前**加入议题。已经在自己的目录里开始的，就在那里做完。
+- 一个议题只有一个 worktree，所有成员都在里面做，开始时不要加 `--worktree`。一次只有一个 issue 写。
+- 互不相干的不要凑成议题：一个不通过，全部都不能完成。
 - 协议、数据库结构、安全判定这类高风险改动，加入议题时写 `--alone`，先单独验一次。
+- 创建时回答里的 `overlaps` 列出写同一处、还没有关系的 issue，`relate` 给出可用的命令；按上表选，不用每个都关联。
 
 ## 技能包（PDR-021）
 

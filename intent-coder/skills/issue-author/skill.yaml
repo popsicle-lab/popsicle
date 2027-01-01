@@ -40,4 +40,6 @@ prompts:
       popsicle issue create --type ... --title ... --product ... \
         --pipeline ... --tasks T1,T2 \
         --proposed-task "标题|journey" ...
+    不止一个 issue，或回答里有 `overlaps` 时，按 guide「先后与合并交付」定下关系
+    （`topic create` / `topic add` / `issue depend` / 不关联），并写进报告。
     不要 `issue start`，除非用户明确要求。

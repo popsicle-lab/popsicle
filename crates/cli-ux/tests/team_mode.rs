@@ -140,64 +140,98 @@ fn requests(m: &Machine, args: &[&str]) -> u32 {
         .unwrap_or_else(|| panic!("no count in {err}"))
 }
 
-/// PDR-029: a topic both machines change is merged; only what both set to
-/// different values is left to a person.
+/// PDR-030: two machines change topics at the same moment. Nothing is lost,
+/// and no issue ends up in two of them.
 #[test]
-fn topics_changed_on_both_machines_are_merged() {
+fn topics_changed_on_both_machines_hold_their_rules() {
     let host = TestHost::start(TOKEN);
     let (a, b) = two_machines(&host);
-    let keys: Vec<String> = (0..4).map(|_| new_issue(&a)).collect();
-    let made = a.ok(&["topic", "create", "together", "--issues", &keys[0]]);
-    let id = s(&made["topic"], "id");
-    let file = |m: &Machine| m.state_dir().join(format!("artifacts/_topics/{id}.json"));
+    let keys: Vec<String> = (0..8).map(|_| new_issue(&a)).collect();
+    let create = |title: &str| s(&a.ok(&["topic", "create", title])["topic"], "id");
+    let (one, two) = (create("one"), create("two"));
+    std::thread::scope(|sc| {
+        for (m, part) in [(&a, &keys[..3]), (&b, &keys[3..6])] {
+            let one = &one;
+            sc.spawn(move || {
+                for key in part {
+                    m.ok(&["topic", "add", one, "--issue", key]);
+                }
+            });
+        }
+    });
+    let members = |m: &Machine, id: &str| -> Vec<String> {
+        let topic = m.ok(&["topic", "show", id])["topic"].clone();
+        let all = topic["members"].as_array().unwrap();
+        let mut keys: Vec<String> = all.iter().map(|m| s(m, "issue")).collect();
+        keys.sort();
+        keys
+    };
+    for m in [&a, &b] {
+        assert_eq!(members(m, &one), keys[..6]);
+    }
+
+    // The same issue into two topics: one of them gets it.
+    let (x, y) = std::thread::scope(|sc| {
+        let key = &keys[6];
+        let join = |m, id| move || Machine::run(m, &["topic", "add", id, "--issue", key]).1;
+        let (x, y) = (sc.spawn(join(&a, &one)), sc.spawn(join(&b, &two)));
+        (x.join().unwrap(), y.join().unwrap())
+    });
+    assert_eq!([x, y].iter().filter(|c| **c == 0).count(), 1);
+    let times = [&one, &two].map(|id| members(&b, id).contains(&keys[6]));
+    assert_ne!(times[0], times[1]);
+
+    // Each waits for the other: one of them is refused.
+    let (x, y) = std::thread::scope(|sc| {
+        let wait = |m, k, on| move || Machine::run(m, &["issue", "depend", k, "--on", on]).1;
+        let x = sc.spawn(wait(&a, &keys[0], &keys[7]));
+        let y = sc.spawn(wait(&b, &keys[7], &keys[0]));
+        (x.join().unwrap(), y.join().unwrap())
+    });
+    assert_eq!([x, y].iter().filter(|c| **c == 0).count(), 1);
+    assert!(!a.state_dir().join("artifacts/_topics").exists());
+}
+
+/// PDR-029 Decision 7, now for questions: changes to different things are
+/// both kept; the same thing set to two values is left to a person.
+#[test]
+fn a_question_changed_on_both_machines_is_merged() {
+    let host = TestHost::start(TOKEN);
+    let (a, b) = two_machines(&host);
+    let asked = a.ok(&["decision", "ask", "why?", "--option", "x"]);
+    let id = s(&asked["decision"], "id");
+    let rel = format!("artifacts/_decisions/{id}.json");
+    let file = |m: &Machine| m.state_dir().join(&rel);
     let read = |m: &Machine| -> Value {
         serde_json::from_slice(&std::fs::read(file(m)).unwrap()).unwrap()
     };
-    let members = |v: &Value| -> Vec<String> {
-        let all = v["members"].as_array().unwrap();
-        all.iter().map(|m| s(m, "issue")).collect()
+    b.ok(&["decision", "list"]);
+    let edit = |m: &Machine, k: &str, v: Value| {
+        let mut all = read(m);
+        all[k] = v;
+        std::fs::write(file(m), all.to_string()).unwrap();
     };
-    b.ok(&["topic", "list"]);
-
-    // As when both work at the same moment: B's change is made before it has
-    // seen the one A has already sent.
-    let edit = |m: &Machine, f: &dyn Fn(&mut Value)| {
-        let mut v = read(m);
-        f(&mut v);
-        std::fs::write(file(m), v.to_string()).unwrap();
-    };
-    edit(&b, &|v| {
-        let new = serde_json::json!({"issue": keys[2]});
-        v["members"].as_array_mut().unwrap().push(new);
-    });
-    a.ok(&["topic", "add", &id, "--issue", &keys[1]]);
-    b.ok(&["topic", "list"]);
-    a.ok(&["topic", "list"]);
+    let sync = |m: &Machine| m.ok(&["issue", "list"]);
+    edit(&b, "context", "more".into());
+    edit(&a, "options", serde_json::json!(["x", "y"]));
+    sync(&a);
+    sync(&b);
+    sync(&a);
     for m in [&a, &b] {
-        let mut got = members(&read(m));
-        got.sort();
-        assert_eq!(got, keys[..3], "both additions are kept");
-        assert!(!file(m).with_extension("json.theirs").exists());
+        assert_eq!(read(m)["context"], "more");
+        assert_eq!(read(m)["options"], serde_json::json!(["x", "y"]));
     }
 
-    edit(&b, &|v| v["title"] = "b".into());
-    edit(&a, &|v| v["title"] = "a".into());
-    a.ok(&["topic", "list"]);
-    let (v, code) = b.run(&["topic", "list"]);
+    edit(&b, "question", "b".into());
+    edit(&a, "question", "a".into());
+    sync(&a);
+    let (v, code) = b.run(&["issue", "list"]);
     assert_ne!(code, 0);
     assert!(v.to_string().contains("sync-conflict"), "{v}");
-    assert_eq!(read(&b)["title"], "b", "not overwritten");
-    let rel = format!("artifacts/_topics/{id}.json");
+    assert_eq!(read(&b)["question"], "b", "not overwritten");
     b.ok(&["team", "resolve", &rel, "--keep", "theirs"]);
-    assert_eq!(b.ok(&["topic", "show", &id])["topic"]["title"], "a");
-
-    // Merging goes on from what was agreed on.
-    edit(&b, &|v| v["description"] = "why".into());
-    a.ok(&["topic", "add", &id, "--issue", &keys[3]]);
-    b.ok(&["topic", "list"]);
-    let merged = read(&b);
-    assert_eq!(merged["description"], "why");
-    assert_eq!(members(&merged).len(), 4);
+    assert_eq!(read(&b)["question"], "a");
+    sync(&b);
 }
 
 /// PDR-029: what has not changed is not asked for again, what has is seen at

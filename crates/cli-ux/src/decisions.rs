@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use storage::time::now_rfc3339;
 use storage::{WorkspaceError, WorkspaceStore};
 
-use crate::topics::{locked, read, write};
+use crate::records::{locked, read, write};
 use crate::workspace::{LocalWorkspace, Workspace};
 
 const DECISIONS_REL: &str = "artifacts/_decisions";

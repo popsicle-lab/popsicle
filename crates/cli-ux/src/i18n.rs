@@ -25,6 +25,33 @@ pub fn issue_create_next(lang: AgentLanguage, key: &str) -> String {
     }
 }
 
+/// How to relate a new issue to others that write in the same place.
+pub fn relate_overlaps(key: &str, overlaps: &[crate::workspace::Overlap]) -> String {
+    let one = |o: &crate::workspace::Overlap| {
+        let together = match (&o.topic, o.started) {
+            (Some(topic), _) => format!("`popsicle topic add {topic} --issue {key}`, or "),
+            (None, false) => format!(
+                "`popsicle topic create \"<title>\" --issues {},{key}`, or ",
+                o.issue
+            ),
+            // It has a directory of its own by now.
+            (None, true) => String::new(),
+        };
+        format!(
+            "{} ({}) writes {} too: {together}`popsicle issue depend {key} --on {}`",
+            o.issue,
+            o.title,
+            o.paths.join(", "),
+            o.issue
+        )
+    };
+    let all: Vec<String> = overlaps.iter().map(one).collect();
+    format!(
+        "{}. In one topic none is done until all pass; leave them apart when neither needs the other",
+        all.join("; ")
+    )
+}
+
 pub fn issue_show_next(lang: AgentLanguage, key: &str) -> String {
     match lang {
         AgentLanguage::ZhCn => format!("popsicle issue start {key}"),
@@ -60,7 +87,7 @@ pub fn command_usage(lang: AgentLanguage) -> &'static [&'static str] {
 const COMMAND_USAGE_EN: &[&str] = &[
     "popsicle init",
     "popsicle doctor [--format json]",
-    "popsicle issue create --type <product|technical|bug|idea> --title \"<t>\" --product <id> [--pipeline <name>] [--scope <glob,...>]",
+    "popsicle issue create --type <product|technical|bug|idea> --title \"<t>\" --product <id> [--pipeline <name>] [--scope <glob,...>] [--topic <topic>] [--after <KEY,...>]",
     "popsicle issue list",
     "popsicle issue show <key>",
     "popsicle issue start <key> [--product <id>] [--pipeline <name>] [--worktree [--path <dir>]]",
@@ -117,7 +144,7 @@ const COMMAND_USAGE_EN: &[&str] = &[
 const COMMAND_USAGE_ZH: &[&str] = &[
     "popsicle init",
     "popsicle doctor [--format json]",
-    "popsicle issue create --type <product|technical|bug|idea> --title \"<标题>\" --product <产品> [--pipeline <名称>] [--scope <glob,...>]",
+    "popsicle issue create --type <product|technical|bug|idea> --title \"<标题>\" --product <产品> [--pipeline <名称>] [--scope <glob,...>] [--topic <议题>] [--after <KEY,...>]",
     "popsicle issue list",
     "popsicle issue show <key>",
     "popsicle issue start <key> [--product <产品>] [--pipeline <名称>] [--worktree [--path <目录>]]",

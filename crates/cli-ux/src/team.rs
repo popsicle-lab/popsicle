@@ -221,7 +221,7 @@ fn merged(
         None => Vec::new(),
     };
     let abs = ws.state.join(rel);
-    let done = crate::topics::locked(ws, || {
+    let done = crate::records::locked(ws, || {
         let mine = fs::read(&abs).map_err(io_err)?;
         match merge(rel, &base, &mine, theirs) {
             Ok(bytes) => write_file(&abs, &bytes).map(|()| true),

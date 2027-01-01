@@ -554,8 +554,7 @@ fn gather(store: &LocalWorkspace) -> Result<Vec<RunFacts>, WorkspaceError> {
             started.push((issue, runs));
         }
     }
-    let keys: Vec<String> = started.iter().map(|(i, _)| i.key.clone()).collect();
-    let mut tasks = store.tasks_by_issue(&keys)?;
+    let mut tasks = store.tasks_by_issue()?;
     for (issue, runs) in started {
         let tasks = tasks.remove(&issue.key).unwrap_or_default();
         for run_id in runs {

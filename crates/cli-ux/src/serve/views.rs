@@ -11,37 +11,62 @@ fn err(e: impl std::fmt::Display) -> CliError {
     CliError::actionable("pipeline", "workspace", "check the request", e.to_string())
 }
 
-/// One issue with the tasks it is about.
-pub fn issue(store: &LocalWorkspace, row: storage::IssueRow) -> Result<Value, CliError> {
-    let mut out = without_tasks(store, &row);
-    let links: Vec<Value> = store
-        .list_issue_tasks(&row.key)
-        .map_err(err)?
-        .into_iter()
+/// What one issue has to do with others.
+fn relations(store: &LocalWorkspace) -> Result<impl Fn(&str) -> (Value, Value), CliError> {
+    let topics = crate::topics::list(store).map_err(err)?;
+    let dependencies = store.read(|db| db.list_issue_dependencies()).map_err(err)?;
+    Ok(move |key: &str| {
+        let mut open = topics.iter().filter(|t| !t.closed);
+        let topic = open
+            .find(|t| t.member(key).is_some())
+            .map(|t| json!({"id": t.id, "title": t.title}));
+        let after = dependencies.iter().find(|d| d.issue == key);
+        (json!(topic), json!(after.map_or(&[][..], |d| &d.on)))
+    })
+}
+
+fn issue_json(
+    store: &LocalWorkspace,
+    row: &storage::IssueRow,
+    links: &[storage::IssueTaskLink],
+    (topic, after): (Value, Value),
+) -> Value {
+    let links: Vec<Value> = links
+        .iter()
         .map(|l| {
             json!({"role": l.role, "task_id": l.task_id, "proposed_title": l.proposed_title,
                    "journey_stage": l.journey_stage, "source": l.source})
         })
         .collect();
-    out["task_links"] = links.into();
-    Ok(out)
-}
-
-/// A team host is asked for the tasks of one issue at a time, which for a
-/// whole list takes longer than anyone waits (PDR-029).
-fn without_tasks(store: &LocalWorkspace, row: &storage::IssueRow) -> Value {
     json!({
         "key": row.key, "title": row.title, "issue_type": row.issue_type, "priority": row.priority,
         "status": row.status, "product_id": row.product_id, "pipeline": row.pipeline,
         "description": row.description, "scope": row.scope,
+        "task_links": links, "topic": topic, "depends_on": after,
         "active_run_id": store.active_run_id(&row.key).ok().flatten(),
         "run_ids": store.run_ids_for_issue(&row.key),
     })
 }
 
+pub fn issue(store: &LocalWorkspace, row: storage::IssueRow) -> Result<Value, CliError> {
+    let links = store.list_issue_tasks(&row.key).map_err(err)?;
+    Ok(issue_json(store, &row, &links, relations(store)?(&row.key)))
+}
+
 pub fn issues(store: &LocalWorkspace) -> Result<Value, CliError> {
     let rows = store.list_issues().map_err(err)?;
-    let list: Vec<Value> = rows.iter().map(|r| without_tasks(store, r)).collect();
+    // By issue, so each one's are together.
+    let links = store.read(|db| db.all_issue_tasks()).map_err(err)?;
+    let related = relations(store)?;
+    let list: Vec<Value> = rows
+        .iter()
+        .map(|r| {
+            let from = links.partition_point(|l| l.issue_key < r.key);
+            let mine = &links[from..];
+            let to = mine.partition_point(|l| l.issue_key == r.key);
+            issue_json(store, r, &mine[..to], related(&r.key))
+        })
+        .collect();
     Ok(json!({ "issues": list }))
 }
 

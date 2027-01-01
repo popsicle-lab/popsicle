@@ -617,7 +617,11 @@ pub fn resolve(
                         .collect()
                 })
                 .unwrap_or_default(),
-            scope: list(body, "scope"),
+            relations: Box::new(crate::IssueRelations {
+                topic: s(body, "topic"),
+                after: list(body, "after"),
+                scope: list(body, "scope"),
+            }),
         }),
         ("GET", ["v1", "issues", key]) => C(Command::IssueShow {
             key: key.to_string(),
@@ -1179,8 +1183,7 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
             description,
             linked_task_ids,
             proposed_tasks,
-            scope,
-            ..
+            relations,
         } => (
             "POST",
             "/v1/issues".into(),
@@ -1189,7 +1192,7 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
                 "type": issue_type, "title": title, "product": product_id, "pipeline": pipeline,
                 "priority": priority, "description": description, "tasks": linked_task_ids,
                 "proposed_tasks": proposed_tasks.iter().map(|(t, j)| json!({"title": t, "journey": j})).collect::<Vec<_>>(),
-                "scope": scope,
+                "scope": relations.scope, "topic": relations.topic, "after": relations.after,
             }),
         ),
         Command::IssueShow { key } => (

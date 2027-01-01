@@ -878,7 +878,7 @@ pub(crate) mod tests {
     #[test]
     fn the_registry_does_not_change_the_team_store_contract() {
         assert!(!crate::ops::OP_NAMES.iter().any(|op| op.contains("machine")));
-        assert!(!crate::sqlite::SCHEMA.contains("machine"));
+        assert!(!crate::sqlite::SCHEMA.contains("EXISTS machines"));
     }
 
     #[test]

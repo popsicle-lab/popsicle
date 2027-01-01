@@ -820,30 +820,36 @@ impl LocalWorkspace {
             let remote = crate::team::open_remote(&workspace, &team)?;
             remote.ensure_schema()?;
             crate::team::pull(&workspace, &remote)?;
-            return Ok(Self {
+            let mut store = Self {
                 workspace,
                 workspace_source,
                 backend: StateBackend::Team,
                 db: None,
                 remote: Some(remote),
-            });
+            };
+            crate::topics::import_files(&mut store)?;
+            return Ok(store);
         }
         let db = if workspace.db_path().is_file() {
             Some(SqliteStateDb::open(&workspace.db_path())?)
         } else {
             None
         };
-        Ok(Self {
+        let mut store = Self {
             workspace,
             workspace_source,
             backend: StateBackend::Sqlite,
             db,
             remote: None,
-        })
+        };
+        if store.db.is_some() {
+            crate::topics::import_files(&mut store)?;
+        }
+        Ok(store)
     }
 
     /// Read from the state db; a workspace without one reads as empty.
-    fn read<T: Default>(
+    pub(crate) fn read<T: Default>(
         &self,
         f: impl FnOnce(&dyn StateRead) -> Result<T, WorkspaceError>,
     ) -> Result<T, WorkspaceError> {
@@ -857,7 +863,7 @@ impl LocalWorkspace {
     }
 
     /// Run `f` in one write transaction, creating the state db if needed.
-    fn write<T>(
+    pub(crate) fn write<T>(
         &mut self,
         f: impl FnOnce(&dyn StateWrite) -> Result<T, WorkspaceError>,
     ) -> Result<T, WorkspaceError> {
@@ -952,7 +958,10 @@ impl LocalWorkspace {
 }
 
 /// The run of `issue_key` that has not completed yet, if any.
-fn active_run(db: &dyn StateRead, issue_key: &str) -> Result<Option<String>, WorkspaceError> {
+pub(crate) fn active_run(
+    db: &(impl StateRead + ?Sized),
+    issue_key: &str,
+) -> Result<Option<String>, WorkspaceError> {
     for run in db.runs_for_issue(issue_key)? {
         if run_is_open(db, &run.run_id)? {
             return Ok(Some(run.run_id));
@@ -961,7 +970,7 @@ fn active_run(db: &dyn StateRead, issue_key: &str) -> Result<Option<String>, Wor
     Ok(None)
 }
 
-fn run_is_open(db: &dyn StateRead, run_id: &str) -> Result<bool, WorkspaceError> {
+fn run_is_open(db: &(impl StateRead + ?Sized), run_id: &str) -> Result<bool, WorkspaceError> {
     Ok(db
         .get_run_state(run_id)?
         .is_some_and(|s| run_status_from_str(&s.run_status) != PipelineRunStatus::RunCompleted))
@@ -1011,87 +1020,17 @@ impl WorkspaceStore for LocalWorkspace {
         linked_task_ids: &[&str],
         proposed_tasks: &[(String, Option<String>)],
     ) -> Result<IssueRow, WorkspaceError> {
-        parse_issue_type(issue_type)?;
-        crate::pipeline_gate::validate_slice_delivery_create(pipeline, proposed_tasks)?;
-        crate::pipeline_gate::validate_bugfix_create(issue_type, pipeline, title, description)?;
-        // `migration-bootstrap` creates the products in its `init` stage, so
-        // the product dir doesn't exist yet. Accept the planned name (or an
-        // empty product) verbatim instead of requiring it to already resolve
-        // under `products/` (feedback #3).
-        let product_id = if pipeline.is_some_and(is_migration_bootstrap) {
-            product_id.trim().to_string()
-        } else {
-            crate::workspace_readers::resolve_product_id(&self.workspace.root, product_id)?
-        };
-        let mut linked: Vec<String> = linked_task_ids
-            .iter()
-            .map(|s| s.trim())
-            .filter(|s| !s.is_empty())
-            .map(|s| s.to_string())
-            .collect();
-        linked.sort();
-        linked.dedup();
-        for task_id in &linked {
-            crate::workspace_readers::read_task(&self.workspace.root, task_id, Some(&product_id))
-                .map_err(|e| {
-                    WorkspaceError::InvalidState(format!(
-                        "unknown-task:{task_id}:--tasks must name existing tasks under products/{product_id}/ ({e})"
-                    ))
-                })?;
-        }
-
-        let pipeline = pipeline.map(str::to_string);
-
-        self.write(|tx| {
-            let key = format!("PROJ-{}", tx.next_counter(Counter::Issue)?);
-            let row = IssueRow {
-                key: key.clone(),
-                issue_type: issue_type.into(),
-                priority: priority.into(),
-                status: "open".into(),
-                title: title.into(),
-                product_id: product_id.clone(),
-                spec_id: product_id,
-                pipeline,
-                description: description.into(),
-                scope: Vec::new(),
-            };
-            tx.put_issue(&row)?;
-            let mut sort_order = 0u32;
-            for task_id in &linked {
-                tx.insert_issue_task(&IssueTaskLink {
-                    issue_key: key.clone(),
-                    role: "linked".into(),
-                    task_id: Some(task_id.clone()),
-                    proposed_title: None,
-                    journey_stage: None,
-                    source: "issue-create".into(),
-                    sort_order,
-                })?;
-                sort_order += 1;
-            }
-            for (proposed_title, journey_stage) in proposed_tasks {
-                let title = proposed_title.trim();
-                if title.is_empty() {
-                    continue;
-                }
-                tx.insert_issue_task(&IssueTaskLink {
-                    issue_key: key.clone(),
-                    role: "proposed".into(),
-                    task_id: None,
-                    proposed_title: Some(title.to_string()),
-                    journey_stage: journey_stage
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_string),
-                    source: "issue-author".into(),
-                    sort_order,
-                })?;
-                sort_order += 1;
-            }
-            Ok(row)
-        })
+        self.create_related_issue(
+            issue_type,
+            title,
+            product_id,
+            pipeline,
+            priority,
+            description,
+            linked_task_ids,
+            proposed_tasks,
+            &crate::IssueRelations::default(),
+        )
     }
 
     fn list_issue_tasks(&self, issue_key: &str) -> Result<Vec<IssueTaskLink>, WorkspaceError> {
@@ -2248,6 +2187,16 @@ fn glob_prefix(glob: &str) -> &str {
     &glob[..end]
 }
 
+/// An open issue that writes in the same place.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Overlap {
+    pub issue: String,
+    pub title: String,
+    pub topic: Option<String>,
+    pub started: bool,
+    pub paths: Vec<String>,
+}
+
 /// Two write scopes may touch the same files when one literal prefix contains
 /// the other (`services/catalog/**` vs `services/**`).
 fn scopes_overlap(a: &str, b: &str) -> bool {
@@ -2256,6 +2205,145 @@ fn scopes_overlap(a: &str, b: &str) -> bool {
 }
 
 impl LocalWorkspace {
+    /// Create an issue with what it belongs to, or nothing at all.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn create_related_issue(
+        &mut self,
+        issue_type: &str,
+        title: &str,
+        product_id: &str,
+        pipeline: Option<&str>,
+        priority: &str,
+        description: &str,
+        linked_task_ids: &[&str],
+        proposed_tasks: &[(String, Option<String>)],
+        relations: &crate::IssueRelations,
+    ) -> Result<IssueRow, WorkspaceError> {
+        parse_issue_type(issue_type)?;
+        crate::pipeline_gate::validate_slice_delivery_create(pipeline, proposed_tasks)?;
+        crate::pipeline_gate::validate_bugfix_create(issue_type, pipeline, title, description)?;
+        // `migration-bootstrap` creates the products in its `init` stage, so
+        // the product dir doesn't exist yet. Accept the planned name (or an
+        // empty product) verbatim instead of requiring it to already resolve
+        // under `products/` (feedback #3).
+        let product_id = if pipeline.is_some_and(is_migration_bootstrap) {
+            product_id.trim().to_string()
+        } else {
+            crate::workspace_readers::resolve_product_id(&self.workspace.root, product_id)?
+        };
+        let mut linked: Vec<String> = linked_task_ids
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .collect();
+        linked.sort();
+        linked.dedup();
+        for task_id in &linked {
+            crate::workspace_readers::read_task(&self.workspace.root, task_id, Some(&product_id))
+                .map_err(|e| {
+                    WorkspaceError::InvalidState(format!(
+                        "unknown-task:{task_id}:--tasks must name existing tasks under products/{product_id}/ ({e})"
+                    ))
+                })?;
+        }
+
+        let pipeline = pipeline.map(str::to_string);
+
+        self.write(|tx| {
+            let key = format!("PROJ-{}", tx.next_counter(Counter::Issue)?);
+            let row = IssueRow {
+                key: key.clone(),
+                issue_type: issue_type.into(),
+                priority: priority.into(),
+                status: "open".into(),
+                title: title.into(),
+                product_id: product_id.clone(),
+                spec_id: product_id,
+                pipeline,
+                description: description.into(),
+                scope: relations.scope.clone(),
+            };
+            tx.put_issue(&row)?;
+            let mut sort_order = 0u32;
+            for task_id in &linked {
+                tx.insert_issue_task(&IssueTaskLink {
+                    issue_key: key.clone(),
+                    role: "linked".into(),
+                    task_id: Some(task_id.clone()),
+                    proposed_title: None,
+                    journey_stage: None,
+                    source: "issue-create".into(),
+                    sort_order,
+                })?;
+                sort_order += 1;
+            }
+            for (proposed_title, journey_stage) in proposed_tasks {
+                let title = proposed_title.trim();
+                if title.is_empty() {
+                    continue;
+                }
+                tx.insert_issue_task(&IssueTaskLink {
+                    issue_key: key.clone(),
+                    role: "proposed".into(),
+                    task_id: None,
+                    proposed_title: Some(title.to_string()),
+                    journey_stage: journey_stage
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string),
+                    source: "issue-author".into(),
+                    sort_order,
+                })?;
+                sort_order += 1;
+            }
+            if let Some(topic) = &relations.topic {
+                crate::topics::join(tx, topic, &row.key, false)?;
+            }
+            if !relations.after.is_empty() {
+                crate::topics::wait_for(tx, &row.key, &relations.after)?;
+            }
+            Ok(row)
+        })
+    }
+
+    /// Open issues that write where `key` does and are not related to it yet.
+    pub(crate) fn unrelated_overlaps(&self, key: &str) -> Result<Vec<Overlap>, WorkspaceError> {
+        let issue = self.get_issue(key)?;
+        if issue.scope.is_empty() {
+            return Ok(Vec::new());
+        }
+        let topics = crate::topics::list(self)?;
+        let topic_of = |key: &str| {
+            let mut open = topics.iter().filter(|t| !t.closed);
+            open.find(|t| t.member(key).is_some()).map(|t| t.id.clone())
+        };
+        let (mine, after) = (topic_of(key), crate::topics::dependencies(self, key)?);
+        let mut out = Vec::new();
+        for other in self.list_issues_oldest_first()? {
+            if other.key == key || other.status == "done" || after.contains(&other.key) {
+                continue;
+            }
+            let topic = topic_of(&other.key);
+            if topic.is_some() && topic == mine {
+                continue;
+            }
+            let both = |b: &&String| issue.scope.iter().any(|a| scopes_overlap(a, b));
+            let paths: Vec<String> = other.scope.iter().filter(both).cloned().collect();
+            if !paths.is_empty() {
+                out.push(Overlap {
+                    issue: other.key,
+                    title: other.title,
+                    topic,
+                    started: other.status == "in_progress",
+                    paths,
+                });
+            }
+        }
+        Ok(out)
+    }
+
     /// `issue create --scope`: the paths the issue expects to write.
     pub fn edit_issue(
         &mut self,
@@ -2913,6 +3001,8 @@ impl LocalWorkspace {
         name: &str,
         branch: &str,
         path: Option<&str>,
+        // Go on with a branch that is there already.
+        again: bool,
     ) -> Result<WorktreeSpec, WorkspaceError> {
         let root = &self.workspace.root.clone();
         let committed = ProcessCommand::new("git")
@@ -2948,21 +3038,28 @@ impl LocalWorkspace {
         if let Some(parent) = spec.path.parent() {
             fs::create_dir_all(parent).map_err(io_err)?;
         }
-        let out = ProcessCommand::new("git")
-            .arg("worktree")
-            .arg("add")
-            .arg("-b")
-            .arg(&spec.branch)
-            .arg(&spec.path)
-            .arg("HEAD")
-            .current_dir(root)
-            .output()
-            .map_err(io_err)?;
+        let git = |args: &[&str]| {
+            ProcessCommand::new("git")
+                .args(args)
+                .current_dir(root)
+                .output()
+                .map_err(io_err)
+        };
+        let target = spec.path.display().to_string();
+        let full = format!("refs/heads/{}", spec.branch);
+        let exists = git(&["rev-parse", "--verify", "--quiet", &full])?;
+        let args = if again && exists.status.success() {
+            // git still knows the directory that is gone.
+            git(&["worktree", "prune"])?;
+            vec!["worktree", "add", &target, &spec.branch]
+        } else {
+            vec!["worktree", "add", "-b", &spec.branch, &target, "HEAD"]
+        };
+        let out = git(&args)?;
         if !out.status.success() {
             return Err(WorkspaceError::InvalidState(format!(
-                "worktree:git:`git worktree add -b {} {}` failed: {}",
-                spec.branch,
-                spec.path.display(),
+                "worktree:git:`git {}` failed: {}",
+                args.join(" "),
                 String::from_utf8_lossy(&out.stderr).trim()
             )));
         }
@@ -2998,7 +3095,7 @@ impl LocalWorkspace {
         }
         self.can_start(key)?;
         let root = &self.workspace.root.clone();
-        let spec = self.add_worktree(key, &format!("idd/{key}"), path)?;
+        let spec = self.add_worktree(key, &format!("idd/{key}"), path, false)?;
         let base = crate::gate::head_commit(&spec.path).0.unwrap_or_default();
         crate::topics::record_worktree(&self.workspace, &spec, &base, None)?;
         match self.start_run(key, spec_id, pipeline, Some(&spec)) {
@@ -3084,43 +3181,13 @@ impl LocalWorkspace {
         self.read(|db| run_is_open(db, run_id))
     }
 
-    /// Tasks linked to each of `issues`. A team host is asked for several at
-    /// a time: it has no request for all of them.
-    pub(crate) fn tasks_by_issue(
-        &self,
-        issues: &[String],
-    ) -> Result<BTreeMap<String, Vec<String>>, WorkspaceError> {
-        const AT_A_TIME: usize = 16;
-        let ids = |db: &dyn StateRead, issue: &String| -> Result<_, WorkspaceError> {
-            let links = db.list_issue_tasks(issue)?;
-            let ids: Vec<String> = links.into_iter().filter_map(|l| l.task_id).collect();
-            Ok((issue.clone(), ids))
-        };
-        let Some(remote) = &self.remote else {
-            return self.read(|db| issues.iter().map(|i| ids(db, i)).collect());
-        };
-        let share = issues.len().div_ceil(AT_A_TIME).max(1);
-        std::thread::scope(|scope| {
-            let parts: Vec<_> = issues
-                .chunks(share)
-                .map(|part| {
-                    scope.spawn(move || {
-                        let db = remote.reader();
-                        part.iter()
-                            .map(|i| ids(&db, i))
-                            .collect::<Result<Vec<_>, _>>()
-                    })
-                })
-                .collect();
-            let mut out = BTreeMap::new();
-            for part in parts {
-                let found = part
-                    .join()
-                    .map_err(|_| WorkspaceError::Io("a request to the team host failed".into()))?;
-                out.extend(found?);
-            }
-            Ok(out)
-        })
+    /// Tasks linked to each issue.
+    pub(crate) fn tasks_by_issue(&self) -> Result<BTreeMap<String, Vec<String>>, WorkspaceError> {
+        let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for link in self.read(|db| db.all_issue_tasks())? {
+            out.entry(link.issue_key).or_default().extend(link.task_id);
+        }
+        Ok(out)
     }
 
     /// Commit at the last completed stage of the run.
@@ -4325,10 +4392,11 @@ impl crate::CliDomain for WorkspaceDomain {
         description: &str,
         linked_task_ids: &[&str],
         proposed_tasks: &[(String, Option<String>)],
+        relations: &crate::IssueRelations,
     ) -> Result<crate::IssueCreateResult, crate::CliError> {
         let row = self
             .store
-            .create_issue(
+            .create_related_issue(
                 issue_type,
                 title,
                 product_id,
@@ -4337,23 +4405,33 @@ impl crate::CliDomain for WorkspaceDomain {
                 description,
                 linked_task_ids,
                 proposed_tasks,
+                relations,
             )
             .map_err(ws_err)?;
+        let overlaps = self.store.unrelated_overlaps(&row.key).map_err(ws_err)?;
         let agent_context = crate::project_config::agent_prompt_context(&self.store.workspace.root);
         Ok(crate::IssueCreateResult {
             key: row.key,
             product_id: row.product_id,
             pipeline: row.pipeline,
             agent_context,
+            overlaps,
         })
     }
 
     fn list_issues(&self) -> Result<Vec<BTreeMap<String, String>>, crate::CliError> {
+        let topics = crate::topics::list(&self.store).map_err(ws_err)?;
+        let topic_of = |key: &str| {
+            let mut open = topics.iter().filter(|t| !t.closed);
+            let of = open.find(|t| t.member(key).is_some());
+            of.map(|t| ("topic".to_string(), t.id.clone()))
+        };
         self.store
             .list_issues()
             .map(|rows| {
                 rows.into_iter()
                     .map(|issue| {
+                        let topic = topic_of(&issue.key);
                         // Only an issue in progress can have one.
                         let active = (issue.status == "in_progress")
                             .then(|| self.store.active_run_id(&issue.key).ok().flatten())
@@ -4368,6 +4446,7 @@ impl crate::CliDomain for WorkspaceDomain {
                             ("product".into(), issue.product_id),
                         ]);
                         row.extend(active);
+                        row.extend(topic);
                         row
                     })
                     .collect()
@@ -4421,6 +4500,14 @@ impl crate::CliDomain for WorkspaceDomain {
         fields.insert("runs".into(), serde_json::Value::from(runs).to_string());
         if let Some(active) = self.store.active_run_id(key).map_err(ws_err)? {
             fields.insert("active_run_id".into(), active);
+        }
+        if let Some(t) = crate::topics::of_issue(&self.store, key).map_err(ws_err)? {
+            let topic = serde_json::json!({"id": t.id, "title": t.title, "branch": t.branch});
+            fields.insert("topic".into(), topic.to_string());
+        }
+        let after = crate::topics::dependencies(&self.store, key).map_err(ws_err)?;
+        if !after.is_empty() {
+            fields.insert("depends_on".into(), serde_json::json!(after).to_string());
         }
         Ok(fields)
     }

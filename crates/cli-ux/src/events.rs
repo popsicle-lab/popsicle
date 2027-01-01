@@ -14,7 +14,7 @@ use storage::WorkspaceError;
 
 use crate::decisions::{self, Standing};
 use crate::next::{next, Next};
-use crate::topics::{locked, read, write};
+use crate::records::{locked, read, write};
 use crate::workspace::{load_evidence, LocalWorkspace, RUNS_DIR};
 
 /// Kept for reading on; older ones are forgotten.
