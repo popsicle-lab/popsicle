@@ -33,7 +33,8 @@ Popsicle maintains this block (`popsicle init`, project settings); write your ow
   user's to add.
 - A question only the user can answer: `popsicle decision ask "…" --issue <KEY> --option "…"`, then go on with `popsicle next`.
   Record an answer only when the user gave it (`--by`).
-- Before saying a delivery is finished: `popsicle wrapup <KEY>`.
+- Before saying a delivery is finished: `popsicle wrapup <KEY|topic>`. Closed issues are not a finished topic: `popsicle next` goes on with it.
+  A step marked `outward` (push, pull request) only after the user agreed.
 - When blocked (a gate fails, a command refuses, a write conflicts), report the cause and the fix to the user. Do not
   open another issue in its place, edit `.popsicle/project.yaml` to get past a check, or switch tools to get around it.
 - Documents need real content: placeholders fail `doc check`; never invent `[TBD]` facts.

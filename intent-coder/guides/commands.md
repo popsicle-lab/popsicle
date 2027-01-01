@@ -149,9 +149,11 @@ not. Ignored files your check needs, such as `.env`, are not there. Checks witho
 - `popsicle events [--since <n>] [--wait <seconds>] [--mainline]` — what became true since event `<n>`: `ready`, `decision_needed`, `decided`,
   `decision_due`, `check_finished`, `mainline_broken` (only with `--mainline`). Each fact comes once; `last` is the number to read on from. Numbers
   belong to this machine. popsicle starts and tells nobody
-- `popsicle wrapup <KEY|topic>` — is it really finished: stages, uncommitted and unpushed changes, the pull request as GitHub has it, permission to
-  merge, open questions, and with `workflow.independent_review: true` an approval of the last commit by a person who wrote none of it. Each answer
-  is `good`, `bad` or `unknown`; only all `good` is finished (else exit 1). It changes nothing
+- `popsicle wrapup <KEY|topic>` — is it really finished: stages, uncommitted and unpushed changes, for a topic whether its last commit was verified,
+  the pull request as GitHub has it, permission to merge, open questions, and with `workflow.independent_review: true` an approval of the last commit
+  by a person who wrote none of it. What is asked depends on `workflow.delivery`. Each answer is `good`, `bad` or `unknown`; only all `good` is
+  finished (else exit 1). `step` says where the delivery is and what comes next, as `next` does; asking here refreshes what `next` knows of GitHub.
+  It changes nothing outside this machine
 
 ### Metrics and problem reports（PDR-027）
 
@@ -218,7 +220,10 @@ A topic delivers several issues from one worktree, branch (`topic/<id>`) and pul
 Topics and the order of issues are in the state db, a team's on its host (PDR-030).
 
 - `popsicle next [--topic <topic>] [--product <p>]` — answers at once: `do` (an issue or topic, why, and the command), `wait` (for whom and why),
-  or `none` (nothing is left). A run whose directory is on another machine is in `wait`. Work under way comes first, then a topic that can be verified, then new issues by priority and age
+  or `none` (no issue and no topic is open). A run whose directory is on another machine is in `wait`. Work under way comes first, then a topic that can be verified, then new issues by priority and age.
+  A topic whose issues are all done goes on here until it is closed (PDR-032): not committed, to be verified (again), to be pushed, without a pull request, waiting for checks, a review or
+  the merge, to be closed. `next` does not ask GitHub; it uses what `wrapup` or `topic show` heard last, says when that was, and forgets it once the branch moves. A step with
+  `"outward": true` (push, pull request) changes something outside this machine: **do it only when the user agreed**; the response's own `next` is then `popsicle wrapup <topic>`
 - `popsicle issue depend <KEY> --on A,B [--remove]` — `<KEY>` cannot start before A and B are closed, or, in the same topic, ready for joint
   acceptance. A circle is refused. Priority never overrides a dependency
 - `popsicle topic create <title> [--issues A,B] [--description <d>]` · `topic list` · `topic show <topic>` (members, directory, branch, last
@@ -229,6 +234,10 @@ Topics and the order of issues are in the state db, a team's on its host (PDR-03
 - `popsicle topic verify <topic> [--wait]` — once every member is ready and the directory is clean: runs the joint checks once per product on
   the current commit. When every clause holds, all waiting members complete their stage with this evidence; otherwise none does, and each failed
   clause sends the issue it belongs to back (`returned`), or is listed as `unattributed`. A new commit needs a new acceptance
+  (in another environment or with another configuration, too). `topic list` and `topic show` give `last_verification.applies`, whether the last result is about what is
+  there now, and `delivery`: `phase`, `why`, `command`, `outward`, `waits` (somebody else's turn)
+- What counts as delivered is `workflow.delivery` in `.popsicle/project.yaml`: `pull-request` (pushed and merged), `push` (on a remote), `local` (committed).
+  Without it: `local` when there is no remote repository, else `pull-request`. A project that does not use pull requests says `push`
 - `popsicle topic close <topic>` — after all issues are closed (and the pull request merged, with `workflow.close_after_merge: true`)
 - `popsicle worktree list` · `popsicle worktree take --run <run_id>` — who writes in the worktrees popsicle made, and taking one over
 

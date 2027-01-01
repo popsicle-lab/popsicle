@@ -18,5 +18,8 @@
     "PlaceIssue/ready",
     "PlaceIssue/under_way",
     "PlaceIssue/waiting"
+  ],
+  "topic::tests::nothing_is_left_only_when_issues_and_topics_are_closed": [
+    "AnswerNothingLeft/nothing"
   ]
 }

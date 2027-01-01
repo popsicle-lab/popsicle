@@ -41,12 +41,7 @@ pub struct Found {
     pub dirty: bool,
 }
 
-/// Where the checkout is now.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Head {
-    pub commit: Option<String>,
-    pub dirty: bool,
-}
+pub use crate::check_reuse::Head;
 
 fn is_current(commit: &str, dirty: bool, head: &Head) -> bool {
     !dirty && !head.dirty && head.commit.as_deref() == Some(commit)

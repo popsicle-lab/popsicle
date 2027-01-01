@@ -18,6 +18,8 @@ pub use storage::topics::{Awaiting, IssueDependencies, Member, Place, Topic};
 use storage::worktrees::NewWorktree;
 use storage::{RunStartRow, StateWrite, WorkspaceError, WorkspaceStore};
 
+use crate::check_reuse::{misfits, Environments, Head};
+use crate::delivery::Joint;
 use crate::gate::{CheckRecord, GateContext};
 use crate::quality::{self, RedProof};
 use crate::reason::Reason;
@@ -696,34 +698,117 @@ pub fn missing(store: &LocalWorkspace, topic: &Topic) -> Result<Vec<Unmet>, Work
     Ok(out)
 }
 
-/// The passed joint results of a topic for exactly this commit and
-/// configuration, one per check.
+fn evidence_of(ctx: &GateContext, topic: &str) -> crate::workspace::RunEvidence {
+    let ws = Workspace {
+        root: ctx.root.to_path_buf(),
+        state: ctx.state_dir.to_path_buf(),
+    };
+    load_evidence(&ws, topic)
+}
+
+/// The last joint result of a check that is about `head`, whatever it came to.
+fn result_for<'a>(
+    ctx: &GateContext,
+    topic: &str,
+    evidence: &'a [CheckRecord],
+    check: &str,
+    head: &Head,
+    environments: &Environments,
+) -> Option<&'a CheckRecord> {
+    evidence
+        .iter()
+        .rev()
+        .filter(|c| c.check == check)
+        .find(|c| misfits(ctx, topic, c, head, environments).is_empty())
+}
+
+/// The passed joint results of a topic for exactly this commit, configuration
+/// and environment, one per check.
 pub(crate) fn results(
     ctx: &GateContext,
     topic: &str,
     checks: &[String],
 ) -> Option<Vec<CheckRecord>> {
-    let ws = Workspace {
-        root: ctx.root.to_path_buf(),
-        state: ctx.state_dir.to_path_buf(),
-    };
-    let (Some(head), false) = crate::gate::head_commit(ctx.root) else {
-        return None;
-    };
-    let evidence = load_evidence(&ws, topic);
+    let (commit, dirty) = crate::gate::head_commit(ctx.root);
+    let head = Head { commit, dirty };
+    let (evidence, environments) = (evidence_of(ctx, topic), Environments::default());
     checks
         .iter()
         .map(|name| {
-            let binding = ctx.checks.get(name)?;
-            let fingerprint = crate::check_reuse::fingerprint(ctx, name, binding);
-            let last = evidence.checks.iter().rev().find(|c| {
-                c.check == *name
-                    && c.fingerprint.as_deref() == Some(&*fingerprint)
-                    && c.commit.as_deref() == Some(&*head)
-            })?;
-            (last.status == "passed" && !last.dirty).then(|| last.clone())
+            result_for(ctx, topic, &evidence.checks, name, &head, &environments)
+                .filter(|c| c.status == "passed")
+                .cloned()
         })
         .collect()
+}
+
+/// What the joint acceptance says about `head`: of every product in `ctxs`,
+/// by the conditions [`verify`] takes an earlier result over on.
+pub(crate) fn standing(
+    ctxs: &[GateContext],
+    topic: &Topic,
+    checks: &[String],
+    head: &Head,
+) -> Joint {
+    let Some(ctx) = ctxs.first() else {
+        return Joint::Never;
+    };
+    let all = evidence_of(ctx, &topic.id).checks;
+    let Some(last) = all.iter().rev().find(|c| checks.contains(&c.check)) else {
+        return Joint::Never;
+    };
+    let environments = Environments::default();
+    let commit = |c: &CheckRecord| c.commit.clone().unwrap_or_default();
+    let mut missing = false;
+    for (ctx, check) in ctxs.iter().flat_map(|x| checks.iter().map(move |c| (x, c))) {
+        match result_for(ctx, &topic.id, &all, check, head, &environments) {
+            Some(r) if r.status == "passed" => {}
+            Some(r) => {
+                return Joint::Failed {
+                    commit: commit(r),
+                    detail: r.detail.clone(),
+                }
+            }
+            None => missing = true,
+        }
+    }
+    // One that waits for it has to be completed with it.
+    let waiting: Vec<&str> = topic
+        .members
+        .iter()
+        .filter(|m| m.awaiting.is_some())
+        .map(|m| m.issue.as_str())
+        .collect();
+    if !missing && waiting.is_empty() {
+        return Joint::Applies {
+            commit: head.commit.clone().unwrap_or_default(),
+        };
+    }
+    // The product it was for is not recorded; any of them may fit.
+    let mut why = ctxs
+        .iter()
+        .map(|x| misfits(x, &topic.id, last, head, &environments))
+        .min_by_key(Vec::len)
+        .unwrap_or_default();
+    if why.is_empty() && missing {
+        let text = "not every product of the topic was verified";
+        why.push(Reason::new("other_products", json!({}), text));
+    }
+    if !waiting.is_empty() {
+        let text = format!("{} came after it", waiting.join(", "));
+        why.push(Reason::new("members", json!({ "issues": waiting }), text));
+    }
+    let since = |from: &str| -> Option<u64> {
+        let range = format!("{from}..{}", head.commit.as_deref()?);
+        let args = ["rev-list", "--count", &range];
+        crate::wrapup::git(ctx.root, &args)?.parse().ok()
+    };
+    Joint::Before {
+        commits: last.commit.as_deref().and_then(since),
+        commit: commit(last),
+        status: last.status.clone(),
+        why,
+    }
 }
 
 /// Verify the topic once, on the commit its directory is at, and complete

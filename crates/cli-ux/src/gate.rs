@@ -410,6 +410,10 @@ pub(crate) fn identify(
 ) -> Option<String> {
     record.fingerprint = Some(check_reuse::fingerprint(ctx, name, binding));
     if !check_reuse::enabled(name, binding) {
+        // Not for reuse, but whoever looks at it later has to know (PDR-032).
+        if binding.environment.is_some() {
+            record.environment = check_reuse::environment(ctx, binding).ok().flatten();
+        }
         return None;
     }
     let mut problem = None;

@@ -47,7 +47,7 @@ export function Issues({ page, navigate, onCreateIssue }: { page: At; navigate: 
   const select = useCallback((key?: string) => go({ selectedKey: key }, !!key && !!page.selectedKey), [go, page.selectedKey]);
 
   const runs = useMemo(() => new Map(work.data?.active_runs.map((r): [string, ActiveRun] => [r.issue_key, r])), [work.data]);
-  const held = useMemo(() => new Map(next.data?.next_work.waiting?.map((w): [string, string] => [w.issue, reasonText(t, w.reason, w.why)])), [next.data, t]);
+  const held = useMemo(() => new Map(next.data?.next_work.waiting?.filter((w) => w.issue).map((w): [string, string] => [w.issue, reasonText(t, w.reason, w.why)])), [next.data, t]);
   const products = useMemo(() => [...new Set(issues?.map((i) => i.product_id))].sort(), [issues]);
   const open = issues?.filter((i) => i.status !== "done").length ?? 0;
   const board = page.view === "board";

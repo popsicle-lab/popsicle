@@ -1,3 +1,5 @@
+import { formatTime } from "./time";
+
 /** Why something waits, as the engine reports it (PDR-029). */
 export interface Reason {
   code: string;
@@ -13,7 +15,51 @@ const e = (v: unknown): string => (Array.isArray(v) ? v.join(", ") : s(v));
 const WORDS: Record<string, (a: Record<string, unknown>) => [string, string]> = {
   ready: () => ["可以开始", "ready to start"],
   stages_done: () => ["阶段都完成了，可以关闭", "every stage is completed"],
-  members_ready: () => ["成员都到齐了", "every member is ready"],
+  members_ready: () => ["成员都到齐了，还没有合验过", "every member is ready, never verified"],
+  // where a delivery is (PDR-032)
+  outdated: (a) => {
+    const commit = s(a.commit).slice(0, 10);
+    const n = Number(a.commits ?? 0);
+    const why = (Array.isArray(a.why) ? (a.why as Reason[]) : []).filter((r) => n === 0 || r.code !== "other_commit");
+    const list = (at: 0 | 1) => why.map((r) => WORDS[r.code]?.(r.args ?? {})[at] ?? r.code).join(at ? "; " : "；");
+    const zh = [n > 0 && `之后又有 ${n} 个提交`, list(0)].filter(Boolean).join("；");
+    const en = [n > 0 && `${n} commit(s) came after it`, list(1)].filter(Boolean).join("; ");
+    const passed = a.status === "passed";
+    return [`上次合验在 ${commit} 上${passed ? "通过" : "没过"}，不适用于现在：${zh}`, `the joint acceptance ${passed ? "passed" : "failed"} on ${commit}, not on what is there now: ${en}`];
+  },
+  other_commit: (a) => [`证据来自 ${s(a.commit).slice(0, 10)}`, `it is of ${s(a.commit).slice(0, 10)}`],
+  changed_then: () => ["当时目录里有没提交的改动", "the checkout had changes of its own then"],
+  changed_now: () => ["现在目录里有没提交的改动", "the checkout has changes that are not committed"],
+  other_config: (a) => [`检查 ${s(a.check)} 的配置改过`, `the check ${s(a.check)} is configured differently now`],
+  other_environment: () => ["工具版本或机器不同", "found with other tools or on another machine"],
+  environment_unknown: () => ["说不清环境是否相同", "it cannot be told whether the environment is the same"],
+  evidence_gone: () => ["报告不在了或被改过", "its report is gone or was changed"],
+  other_products: () => ["不是每个产品都验过", "not every product was verified"],
+  members: (a) => [`${s(a.issues)} 是后来加入的`, `${e(a.issues)} came after it`],
+  joint_failed: (a) => [`合验在现在的提交 ${s(a.commit).slice(0, 10)} 上没过：${s(a.detail)}`, `the joint acceptance failed on ${s(a.commit).slice(0, 10)}: ${s(a.detail)}`],
+  uncommitted: () => ["目录里有没提交的改动", "there are changes that are not committed"],
+  unpushed: (a) => [`${s(a.commits)} 个提交只在本机`, `${s(a.commits)} commit(s) are only here`],
+  no_pull: (a) => [`还没有 PR（问于 ${formatTime(s(a.at))}）`, `no pull request (asked ${formatTime(s(a.at))})`],
+  after_merge: (a) => [`PR 合并之后又有 ${s(a.commits)} 个提交`, `${s(a.commits)} commit(s) came after the merge`],
+  pull_closed: () => ["PR 没合并就关闭了", "the pull request was closed without being merged"],
+  checks_running: (a) => [`等检查跑完：${s(a.checks)}（问于 ${formatTime(s(a.at))}）`, `waits for ${e(a.checks)} (asked ${formatTime(s(a.at))})`],
+  checks_failed: (a) => [`PR 的检查没过：${s(a.checks)}`, `checks failed: ${e(a.checks)}`],
+  checks_unknown: () => ["读不到 PR 的检查结果", "the checks could not be read"],
+  needs_review: (a) => [`等独立复查（问于 ${formatTime(s(a.at))}）`, `needs an independent review (asked ${formatTime(s(a.at))})`],
+  blocked: (a) => [`GitHub 还不让合并，缺审批或别的分支规则（问于 ${formatTime(s(a.at))}）`, `GitHub does not let it be merged yet: a review or another rule (asked ${formatTime(s(a.at))})`],
+  draft: () => ["PR 还是草稿", "the pull request is a draft"],
+  conflicts: () => ["PR 与目标分支有冲突：先并入目标分支，再重新合验", "conflicts with the base: bring it in, then verify again"],
+  behind: () => ["PR 落后于目标分支：先并入，再重新合验", "behind the base: bring it in, then verify again"],
+  may_merge: (a) => [`可以合并，你有权限（问于 ${formatTime(s(a.at))}）`, `can be merged, and you may (asked ${formatTime(s(a.at))})`],
+  may_not_merge: (a) => [`可以合并，但你没有权限，请有权限的人来（问于 ${formatTime(s(a.at))}）`, `can be merged, but not by you (asked ${formatTime(s(a.at))})`],
+  merge: () => ["可以合并；你有没有权限不知道", "can be merged; whether you may is not known"],
+  not_asked: () => ["还没问过 GitHub 这个提交", "GitHub was not asked about this commit yet"],
+  asked_before: (a) => [`上次问 GitHub（${formatTime(s(a.at))}）之后又有新提交`, `the branch moved since GitHub was asked (${formatTime(s(a.at))})`],
+  remote_unknown: (a) => [`问不到 GitHub：${s(a.why)}。不用 PR 的项目写 workflow.delivery`, `GitHub could not be asked: ${s(a.why)}. A project without pull requests sets workflow.delivery`],
+  no_branch: (a) => [`这里没有分支 ${s(a.branch)}`, `there is no branch ${s(a.branch)} here`],
+  to_close: () => ["都交付了，只差关闭", "delivered; only closing it is left"],
+  unfinished: (a) => [`还没做完：${s(a.stages)}`, `not finished: ${e(a.stages)}`],
+  delivered: () => ["已交付", "delivered"],
   under_way: (a) => [`进行中，阶段 ${s(a.stage)}`, `under way, stage ${s(a.stage)}`],
   sent_back: (a) => [`合验退回：${s(a.clauses)}`, `sent back by joint acceptance: ${e(a.clauses)}`],
   not_started: () => ["还没开始", "not started"],

@@ -4,6 +4,8 @@
 //! instead of running, when that result was really executed, passed, and
 //! nothing it depends on differs. Any doubt means the check runs.
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -11,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::gate::{sha256_file, tail, CheckRecord, EvidenceFile, GateContext};
 use crate::project_config::CheckBinding;
+use crate::reason::Reason;
 use crate::workspace::{artifacts_rel, RunEvidence, RUNS_DIR};
 
 /// The red step of the spec pipelines: expected to fail, executed every time.
@@ -116,18 +119,126 @@ pub(crate) fn environment(
     }
 }
 
-/// Whether `record` comes from an environment equal to that of `current`;
-/// `None` when `record` does not say.
+/// Whether `record` comes from an environment equal to the one here, as its
+/// command prints it or as the machine is known; `None` when it does not say.
 fn same_environment(
     binding: &CheckBinding,
     record: &CheckRecord,
-    current: &CheckRecord,
+    environment: Option<&String>,
+    machine: Option<&String>,
 ) -> Option<bool> {
     let (theirs, ours) = match binding.environment {
-        Some(_) => (&record.environment, &current.environment),
-        None => (&record.machine, &current.machine),
+        Some(_) => (&record.environment, environment),
+        None => (&record.machine, machine),
     };
-    theirs.as_ref().map(|t| Some(t) == ours.as_ref())
+    theirs.as_ref().map(|t| Some(t) == ours)
+}
+
+/// Where a checkout is now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Head {
+    pub commit: Option<String>,
+    pub dirty: bool,
+}
+
+/// What `environment` commands print, each asked once.
+#[derive(Default)]
+pub struct Environments(RefCell<BTreeMap<String, Result<Option<String>, String>>>);
+
+impl Environments {
+    fn of(&self, ctx: &GateContext, binding: &CheckBinding) -> Result<Option<String>, String> {
+        let key = binding.environment.as_deref().unwrap_or_default();
+        let key = ctx.interpolate(key);
+        if let Some(known) = self.0.borrow().get(&key) {
+            return known.clone();
+        }
+        let said = environment(ctx, binding);
+        self.0.borrow_mut().insert(key, said.clone());
+        said
+    }
+}
+
+/// `cli-ux/map#JudgeEvidence`: why the result of an earlier check says nothing
+/// about `head`; empty when it does. These are the conditions a result is
+/// reused on, except that it may have failed and may be a reused one itself.
+pub fn misfits(
+    ctx: &GateContext,
+    run_id: &str,
+    record: &CheckRecord,
+    head: &Head,
+    environments: &Environments,
+) -> Vec<Reason> {
+    let mut out = Vec::new();
+    let mut add = |code: &'static str, args: serde_json::Value, text: String| {
+        out.push(Reason::new(code, args, text));
+    };
+    let none = serde_json::json!({});
+    if record.commit.is_none() || record.commit != head.commit {
+        let commit = record.commit.as_deref().unwrap_or("?");
+        let short = commit.get(..10).unwrap_or(commit);
+        add(
+            "other_commit",
+            serde_json::json!({ "commit": commit }),
+            format!("it is of another commit, {short}"),
+        );
+    }
+    if record.dirty {
+        let text = "the checkout had changes of its own then";
+        add("changed_then", none.clone(), text.into());
+    }
+    if head.dirty {
+        let text = "the checkout has changes that are not committed";
+        add("changed_now", none.clone(), text.into());
+    }
+    let binding = ctx.checks.get(&record.check).filter(|b| b.skip.is_none());
+    match binding {
+        Some(b) if record.fingerprint.as_deref() == Some(&*fingerprint(ctx, &record.check, b)) => {}
+        _ => add(
+            "other_config",
+            serde_json::json!({ "check": record.check }),
+            format!("`{}` is configured differently now", record.check),
+        ),
+    }
+    if let Some(binding) = binding {
+        let same = environments
+            .of(ctx, binding)
+            .map(|here| same_environment(binding, record, here.as_ref(), ctx.machine.as_ref()));
+        match same {
+            Ok(Some(true)) => {}
+            Ok(Some(false)) => {
+                let text = "it was found with other tools or on another machine";
+                add("other_environment", none.clone(), text.into());
+            }
+            Ok(None) | Err(_) => {
+                let text = "it cannot be told whether the environment is the same";
+                add("environment_unknown", none.clone(), text.into());
+            }
+        }
+        let whole = if record.reused_from.is_empty() {
+            intact(ctx, binding, run_id, record).is_some()
+        } else {
+            let files = record.reused_from.iter();
+            files
+                .flat_map(|r| [&r.evidence, &r.clauses].map(|f| (&r.run_id, f)))
+                .filter_map(|(run, f)| Some((run, f.as_ref()?)))
+                .all(|(run, f)| unchanged(ctx, run, f))
+        };
+        if !whole
+            || record
+                .clauses
+                .as_ref()
+                .is_some_and(|f| !unchanged(ctx, run_id, f))
+        {
+            let text = "its report is gone or was changed";
+            add("evidence_gone", none, text.into());
+        }
+    }
+    out
+}
+
+fn unchanged(ctx: &GateContext, run_id: &str, file: &EvidenceFile) -> bool {
+    let path = evidence_path(ctx.root, ctx.state_dir, run_id, &file.path);
+    sha256_file(&path).as_deref() == Some(&*file.sha256)
 }
 
 /// Executed results that together cover `current` (the record of the check
@@ -146,7 +257,10 @@ pub(crate) fn find_sources(
     let failed = |c: &CheckRecord| c.status != "passed";
     let candidates: Vec<_> = executed_results(ctx, commit, current.fingerprint.as_deref()?)
         .into_iter()
-        .filter(|(_, c)| same_environment(binding, c, current).unwrap_or(failed(c)))
+        .filter(|(_, c)| {
+            let (environment, machine) = (current.environment.as_ref(), current.machine.as_ref());
+            same_environment(binding, c, environment, machine).unwrap_or(failed(c))
+        })
         .collect();
     let units: Vec<Option<&String>> = match binding.scope {
         Some(_) => current.scope.iter().map(Some).collect(),
@@ -252,8 +366,6 @@ pub(crate) fn evidence_path(
 /// `cli-ux/acceptance#ReuseCheckResultOnSameCommit`, one or more tests per clause.
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use skill_runtime::GateSpec;
 
     use super::*;

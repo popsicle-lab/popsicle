@@ -1513,15 +1513,12 @@ impl LocalWorkspace {
         Ok(Some(topic))
     }
 
-    /// Run the topic's joint checks for one product, unless this commit has a
-    /// passed result: `(records, whether they ran)`.
-    pub(crate) fn joint_checks(
-        &mut self,
+    /// The joint checks of the members' pipelines.
+    fn joint_check_names(
+        &self,
         topic: &crate::topics::Topic,
-        product: &str,
-        wait: bool,
-    ) -> Result<(Vec<crate::gate::CheckRecord>, bool), WorkspaceError> {
-        let config = load_project_config(&self.workspace.root).unwrap_or_default();
+        config: &crate::project_config::ProjectConfig,
+    ) -> Result<Vec<String>, WorkspaceError> {
         let mut names: Vec<String> = Vec::new();
         for m in &topic.members {
             if let Some(run) = self.run_ids_for_issue(&m.issue).pop() {
@@ -1532,6 +1529,43 @@ impl LocalWorkspace {
         }
         names.sort();
         names.dedup();
+        Ok(names)
+    }
+
+    /// What the joint acceptance of the topic says about `head` (PDR-032), by
+    /// what this checkout is configured for. Without joint checks there is
+    /// nothing to verify.
+    pub(crate) fn joint_standing(
+        &self,
+        topic: &crate::topics::Topic,
+        head: &crate::check_reuse::Head,
+    ) -> Result<crate::delivery::Joint, WorkspaceError> {
+        let config = load_project_config(&self.workspace.root).unwrap_or_default();
+        let names = self.joint_check_names(topic, &config)?;
+        if names.is_empty() {
+            return Ok(crate::delivery::Joint::NotNeeded);
+        }
+        let mut products = Vec::new();
+        for m in &topic.members {
+            products.push(self.get_issue(&m.issue)?.product_id);
+        }
+        products.sort();
+        products.dedup();
+        let of = |p| self.joint_context(topic, p, &config);
+        let ctxs: Vec<_> = products.iter().map(|p| of(p)).collect();
+        Ok(crate::topics::standing(&ctxs, topic, &names, head))
+    }
+
+    /// Run the topic's joint checks for one product, unless this commit has a
+    /// passed result: `(records, whether they ran)`.
+    pub(crate) fn joint_checks(
+        &mut self,
+        topic: &crate::topics::Topic,
+        product: &str,
+        wait: bool,
+    ) -> Result<(Vec<crate::gate::CheckRecord>, bool), WorkspaceError> {
+        let config = load_project_config(&self.workspace.root).unwrap_or_default();
+        let names = self.joint_check_names(topic, &config)?;
         if names.is_empty() {
             return Err(WorkspaceError::InvalidState(format!(
                 "topic:{} has no joint checks: bind `checks.accept`, or mark a check `joint: true`",

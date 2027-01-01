@@ -1,6 +1,7 @@
 //! `popsicle next`: what to do now, whom to wait for, or that nothing is left
-//! (PDR-023). It looks at issues, runs and directories, never at sessions
-//! beyond who claimed a stage, and answers at once.
+//! (PDR-023). It looks at issues, runs and directories, and at what is left of
+//! a topic whose issues are done (PDR-032); never at sessions beyond who
+//! claimed a stage. It answers at once: GitHub is not asked.
 
 use std::path::Path;
 
@@ -9,9 +10,11 @@ use serde_json::json;
 use storage::machines::Registry;
 use storage::WorkspaceError;
 
+use crate::delivery::Phase;
 use crate::reason::Reason;
 use crate::topics::{self, Topic, Unmet};
 use crate::workspace::{current_session_id, LocalWorkspace};
+use crate::wrapup::{gather, Ask};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Offer {
@@ -25,15 +28,21 @@ pub struct Offer {
     pub command: String,
     pub why: String,
     pub reason: Reason,
+    /// It changes something outside this machine: the user has to agree first.
+    pub outward: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Waiting {
+    /// Empty when it is the topic that waits.
     pub issue: String,
+    pub topic: Option<String>,
     pub title: String,
     pub priority: String,
     pub why: String,
     pub reason: Reason,
+    /// Looks again at what it waits for.
+    pub command: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -53,8 +62,16 @@ pub enum Next {
 
 /// What stands in the way of an issue, or how to go on with it.
 enum Finding {
-    Offer(Rank, Offer),
+    Offer(Rank, Box<Offer>),
     Waiting(Reason),
+    /// It has done its part; the rest is its topic's.
+    Topic,
+}
+
+/// What is left of a topic whose members are done.
+enum Left {
+    Offer(Rank, Box<Offer>),
+    Waiting(Box<Waiting>),
 }
 
 /// Under way first, then a topic ready to be verified, then new work by
@@ -111,7 +128,7 @@ fn someone_writes(other: &str, path: &str) -> Reason {
 }
 
 /// The directory of a run is on another machine, or gone.
-fn elsewhere(path: &str, topic: Option<&Topic>) -> Reason {
+pub(crate) fn elsewhere(path: &str, topic: Option<&Topic>) -> Reason {
     let machine = topic
         .and_then(|t| t.place.as_ref())
         .filter(|p| p.path == path)
@@ -133,16 +150,19 @@ fn look_at(
 ) -> Result<Finding, WorkspaceError> {
     let key = &issue.key;
     let place = topic.and_then(|t| t.place.as_ref()).map(|p| p.path.clone());
-    let offer = |command: String, reason: Reason| Offer {
-        issue: Some(key.clone()),
-        topic: topic.map(|t| t.id.clone()),
-        title: issue.title.clone(),
-        run_id: None,
-        stage: None,
-        directory: None,
-        command,
-        why: reason.text.clone(),
-        reason,
+    let offer = |command: String, reason: Reason| {
+        Box::new(Offer {
+            issue: Some(key.clone()),
+            topic: topic.map(|t| t.id.clone()),
+            title: issue.title.clone(),
+            run_id: None,
+            stage: None,
+            directory: None,
+            command,
+            why: reason.text.clone(),
+            reason,
+            outward: false,
+        })
     };
     let undecided = crate::decisions::holding_up(&store.workspace, key)?;
     let Some(run) = store.active_run_id(key)? else {
@@ -194,16 +214,7 @@ fn look_at(
             });
             return Ok(Finding::Waiting(Reason::new("joint", args, why)));
         }
-        let command = format!("popsicle topic verify {}", t.id);
-        let mut o = offer(
-            command,
-            Reason::new("members_ready", json!({}), "every member is ready"),
-        );
-        // It is the topic's, whichever member led here.
-        o.issue = None;
-        o.title.clone_from(&t.title);
-        o.directory = directory;
-        return Ok(Finding::Offer((1, 0), o));
+        return Ok(Finding::Topic);
     }
     if let Some((claim, label)) = store.stage_claim(&run, &stage)? {
         if current_session_id().as_deref() != Some(&*claim.session_id) {
@@ -237,6 +248,64 @@ fn look_at(
     Ok(Finding::Offer((0, 1), o))
 }
 
+/// What is left of a topic whose members have all done their part: nothing
+/// when one of them has something to do itself.
+fn look_at_topic(store: &LocalWorkspace, topic: &Topic) -> Result<Option<Left>, WorkspaceError> {
+    if topic.closed || topic.members.is_empty() {
+        return Ok(None);
+    }
+    if !topics::missing(store, topic)?.is_empty() {
+        return Ok(None);
+    }
+    let mut busy = false;
+    for m in &topic.members {
+        busy |= store.active_run_id(&m.issue)?.is_some() && m.awaiting.is_none();
+    }
+    if busy && topic.members.iter().all(|m| m.awaiting.is_none()) {
+        return Ok(None);
+    }
+    let mut found = gather(store, &topic.id, Ask::Remembered)?;
+    if busy {
+        // One is past the joint acceptance; those that came later need it still.
+        found.seen.open_stages = Some(Vec::new());
+    }
+    let step = found.step();
+    Ok(Some(match step.command {
+        Some(command) if !step.waits => {
+            let rank = match step.phase {
+                Phase::Committing | Phase::Verifying | Phase::Reverifying => (1, 0),
+                _ => (1, 1),
+            };
+            let directory = (!found.gone && found.dir != store.workspace.root)
+                .then(|| found.dir.display().to_string());
+            Left::Offer(
+                rank,
+                Box::new(Offer {
+                    issue: None,
+                    topic: Some(topic.id.clone()),
+                    title: topic.title.clone(),
+                    run_id: None,
+                    stage: None,
+                    directory,
+                    command,
+                    why: step.reason.text.clone(),
+                    reason: step.reason,
+                    outward: step.outward,
+                }),
+            )
+        }
+        command => Left::Waiting(Box::new(Waiting {
+            issue: String::new(),
+            topic: Some(topic.id.clone()),
+            title: topic.title.clone(),
+            priority: "medium".into(),
+            why: step.reason.text.clone(),
+            reason: step.reason,
+            command,
+        })),
+    }))
+}
+
 pub fn next(
     store: &LocalWorkspace,
     topic: Option<&str>,
@@ -260,16 +329,35 @@ pub fn next(
         match look_at(store, &issue, of)? {
             Finding::Offer(rank, offer) => {
                 if !offers.iter().any(|(_, o)| o.command == offer.command) {
-                    offers.push((rank, offer));
+                    offers.push((rank, *offer));
                 }
             }
+            Finding::Topic => {}
             Finding::Waiting(reason) => waiting.push(Waiting {
                 issue: issue.key,
+                topic: of.map(|t| t.id.clone()),
+                command: None,
                 title: issue.title,
                 priority: issue.priority,
                 why: reason.text.clone(),
                 reason,
             }),
+        }
+    }
+    for t in &topics {
+        if topic.is_some_and(|id| id != t.id) {
+            continue;
+        }
+        if let Some(p) = product {
+            let of = |key: &str| store.get_issue_row(key).is_ok_and(|i| i.product_id == p);
+            if !t.members.iter().any(|m| of(&m.issue)) {
+                continue;
+            }
+        }
+        match look_at_topic(store, t)? {
+            Some(Left::Offer(rank, offer)) => offers.push((rank, *offer)),
+            Some(Left::Waiting(waits)) => waiting.push(*waits),
+            None => {}
         }
     }
     // Stable: the oldest issue first within a rank.

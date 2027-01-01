@@ -604,6 +604,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn nothing_is_left_only_when_issues_and_topics_are_closed() {
+        for (issues, deliveries, nothing) in
+            [(0, 0, true), (1, 0, false), (0, 1, false), (2, 2, false)]
+        {
+            let mut r = Remaining {
+                issues,
+                deliveries,
+                says_nothing: !nothing,
+            };
+            nothing_left(&mut r).expect("answered");
+            assert_eq!(r.says_nothing, nothing, "{r:?}");
+        }
+    }
+
     /// What the home page lists is in that column, and the other way round.
     #[test]
     fn the_board_and_the_inbox_agree() {
