@@ -63,7 +63,7 @@
 - [`intents/topic.intent`](intents/topic.intent) — 议题、依赖、工作目录单写与合验，看板的列，没有剩余工作的含义（PDR-023、PDR-031、PDR-032）
 - [`intents/map.intent`](intents/map.intent) — 产品地图、规格变更的展示，搜索与来源，证据是否适用，能力的次序与实现（PDR-024、PDR-031、PDR-032、PDR-034）
 - [`intents/external.intent`](intents/external.intent) — 主干观测、外部证据与合并建议（PDR-025）
-- [`intents/coordination.intent`](intents/coordination.intent) — 决定、事件、交付状态、收尾与反例回放（PDR-026、PDR-032）
+- [`intents/coordination.intent`](intents/coordination.intent) — 决定、事件、交付状态、收尾与反例回放（PDR-026、PDR-032、PDR-036）
 - [`intents/metrics.intent`](intents/metrics.intent) — 研发度量、技能包对照与问题材料（PDR-027、PDR-035）
 - [`intents/team.intent`](intents/team.intent) — 团队模式的本地副本、共享记录合并、本机缓存（PDR-029）
 
@@ -105,6 +105,7 @@
 - PDR-033：红灯只认观察到的行为违反——子句的失败分违反、没跑成、来源不明三种；准备或绑定出错、旧报告的 `failed` 都不算红灯，要重跑；需要写得出失败来源的 intent-lang（尚未发布）。
 - PDR-034：产品地图默认是能力卡片——次序照产品声明，能力、承诺、规则一路看到实现与证据；推演另有入口；看板空列收窄；每个标签页记自己的项目。
 - PDR-035：技能包按内容摘要对照——同名同版本、内容不同分成两组；仓库里的内容与历史未知各自单列，不参与对照。
+- PDR-036：同一份反例的回放按检查各自列出；推演与回放不用绿色，去掉规则后的反例不算现行需求的缺陷。
 - ADR-045：0.13 版本线——团队存储协议与 0.12 相同，固定 intent-lang 0.6.0，技能包 0.9.0（PROJ-37）。
 - ADR-046：0.14 版本线——存储契约改变，团队服务端与客户端一起升级；技能包 0.10.0（PROJ-45；0.14.1 修复 `issue show` 的文字输出，PROJ-46）。
 

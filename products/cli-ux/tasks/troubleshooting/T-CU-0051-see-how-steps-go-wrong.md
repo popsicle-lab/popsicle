@@ -6,7 +6,7 @@ journey_stage: troubleshooting
 audience: ["maintainer", "ai-coding-agent"]
 task_type: 操作指南
 decision_ref: PDR-026
-last_updated: 2026-12-31
+last_updated: 2027-01-01
 last_verified: 2026-12-31
 intent_kind: operate
 involved_features: ["popsicle"]
@@ -16,10 +16,12 @@ limits:
   - "界内没找到反例不等于安全"
 related_intents:
   - "cli-ux/coordination#AcceptTraces"
+  - "cli-ux/coordination#ListReplays"
 related_next_tasks:
   - T-CU-0004
 fact_cite:
   - "products/cli-ux/decisions/pdr/PDR-026-decisions-events-wrapup-and-traces.md"
+  - "products/cli-ux/decisions/pdr/PDR-036-replays-by-check.md"
 ---
 
 # 我看多步操作怎么走到坏结果，实现会不会也这样
@@ -40,10 +42,11 @@ fact_cite:
 
 - 写明模型的上限与没有打开的故障。
 - 推演、回放、验收分开显示。
+- 几个检查回放过同一份反例时，各自都列出来。
 - 工具或版本不支持时写明原因。
 
 ## Related Next Tasks
 
 - **T-CU-0004 - 查询 pipeline 状态并推进 stage**
 
-Decision-Ref: PDR-026
+Decision-Ref: PDR-026、PDR-036

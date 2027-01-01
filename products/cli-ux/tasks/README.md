@@ -65,7 +65,7 @@
 | T-CU-0048 | daily-ops | 把要人决定的问题留到有答案 | AnswerDecision / ShelveDecision / WorkOnIssue（coordination.intent） |
 | T-CU-0049 | daily-ops | 让工具接着发生的事往下做 | ReportEvent（coordination.intent） |
 | T-CU-0050 | daily-ops | 确认这次交付真的结束了 | CountReview / FinishDelivery（coordination.intent） |
-| T-CU-0051 | troubleshooting | 看多步操作怎么走到坏结果 | AcceptTraces（coordination.intent） |
+| T-CU-0051 | troubleshooting | 看多步操作怎么走到坏结果 | AcceptTraces / ListReplays（coordination.intent） |
 | T-CU-0052 | admin | 看时间花在哪、多少是白跑 | TallyChecks / RateFirstPass / ClassifyRetry（metrics.intent） |
 | T-CU-0053 | admin | 看换了技能包版本之后有没有变化 | GroupRunsByPack / ComparePacks（metrics.intent） |
 | T-CU-0054 | troubleshooting | 把工具的问题整理给上游 | PrepareProblem（metrics.intent） |
