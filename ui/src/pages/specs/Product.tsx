@@ -3,8 +3,8 @@ import { ArrowLeft, Search } from "lucide-react";
 import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from "@xyflow/react";
 import type { Navigate, Page, ProductTab } from "../../app/router";
 import { DataTable } from "../../components/DataTable";
-import { Facts } from "../../components/Facts";
 import { Loading } from "../../components/Loading";
+import { ProductHealth } from "../../components/ProductHealth";
 import { SearchHits } from "../../components/SearchHits";
 import { Segmented } from "../../components/Segmented";
 import { CountsBar, VerdictBadge } from "../../components/Verdict";
@@ -268,7 +268,6 @@ function Tasks({ product, navigate }: { product: string; navigate: Navigate }) {
   const flow = useMemo(() => layoutProductTasks(tasks), [tasks]);
   const stages = [...JOURNEY_ORDER.filter((s) => groups.has(s)), ...[...groups.keys()].filter((s) => !JOURNEY_ORDER.includes(s))];
   const open = (taskId: string) => navigate({ kind: "task", product, taskId });
-  const broken = health ? health.broken_refs + health.unresolved_intents.length : 0;
   if (error) return <div className="error-box">{error}</div>;
   if (!data) {
     return (
@@ -279,23 +278,7 @@ function Tasks({ product, navigate }: { product: string; navigate: Navigate }) {
   }
   return (
     <div className="space-y-4">
-      {health && (
-        <Facts
-          facts={[
-            { label: t("任务", "Tasks"), value: health.task_count },
-            { label: t("规则", "Rules"), value: health.rule_count ?? "—" },
-            { label: t("没核对过的任务", "Tasks never verified"), value: health.unverified_tasks, tone: health.unverified_tasks > 0 ? "warning" : undefined },
-            { label: t("断掉的引用", "Broken references"), value: broken, tone: broken > 0 ? "warning" : undefined },
-          ]}
-        />
-      )}
-      {!!health?.hints.length && (
-        <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
-          {health.hints.map((h) => (
-            <li key={h}>{h}</li>
-          ))}
-        </ul>
-      )}
+      {health && <ProductHealth health={health} />}
       <div className="flex justify-end">
         <Segmented
           label={t("显示方式", "Layout")}

@@ -54,7 +54,8 @@ in the order the requirements declare them, with its promises. What is declared 
 capability, and rules no promise refers to are listed as well. Switch to **Outline** to read rule by rule, or to **Table** to sort.
 
 The search box looks through the rules, promises, tasks, and decision records of every product, and says how
-many matches it does not show. Pick a product to see its six tabs. **Tasks** lists what users want to get done.
+many matches it does not show. Pick a product to see its six tabs. **Tasks** lists what users want to get done, and
+says in what state the documents are: good, needs work, or serious, and what is missing. It says nothing about acceptance.
 
 ### Promises
 

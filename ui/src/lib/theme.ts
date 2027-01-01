@@ -34,6 +34,6 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-export const useTheme = () => useSyncExternalStore(subscribe, chosen);
+export const useTheme = () => useSyncExternalStore(subscribe, chosen, chosen);
 /** For what draws its own colours: diagrams. */
-export const useDark = () => useSyncExternalStore(subscribe, isDark);
+export const useDark = () => useSyncExternalStore(subscribe, isDark, isDark);

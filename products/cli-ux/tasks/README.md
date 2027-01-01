@@ -87,7 +87,7 @@ task 文件命名：`<旅程阶段>/<动词-名词-短语>.md`（小写连字符
 | 优先级 | 能力 | 主要落点 | 关联 task |
 |:---:|---|---|:---:|
 | P1 | `workflow_profile` | `project_config.rs` · Settings / Issue 向导 | 扩展 T-CU-0013 |
-| P2 | Product 健康仪表盘 | `scan_product_health` · `ProductHealthPanel` | — |
+| P2 | Product 健康仪表盘 | `scan_product_health` · 产品页“任务”标签的 `ProductHealth` | — |
 | P3 | Issue 分组 | `issueGroup.ts` · `IssuesView` | 扩展 T-CU-0002 |
 | P4 | Retro doc checklist | `retro-doc-checklist.md` · `RetroDocBanner` | — |
 | P5 | Mermaid in task MD | `MarkdownWithMermaid` | — |

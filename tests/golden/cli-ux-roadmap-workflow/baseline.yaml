@@ -51,11 +51,11 @@ goldens:
     traces_to:
       - "README Roadmap P4"
   - id: G-005
-    description: "workflow UI components build"
+    description: "workflow UI pages render what they have to show, and build"
     script: "golden-005-ui-workflow.sh"
     legacy: "flat issue list; no mermaid in task body"
-    new: "ProductHealthPanel, MarkdownWithMermaid, issueGroup"
-    compares: "structural + ui build"
+    new: "product health on the tab of tasks, MarkdownWithMermaid, tasks of an issue"
+    compares: "rendered pages + ui build"
     status: pass
     diff_summary: "P3/P5 UI-only; no IPC contract change beyond existing readers"
     traces_to:
