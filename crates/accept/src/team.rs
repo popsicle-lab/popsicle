@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use storage::remote::held::HeldAnswers;
 use storage::{StoreOp, WorkspaceStore};
 
-use crate::{git, Dir, Outcome, Rejected};
+use crate::{git, Dir, Outcome, Rejected, SetUp};
 
 #[derive(Debug, Clone)]
 pub struct Answer {
@@ -83,7 +83,7 @@ pub fn merge_record(r: &mut SharedRecord) -> Outcome {
         "artifacts/01RUN/doc-1.prd.md"
     };
     let merged = merge(path, &bytes(&base), &bytes(&mine), &bytes(&theirs)).map_err(refused)?;
-    let merged: cli_ux::decisions::Decision = serde_json::from_slice(&merged)?;
+    let merged: cli_ux::decisions::Decision = serde_json::from_slice(&merged).set_up();
     r.mine_kept = merged.context == "why" && merged.issues.contains(&"PROJ-3".to_string());
     r.theirs_kept = merged.issues.contains(&"PROJ-2".to_string());
     Ok(())
@@ -198,6 +198,7 @@ pub fn clean(s: &mut Stored) -> Outcome {
 mod tests {
     use super::*;
     use crate::collaboration::{put, Two};
+    use crate::{claim, claim_eq};
 
     #[test]
     fn an_answer_is_not_used_a_version_later_or_earlier() {
@@ -207,7 +208,7 @@ mod tests {
                 host_version,
                 served: false,
             };
-            assert!(serve(&mut a).is_err() && !a.served, "{a:?}");
+            claim!(serve(&mut a).is_err() && !a.served, "{a:?}");
         }
     }
 
@@ -233,9 +234,9 @@ mod tests {
             serde_json::from_slice(&bytes).expect("json")
         };
         let (a, b) = (read(&two.a), read(&two.b));
-        assert_eq!(a, b);
-        assert_eq!(a["context"], "why");
-        assert_eq!(a["issues"], json!(["PROJ-1", "PROJ-2"]));
+        claim_eq!(a, b);
+        claim_eq!(a["context"], "why");
+        claim_eq!(a["issues"], json!(["PROJ-1", "PROJ-2"]));
     }
 
     #[test]
@@ -246,7 +247,7 @@ mod tests {
                 in_use,
                 present: true,
             };
-            assert!(clean(&mut s).is_err() && s.present, "{s:?}");
+            claim!(clean(&mut s).is_err() && s.present, "{s:?}");
         }
     }
 }

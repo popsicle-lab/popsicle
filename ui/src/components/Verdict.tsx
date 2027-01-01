@@ -34,6 +34,9 @@ const STATE: Record<string, [string, string]> = {
   manual: ["留给人工", "left to a person"],
   no_evidence: ["没有绑定或观测不到", "not bound or not observable"],
   unknown: ["是否触发未知", "not known whether exercised"],
+  violated: ["行为不对", "the behaviour is wrong"],
+  failed: ["没过，报告没写原因", "failed, the report does not say why"],
+  broken: ["测试没跑成，没有结论", "the test broke and tells nothing"],
   blocked: ["被更早的失败挡住", "blocked by an earlier failure"],
   skipped: ["被跳过", "skipped"],
 };

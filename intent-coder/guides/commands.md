@@ -379,9 +379,12 @@ conditions). A report version popsicle does not know fails the check.
 
 `accept-red` gates the first stage, `red`, of `feature-delivery`, `fix-regression` and `migration-slice-delivery` (PDR-022): bindings are written,
 the behaviour is not. The engine judges it by clause, not by exit code, `assert` or totals. The wanted intents are the `related_intents` of the issue's
-tasks (all reported ones when there are none). It is red when every wanted intent is in the reports and at least one of its clauses is violated, or all of
-them are left to a person. No report (it did not compile, a tool is missing), clauses that were never exercised or are blocked, and failures of other
-intents are not red. The record's `red` lists the violated clauses and those that hold already. When `accept` passes later in the run, each clause
+tasks (all reported ones when there are none). It is red when every wanted intent is in the reports and at least one of its clauses was seen to be
+violated, or all of them are left to a person. **Seen** means that the operation ran and its result is wrong: the report says `failure.origin: violation`
+(PDR-033). A test that broke in its set-up, its binding, the call or reading the state shows nothing, so what is not implemented yet has to do nothing and
+return, not throw. Reports of intent-lang 0.6.0 and before do not say why a clause failed; they are read, and are no proof of red: run the check again with
+a newer one. No report, clauses that were never exercised or are blocked, and failures of other intents are not red either. The record's `red` lists the
+violated clauses, those that hold already, and those nothing was shown about (`not_shown`). When `accept` passes later in the run, each clause
 that was red has to pass too. Projects without acceptance `skip` both checks.
 
 `accept` is also compared with what earlier runs verified: per requirement file, with the last passed result on an ancestor commit. `coverage` in the

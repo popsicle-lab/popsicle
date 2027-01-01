@@ -6,7 +6,7 @@ use cli_ux::next::{next, Next};
 use cli_ux::{topics, LocalWorkspace, Workspace};
 use storage::WorkspaceStore;
 
-use crate::{git, some_of, Dir, Outcome, Rejected};
+use crate::{git, some_of, Dir, Outcome, Rejected, SetUp};
 
 #[derive(Debug, Clone)]
 pub struct Dependency {
@@ -131,8 +131,8 @@ impl World {
     }
 
     /// A topic with these members.
-    fn topic(&mut self, issues: &[String]) -> Result<String, Rejected> {
-        Ok(topics::create(&mut self.store, "t", "", issues)?.id)
+    fn topic(&mut self, issues: &[String]) -> String {
+        topics::create(&mut self.store, "t", "", issues).set_up().id
     }
 
     fn start(&mut self, key: &str) -> Result<(String, PathBuf), Rejected> {
@@ -155,7 +155,7 @@ fn report(status: &str) -> String {
 
 /// Complete the stage from the directory the work is in.
 fn finish(dir: &Path, run: &str) -> Outcome {
-    let mut store = LocalWorkspace::open_at(dir.to_path_buf())?;
+    let mut store = LocalWorkspace::open_at(dir.to_path_buf()).set_up();
     store.complete_stage("verify", run, false)?;
     Ok(())
 }
@@ -165,12 +165,12 @@ pub fn depend(d: &mut Dependency) -> Outcome {
     let (a, b, between) = (w.issue(), w.issue(), w.issue());
     if d.would_cycle {
         // Not directly, which would be easy to see.
-        topics::depend(&mut w.store, &a, std::slice::from_ref(&between))?;
-        topics::depend(&mut w.store, &between, std::slice::from_ref(&b))?;
+        topics::depend(&mut w.store, &a, std::slice::from_ref(&between)).set_up();
+        topics::depend(&mut w.store, &between, std::slice::from_ref(&b)).set_up();
     }
     let on = if d.known { a } else { "PROJ-404".into() };
     topics::depend(&mut w.store, &b, std::slice::from_ref(&on))?;
-    d.recorded = topics::dependencies(&w.store, &b)?.contains(&on);
+    d.recorded = topics::dependencies(&w.store, &b).set_up().contains(&on);
     Ok(())
 }
 
@@ -181,16 +181,16 @@ fn work(w: &Work) -> Result<(World, String), Rejected> {
     let satisfied = some_of(w.satisfied, w.dependencies)?.min(4);
     let key = world.issue();
     let other = world.issue();
-    world.topic(&[key.clone(), other.clone()])?;
+    world.topic(&[key.clone(), other.clone()]);
     let on: Vec<String> = (0..dependencies).map(|_| world.issue()).collect();
     if !on.is_empty() {
-        topics::depend(&mut world.store, &key, &on)?;
+        topics::depend(&mut world.store, &key, &on).set_up();
     }
     if w.started {
         for k in &on {
             world.close(k);
         }
-        world.start(&key)?;
+        world.start(&key).set_up();
         return Ok((world, key));
     }
     for k in on.iter().take(satisfied as usize) {
@@ -200,7 +200,7 @@ fn work(w: &Work) -> Result<(World, String), Rejected> {
         // Nobody else in the topic is left to do.
         world.close(&other);
     } else {
-        world.start(&other)?;
+        world.start(&other).set_up();
     }
     Ok((world, key))
 }
@@ -208,7 +208,7 @@ fn work(w: &Work) -> Result<(World, String), Rejected> {
 pub fn start(w: &mut Work) -> Outcome {
     let (mut world, key) = work(w)?;
     world.start(&key)?;
-    w.started = world.store.active_run_id(&key)?.is_some();
+    w.started = world.store.active_run_id(&key).set_up().is_some();
     Ok(())
 }
 
@@ -226,37 +226,37 @@ pub fn offer(w: &mut Work) -> Outcome {
 
 /// Members as another command sees them.
 fn members(w: &World, topic: &str) -> Result<i64, Rejected> {
-    let store = LocalWorkspace::open_at(w.root.clone())?;
-    Ok(topics::get(&store, topic)?.members.len() as i64)
+    let store = LocalWorkspace::open_at(w.root.clone()).set_up();
+    Ok(topics::get(&store, topic).set_up().members.len() as i64)
 }
 
 pub fn join(j: &mut Joining) -> Outcome {
     let mut w = World::new();
     let keys: Vec<String> = (0..j.members.clamp(0, 3)).map(|_| w.issue()).collect();
-    let id = w.topic(&keys)?;
+    let id = w.topic(&keys);
     let key = w.issue();
     if j.elsewhere {
-        w.topic(std::slice::from_ref(&key))?;
+        w.topic(std::slice::from_ref(&key));
     }
     if !j.issue_open {
         w.close(&key);
     } else if j.under_way {
-        w.start(&key)?;
+        w.start(&key).set_up();
     }
     if !j.topic_open {
         for k in &keys {
             w.close(k);
         }
-        topics::close(&mut w.store, &id)?;
+        topics::close(&mut w.store, &id).set_up();
     } else if j.topic_under_way && !keys.is_empty() {
         for k in &keys {
-            let (run, dir) = w.start(k)?;
+            let (run, dir) = w.start(k).set_up();
             // Each waits for the others, and is verified with them.
             assert!(finish(&dir, &run).is_err());
         }
-        topics::verify(&mut w.store, &id, true)?;
+        topics::verify(&mut w.store, &id, true).set_up();
     }
-    let before = members(&w, &id)?;
+    let before = members(&w, &id).set_up();
     topics::add(&mut w.store, &id, &key, false)?;
     j.members += members(&w, &id)? - before;
     Ok(())
@@ -276,15 +276,15 @@ fn worktrees(root: &Path) -> i64 {
 pub fn start_inside(h: &mut TopicHome) -> Outcome {
     let mut w = World::new();
     let (first, key) = (w.issue(), w.issue());
-    let id = w.topic(&[first.clone(), key.clone()])?;
+    let id = w.topic(&[first.clone(), key.clone()]);
     if h.worktrees > 0 {
-        let (run, _) = w.start(&first)?;
-        topics::release(&mut w.store, &run)?;
+        let (run, _) = w.start(&first).set_up();
+        topics::release(&mut w.store, &run).set_up();
     }
     let own = w.dir.0.join("own").display().to_string();
     let (run, _) = topics::start(&mut w.store, &key, "", h.asks_own.then_some(&*own))?;
-    let place = topics::get(&w.store, &id)?.place.ok_or(Rejected)?;
-    let row = w.store.run_row(&run.run_id)?.ok_or(Rejected)?;
+    let place = topics::get(&w.store, &id).set_up().place.expect("set-up");
+    let row = w.store.run_row(&run.run_id).set_up().expect("set-up");
     h.inside = row.worktree_path == Some(place.path);
     h.worktrees = worktrees(&w.root);
     Ok(())
@@ -293,20 +293,20 @@ pub fn start_inside(h: &mut TopicHome) -> Outcome {
 /// Two members of a topic; the first one writes in its directory.
 fn two(w: &mut World) -> Result<(String, String, PathBuf), Rejected> {
     let (a, b) = (w.issue(), w.issue());
-    w.topic(&[a.clone(), b.clone()])?;
-    let (first, dir) = w.start(&a)?;
-    topics::release(&mut w.store, &first)?;
-    let (second, _) = w.start(&b)?;
-    let mut there = LocalWorkspace::open_at(dir.clone())?;
-    topics::take(&mut there, &first, true)?;
+    w.topic(&[a.clone(), b.clone()]);
+    let (first, dir) = w.start(&a).set_up();
+    topics::release(&mut w.store, &first).set_up();
+    let (second, _) = w.start(&b).set_up();
+    let mut there = LocalWorkspace::open_at(dir.clone()).set_up();
+    topics::take(&mut there, &first, true).set_up();
     Ok((first, second, dir))
 }
 
 fn holder(dir: &Path) -> Result<Option<String>, Rejected> {
     let home = cli_ux::test_support::isolate_home();
-    let registry = storage::machines::Registry::open(&home)?;
-    let path = std::fs::canonicalize(dir)?.display().to_string();
-    let tree = registry.worktree(&path)?;
+    let registry = storage::machines::Registry::open(&home).set_up();
+    let path = std::fs::canonicalize(dir).set_up().display().to_string();
+    let tree = registry.worktree(&path).set_up();
     Ok(tree.and_then(|t| t.holder).map(|h| h.run_id))
 }
 
@@ -319,15 +319,15 @@ pub fn take(d: &mut Directory, explicit: bool) -> Outcome {
     } else {
         w.root.clone()
     };
-    let mut there = LocalWorkspace::open_at(place)?;
+    let mut there = LocalWorkspace::open_at(place).set_up();
     if !d.held_by_other {
-        topics::release(&mut there, &first)?;
+        topics::release(&mut there, &first).set_up();
     }
     if d.held_by_self && !d.held_by_other {
-        topics::take(&mut there, &second, true)?;
+        topics::take(&mut there, &second, true).set_up();
     }
     topics::take(&mut there, &second, explicit)?;
-    let now = holder(&dir)?;
+    let now = holder(&dir).set_up();
     d.held_by_self = now.as_deref() == Some(&*second);
     d.held_by_other = now.as_deref() == Some(&*first);
     d.holders = i64::from(now.is_some());
@@ -338,22 +338,27 @@ pub fn deliver(d: &Directory, m: &mut Member) -> Outcome {
     let mut w = World::new();
     if !d.managed {
         let key = w.issue();
-        let (run, dir) = w.start(&key)?;
+        let (run, dir) = w.start(&key).set_up();
         finish(&dir, &run)?;
         m.completed = true;
         return Ok(());
     }
     let key = w.issue();
     let path = w.dir.0.join("own").display().to_string();
-    let (run, place) = topics::start(&mut w.store, &key, "", Some(&path))?;
-    let dir = place.ok_or(Rejected)?.path;
+    let (run, place) = topics::start(&mut w.store, &key, "", Some(&path)).set_up();
+    let dir = place.expect("set-up").path;
     if d.held_by_other {
         let other = w.issue();
-        let (second, _) = w.start(&other)?;
-        topics::take(&mut LocalWorkspace::open_at(dir.clone())?, &second, true)?;
+        let (second, _) = w.start(&other).set_up();
+        topics::take(
+            &mut LocalWorkspace::open_at(dir.clone()).set_up(),
+            &second,
+            true,
+        )
+        .set_up();
     }
     finish(&dir, &run.run_id)?;
-    m.completed = w.store.active_run_id(&key)?.is_none();
+    m.completed = w.store.active_run_id(&key).set_up().is_none();
     Ok(())
 }
 
@@ -361,7 +366,7 @@ pub fn verify(j: &mut Joint) -> Outcome {
     let mut w = World::new();
     let (members, waiting) = (u32::try_from(j.members)?, some_of(j.waiting, j.members)?);
     let keys: Vec<String> = (0..members.min(4)).map(|_| w.issue()).collect();
-    let id = w.topic(&keys)?;
+    let id = w.topic(&keys);
     let all = waiting == members;
     let ready = if all {
         keys.len()
@@ -370,13 +375,13 @@ pub fn verify(j: &mut Joint) -> Outcome {
     };
     let mut dir = w.root.clone();
     for key in &keys[..ready] {
-        let (run, place) = w.start(key)?;
+        let (run, place) = w.start(key).set_up();
         dir = place;
         // It does not complete: it waits for the others.
         assert!(finish(&dir, &run).is_err());
     }
     if j.verified {
-        topics::verify(&mut w.store, &id, true)?;
+        topics::verify(&mut w.store, &id, true).set_up();
     }
     if !j.clean {
         std::fs::write(dir.join("untracked"), "x").expect("dirty");
@@ -394,11 +399,11 @@ pub fn verify(j: &mut Joint) -> Outcome {
 pub fn complete(m: &mut Member) -> Outcome {
     let mut w = World::new();
     let (a, b, late) = (w.issue(), w.issue(), w.issue());
-    let id = w.topic(&[a.clone(), b.clone()])?;
+    let id = w.topic(&[a.clone(), b.clone()]);
     let mut dir = w.root.clone();
     let mut runs = Vec::new();
     for key in [&a, &b] {
-        let (run, place) = w.start(key)?;
+        let (run, place) = w.start(key).set_up();
         dir = place;
         assert!(finish(&dir, &run).is_err());
         runs.push(run);
@@ -416,9 +421,9 @@ pub fn complete(m: &mut Member) -> Outcome {
     } else {
         // Verified, and then the work went on: a member that comes later
         // cannot use that result.
-        topics::verify(&mut w.store, &id, true)?;
-        topics::add(&mut w.store, &id, &late, false)?;
-        let (run, _) = w.start(&late)?;
+        topics::verify(&mut w.store, &id, true).set_up();
+        topics::add(&mut w.store, &id, &late, false).set_up();
+        let (run, _) = w.start(&late).set_up();
         git(&dir, &["commit", "-q", "--allow-empty", "-m", "more"]);
         finish(&dir, &run)?;
         run
@@ -449,16 +454,16 @@ fn with_facts(i: &IssueFacts) -> Result<(World, String), Rejected> {
     let (key, other) = (w.issue(), w.issue());
     if i.awaiting_joint {
         // Every stage is done, and the other member has not come yet.
-        w.topic(&[key.clone(), other])?;
-        let (run, dir) = w.start(&key)?;
+        w.topic(&[key.clone(), other]);
+        let (run, dir) = w.start(&key).set_up();
         assert!(finish(&dir, &run).is_err());
     } else if i.started {
-        w.start(&key)?;
+        w.start(&key).set_up();
     }
     // It may turn out only later that it has to wait.
     for _ in 0..unmet {
         let on = w.issue();
-        topics::depend(&mut w.store, &key, std::slice::from_ref(&on))?;
+        topics::depend(&mut w.store, &key, std::slice::from_ref(&on)).set_up();
     }
     if i.needs_person {
         // Not the first one the question is about.
@@ -469,7 +474,7 @@ fn with_facts(i: &IssueFacts) -> Result<(World, String), Rejected> {
             issues: vec![first, key.clone()],
             ..Default::default()
         };
-        cli_ux::decisions::ask(&w.store, &question, None)?;
+        cli_ux::decisions::ask(&w.store, &question, None).set_up();
     }
     if i.closed {
         w.close(&key);
@@ -498,7 +503,7 @@ pub fn nothing_left(r: &mut Remaining) -> Outcome {
     for _ in 0..deliveries.min(2) {
         // Every member is closed; the topic is not.
         let key = w.issue();
-        w.topic(std::slice::from_ref(&key))?;
+        w.topic(std::slice::from_ref(&key));
         w.close(&key);
     }
     for _ in 0..issues.min(2) {
@@ -511,6 +516,7 @@ pub fn nothing_left(r: &mut Remaining) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{claim, claim_eq};
 
     fn waiting_for(dependencies: i64, satisfied: i64) -> Work {
         Work {
@@ -526,9 +532,9 @@ mod tests {
     fn an_issue_does_not_start_while_a_dependency_is_open() {
         for (dependencies, satisfied) in [(1, 0), (2, 1), (3, 0)] {
             let mut w = waiting_for(dependencies, satisfied);
-            assert!(start(&mut w).is_err() && !w.started, "{w:?}");
+            claim!(start(&mut w).is_err() && !w.started, "{w:?}");
         }
-        assert!(start(&mut waiting_for(2, 2)).is_ok());
+        claim!(start(&mut waiting_for(2, 2)).is_ok());
     }
 
     /// Joining changes the topic's members and nothing of the issue: whoever
@@ -537,7 +543,7 @@ mod tests {
     fn an_issue_that_joined_is_still_shown_as_itself() {
         let mut w = World::new();
         let key = w.issue();
-        let id = w.topic(&[]).expect("topic");
+        let id = w.topic(&[]);
         let show = |w: &World| {
             let root = w.root.display().to_string();
             let mut domain =
@@ -549,18 +555,18 @@ mod tests {
         topics::add(&mut w.store, &id, &key, false).expect("add");
         let mut after = show(&w);
         // Not printed as if it were the topic.
-        assert_eq!(cli_ux::topic_cli::text(&after), None);
-        assert!(after.fields.remove("topic").is_some());
-        assert_eq!(after.fields, before.fields);
+        claim_eq!(cli_ux::topic_cli::text(&after), None);
+        claim!(after.fields.remove("topic").is_some());
+        claim_eq!(after.fields, before.fields);
     }
 
     #[test]
     fn an_issue_is_not_offered_while_a_dependency_is_open() {
         for (dependencies, satisfied) in [(1, 0), (2, 1), (3, 0)] {
             let mut w = waiting_for(dependencies, satisfied);
-            assert!(offer(&mut w).is_err() && !w.offered, "{w:?}");
+            claim!(offer(&mut w).is_err() && !w.offered, "{w:?}");
         }
-        assert!(offer(&mut waiting_for(2, 2)).is_ok());
+        claim!(offer(&mut waiting_for(2, 2)).is_ok());
     }
 
     #[test]
@@ -573,8 +579,8 @@ mod tests {
                 executions: 0,
                 verified: false,
             };
-            assert!(verify(&mut j).is_err() && !j.verified, "{j:?}");
-            assert_eq!(j.executions, 0);
+            claim!(verify(&mut j).is_err() && !j.verified, "{j:?}");
+            claim_eq!(j.executions, 0);
         }
     }
 
@@ -600,7 +606,7 @@ mod tests {
                 column: Column::Done,
             };
             place(&mut i).expect("placed");
-            assert_eq!(i.column, column, "{i:?}");
+            claim_eq!(i.column, column, "{i:?}");
         }
     }
 
@@ -615,7 +621,7 @@ mod tests {
                 says_nothing: !nothing,
             };
             nothing_left(&mut r).expect("answered");
-            assert_eq!(r.says_nothing, nothing, "{r:?}");
+            claim_eq!(r.says_nothing, nothing, "{r:?}");
         }
     }
 
@@ -633,12 +639,12 @@ mod tests {
         let (w, key) = with_facts(&facts).expect("world");
         let placed = cli_ux::board::place(&w.store).expect("placed");
         for item in w.store.inbox().expect("inbox") {
-            assert_eq!(
+            claim_eq!(
                 placed[&item.issue_key].column,
                 Column::NeedsPerson,
                 "{item:?}"
             );
         }
-        assert_eq!(placed[&key].column, Column::NeedsPerson);
+        claim_eq!(placed[&key].column, Column::NeedsPerson);
     }
 }

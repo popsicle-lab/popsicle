@@ -161,6 +161,7 @@ pub fn reuse(c: &mut CheckReuse) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::claim;
 
     #[test]
     fn a_unit_without_a_result_makes_the_check_run() {
@@ -187,7 +188,7 @@ mod tests {
                 covered,
                 ..all.clone()
             };
-            assert!(reuse(&mut c).is_err() && !c.passed, "{covered} of 3");
+            claim!(reuse(&mut c).is_err() && !c.passed, "{covered} of 3");
         }
     }
 }

@@ -2,7 +2,9 @@
 """Does the acceptance notice a wrong implementation? (PDR-022 Decision 13)
 
 Copies the repository, plants one mistake at a time and runs the acceptance
-of the requirements it breaks. Each has to fail on the clause named here.
+of the requirements it breaks. Each has to fail on the clause named here. A
+test that breaks in its set-up has to be told from that; it takes an intent
+newer than 0.6.0, which says why a test failed.
 
     scripts/accept-mutants.py [<name of a mistake, or of a binding>...]
 """
@@ -18,8 +20,44 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CLI, STORAGE = "crates/cli-ux/src", "crates/storage/src"
 
+# A mistake in the set-up of a test: nothing is shown about the requirement,
+# so the clause must not pass for violated (PDR-033). Pull request 22 had one.
+# name: (file, right, wrong, bindings, clause)
+BROKEN_TESTS = {
+    "the set-up writes no pipeline": (
+        "crates/accept/src/topic.rs",
+        '            "name: one\\ndescription: d\\nstages:',
+        '            "description: d\\nstages:',
+        "topic", "StartIssue/started",
+    ),
+    "the set-up of a test by hand breaks": (
+        "crates/accept/src/quality.rs",
+        "            claim!(read_failure(&mut c).is_ok(), \"{c:?}\");",
+        "            panic!(\"no database\");",
+        "quality", "ReadClauseFailure/unexplained",
+    ),
+}
+
 # name: (file, right, wrong, bindings, clause)
 MUTANTS = {
+    "a test that broke counts as a violation": (
+        f"{CLI}/intent_artifacts.rs",
+        'matches!(gap, Some("errored" | "not-run" | "unattributed"))',
+        "false",
+        "quality", "ReadClauseFailure/broken",
+    ),
+    "a failure without a reason counts as a violation": (
+        f"{CLI}/intent_artifacts.rs",
+        "                _ => Self::Failed,",
+        "                _ => Self::Violated,",
+        "quality", "ReadClauseFailure/unexplained",
+    ),
+    "broken tests prove red": (
+        f"{CLI}/quality.rs",
+        "        violated: in_state(ClauseState::Violated),",
+        "        violated: [in_state(ClauseState::Violated), in_state(ClauseState::Broken)].concat(),",
+        "quality", "ProveRed/shown",
+    ),
     "closed issues are taken for a finished topic": (
         f"{CLI}/next.rs",
         "        match look_at_topic(store, t)? {",
@@ -455,9 +493,10 @@ def accept(tree: Path, only: str):
 
 def main() -> int:
     asked = sys.argv[1:]
-    chosen = {k: v for k, v in MUTANTS.items() if not asked or k in asked or v[3] in asked}
+    every = {**MUTANTS, **BROKEN_TESTS}
+    chosen = {k: v for k, v in every.items() if not asked or k in asked or v[3] in asked}
     if not chosen:
-        print("one of:", *MUTANTS, sep="\n  ")
+        print("one of:", *every, sep="\n  ")
         return 2
     files = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -491,6 +530,12 @@ def main() -> int:
             if clauses is None:
                 print(f"BROKEN    {name}:\n{log[-2000:]}")
                 missed += 1
+            elif name in BROKEN_TESTS:
+                if clauses.get(clause) in ("passed", "failed"):
+                    print(f"MISSED    {name}: {clause} is {clauses.get(clause)}")
+                    missed += 1
+                else:
+                    print(f"told      {name}: {clause} is {clauses.get(clause)}, not failed")
             elif clauses.get(clause) == "failed":
                 print(f"caught    {name}: {clause}")
             else:

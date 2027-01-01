@@ -6,7 +6,7 @@ use cli_ux::packs::{self, PackAction};
 use cli_ux::{IssueEdit, LocalWorkspace, Workspace};
 use storage::{StateRead, WorkspaceStore};
 
-use crate::{Dir, Outcome, Rejected};
+use crate::{Dir, Outcome, Rejected, SetUp};
 
 #[derive(Debug, Clone)]
 pub struct PackLock {
@@ -183,8 +183,8 @@ pub fn lock(p: &mut PackLock) -> Outcome {
     let key = w.new_issue("");
     if p.run_started {
         let version = p.locked.max(1);
-        w.install(version, true)?;
-        w.choose(version)?;
+        w.install(version, true).set_up();
+        w.choose(version).set_up();
         w.start(&key).expect("set-up run");
     }
     if p.selected > 0 {
@@ -193,8 +193,8 @@ pub fn lock(p: &mut PackLock) -> Outcome {
         w.choose(p.selected)?;
     } else {
         // What was chosen is not there any more.
-        w.install(1, true)?;
-        w.choose(1)?;
+        w.install(1, true).set_up();
+        w.choose(1).set_up();
         std::fs::remove_dir_all(w.content(1).expect("content")).expect("remove");
     }
     let run = w.start(&key)?;
@@ -208,12 +208,12 @@ pub fn open_locked(p: &mut PackLock) -> Outcome {
     let key = w.new_issue("");
     let mut run = "never-started".to_string();
     if p.run_started && p.locked > 0 {
-        w.install(p.locked, true)?;
-        w.choose(p.locked)?;
+        w.install(p.locked, true).set_up();
+        w.choose(p.locked).set_up();
         run = w.start(&key).expect("set-up run");
         if p.selected > 0 && p.selected != p.locked {
-            w.install(p.selected, true)?;
-            w.choose(p.selected)?;
+            w.install(p.selected, true).set_up();
+            w.choose(p.selected).set_up();
         }
         let content = w.content(p.locked).expect("content");
         if !p.content_matches {
@@ -225,7 +225,7 @@ pub fn open_locked(p: &mut PackLock) -> Outcome {
     }
     packs::run_lock(&w.ws, &run)?.ok_or(Rejected)?;
     let order = w.store.stage_work_package(&run)?;
-    let skills: serde_json::Value = serde_json::from_str(&order["skills"])?;
+    let skills: serde_json::Value = serde_json::from_str(&order["skills"]).set_up();
     let text = skills[0]["instructions"].as_str().ok_or(Rejected)?;
     p.used = text
         .trim()
@@ -238,15 +238,15 @@ pub fn open_locked(p: &mut PackLock) -> Outcome {
 pub fn remove(u: &mut PackUse) -> Outcome {
     let mut w = World::new();
     if u.installed {
-        w.install(1, true)?;
+        w.install(1, true).set_up();
         if u.locked_by_open_run {
-            w.choose(1)?;
+            w.choose(1).set_up();
             let key = w.new_issue("");
             w.start(&key).expect("set-up run");
             w.choose_built_in();
         }
         if u.is_default {
-            w.choose(1)?;
+            w.choose(1).set_up();
         }
     }
     w.pack_command(PackAction::Remove {
@@ -258,8 +258,8 @@ pub fn remove(u: &mut PackUse) -> Outcome {
 
 pub fn deliver(o: &mut WorkOrder) -> Outcome {
     let mut w = World::new();
-    w.install(1, true)?;
-    w.choose(1)?;
+    w.install(1, true).set_up();
+    w.choose(1).set_up();
     let key = w.new_issue("why");
     let run = w.start(&key).expect("run");
     if !o.has_step {
@@ -283,7 +283,7 @@ pub fn deliver(o: &mut WorkOrder) -> Outcome {
     let digest = packs::run_lock(&w.ws, &run)?
         .and_then(|l| l.pack.digest)
         .expect("digest");
-    let db = storage::SqliteStateDb::open(&w.ws.db_path())?;
+    let db = storage::SqliteStateDb::open(&w.ws.db_path()).set_up();
     o.version_recorded = db
         .telemetry_events(&run)?
         .iter()
@@ -293,28 +293,28 @@ pub fn deliver(o: &mut WorkOrder) -> Outcome {
 
 pub fn edit(i: &mut IssueText, new_description: i64) -> Outcome {
     let mut w = World::new();
-    w.install(1, true)?;
-    w.choose(1)?;
+    w.install(1, true).set_up();
+    w.choose(1).set_up();
     let key = w.new_issue(&i.description.to_string());
     if i.runs > 0 {
         w.start(&key).expect("run");
     }
     let count = |w: &World| -> Result<(i64, i64), Rejected> {
         Ok((
-            w.store.list_issue_tasks(&key)?.len() as i64,
+            w.store.list_issue_tasks(&key).set_up().len() as i64,
             w.store.run_ids_for_issue(&key).len() as i64,
         ))
     };
-    let before = count(&w)?;
+    let before = count(&w).set_up();
     let asked = if i.present { key.as_str() } else { "PROJ-404" };
     let edit = IssueEdit {
         description: Some(new_description.to_string()),
         ..Default::default()
     };
     w.store.edit_issue(asked, &edit)?;
-    let issue = w.store.get_issue(&key)?;
+    let issue = w.store.get_issue(&key).set_up();
     i.description = issue.description.parse().expect("a number");
-    let after = count(&w)?;
+    let after = count(&w).set_up();
     i.linked_tasks += after.0 - before.0;
     i.runs += after.1 - before.1;
     i.key += i64::from(issue.key != key);
@@ -345,6 +345,7 @@ pub fn continue_old(r: &mut OldRun) -> Outcome {
     let old: Vec<String> = (0..stages).map(|i| format!("s{i}")).collect();
     write_pipeline(&root, &old);
     let key = w.new_issue("d");
+    // No run without a stage.
     let run = w.start(&key)?;
     // From before runs were locked; then the pipeline changed, first of all
     // at its beginning.
@@ -367,6 +368,7 @@ pub fn continue_old(r: &mut OldRun) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::claim_eq;
 
     #[test]
     fn an_old_run_keeps_its_stages_or_says_which_is_gone() {
@@ -383,8 +385,8 @@ mod tests {
                 known,
                 shown: 0,
             };
-            assert_eq!(continue_old(&mut r).is_ok(), known, "{r:?}");
-            assert_eq!(r.shown, if known { stages } else { 0 }, "{r:?}");
+            claim_eq!(continue_old(&mut r).is_ok(), known, "{r:?}");
+            claim_eq!(r.shown, if known { stages } else { 0 }, "{r:?}");
         }
     }
 }

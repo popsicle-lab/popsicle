@@ -29,13 +29,38 @@ use std::path::PathBuf;
 #[derive(Debug)]
 pub struct Rejected;
 
-impl<E: std::error::Error> From<E> for Rejected {
-    fn from(_: E) -> Self {
+/// What popsicle answers when it refuses. A file or a database that cannot be
+/// read or written is no answer: then the test broke.
+impl From<storage::WorkspaceError> for Rejected {
+    fn from(e: storage::WorkspaceError) -> Self {
+        if let storage::WorkspaceError::Io(why) = &e {
+            panic!("the test broke: {why}");
+        }
+        Self
+    }
+}
+
+/// A number no such thing can have.
+impl From<std::num::TryFromIntError> for Rejected {
+    fn from(_: std::num::TryFromIntError) -> Self {
         Self
     }
 }
 
 pub type Outcome = Result<(), Rejected>;
+
+/// Everything before the operation has to work: when it does not, the test
+/// broke, and nothing was refused. `?` is for what is put to the test.
+pub(crate) trait SetUp<T> {
+    fn set_up(self) -> T;
+}
+
+impl<T, E: std::fmt::Debug> SetUp<T> for Result<T, E> {
+    #[track_caller]
+    fn set_up(self) -> T {
+        self.unwrap_or_else(|e| panic!("the test broke in its set-up: {e:?}"))
+    }
+}
 
 /// A count of some of `whole` things. The solver also picks more than there
 /// are; no such state exists, so it is refused before the implementation is
@@ -47,6 +72,39 @@ pub(crate) fn some_of(part: i64, whole: i64) -> Result<u32, Rejected> {
         return Err(Rejected);
     }
     Ok(part)
+}
+
+/// What `scripts/accept.sh` looks for: with any other panic a test broke, and
+/// says nothing about the requirement (PDR-033).
+pub const VIOLATED: &str = "the requirement is violated";
+
+/// In a test written by hand: this is what the requirement asks for. Set-up
+/// that has to work is not claimed but asserted or expected.
+#[macro_export]
+macro_rules! claim {
+    ($holds:expr $(,)?) => {
+        $crate::claim!($holds, "{}", stringify!($holds))
+    };
+    ($holds:expr, $($why:tt)+) => {
+        assert!($holds, "{}: {}", $crate::VIOLATED, format!($($why)+))
+    };
+}
+
+/// `claim!` of two things that have to be equal.
+#[macro_export]
+macro_rules! claim_eq {
+    ($found:expr, $wanted:expr $(,)?) => {
+        $crate::claim_eq!($found, $wanted, "")
+    };
+    ($found:expr, $wanted:expr, $($why:tt)+) => {
+        match (&$found, &$wanted) {
+            (found, wanted) => $crate::claim!(
+                *found == *wanted,
+                "found {found:?}, wanted {wanted:?}. {}",
+                format!($($why)+)
+            ),
+        }
+    };
 }
 
 /// A directory of its own, removed at the end.

@@ -207,6 +207,7 @@ pub fn prepare(p: &mut Problem) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{claim, claim_eq};
 
     #[test]
     fn reused_and_skipped_checks_are_no_executions() {
@@ -218,7 +219,7 @@ mod tests {
             counted_hits: 0,
         };
         tally(&mut t).expect("counted");
-        assert_eq!((t.counted_runs, t.counted_hits), (3, 2));
+        claim_eq!((t.counted_runs, t.counted_hits), (3, 2));
     }
 
     #[test]
@@ -232,7 +233,7 @@ mod tests {
                 denominator: 9,
             };
             first_pass(&mut f).expect("rated");
-            assert_eq!(
+            claim_eq!(
                 (f.numerator, f.denominator, f.known),
                 (passed, total, known)
             );
@@ -249,8 +250,8 @@ mod tests {
                 unstable: false,
             };
             retry(&mut r).expect("told apart");
-            assert_eq!(r.rework, clean && !same_commit, "{r:?}");
-            assert_eq!(r.unstable, clean && same_commit, "{r:?}");
+            claim_eq!(r.rework, clean && !same_commit, "{r:?}");
+            claim_eq!(r.unstable, clean && same_commit, "{r:?}");
         }
     }
 
@@ -270,7 +271,7 @@ mod tests {
                 newer,
                 compared: false,
             };
-            assert_eq!(compare(&mut c).is_ok(), compared, "{c:?}");
+            claim_eq!(compare(&mut c).is_ok(), compared, "{c:?}");
         }
     }
 
@@ -284,6 +285,6 @@ mod tests {
             sent: false,
         };
         prepare(&mut p).expect("written");
-        assert!(p.leaked == 0 && p.written && !p.sent, "{p:?}");
+        claim!(p.leaked == 0 && p.written && !p.sent, "{p:?}");
     }
 }

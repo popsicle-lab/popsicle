@@ -141,7 +141,8 @@ pub fn read_failure(c: &mut ClauseFailure) -> Outcome {
             ClauseState::Violated => Failure::Violated,
             ClauseState::Broken => Failure::Broken,
             ClauseState::Failed => Failure::Unexplained,
-            other => panic!("{clause} is {other:?}"),
+            // As none of the three ways it can have failed.
+            _ => return Err(Rejected),
         });
     }
     let first = seen[0];
@@ -269,6 +270,7 @@ pub fn accept_coverage(c: &mut CoverageChange) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{claim, claim_eq};
 
     #[test]
     fn a_target_the_reports_do_not_have_is_not_red() {
@@ -283,7 +285,7 @@ mod tests {
                 manual_only: false,
                 proven: false,
             };
-            assert!(prove_red(&mut r).is_err() && !r.proven, "{r:?}");
+            claim!(prove_red(&mut r).is_err() && !r.proven, "{r:?}");
         }
     }
 
@@ -307,8 +309,8 @@ mod tests {
                 manual_only: false,
                 proven: false,
             };
-            assert_eq!(prove_red(&mut r).is_ok(), proven, "{r:?}");
-            assert_eq!(r.proven, proven, "{r:?}");
+            claim_eq!(prove_red(&mut r).is_ok(), proven, "{r:?}");
+            claim_eq!(r.proven, proven, "{r:?}");
         }
     }
 
@@ -326,8 +328,8 @@ mod tests {
                 supported: true,
                 read: Failure::Violated,
             };
-            assert!(read_failure(&mut c).is_ok(), "{c:?}");
-            assert_eq!(c.read, read, "{c:?}");
+            claim!(read_failure(&mut c).is_ok(), "{c:?}");
+            claim_eq!(c.read, read, "{c:?}");
         }
     }
 
@@ -339,7 +341,7 @@ mod tests {
                 now_passing,
                 accepted: false,
             };
-            assert!(confirm_green(&mut g).is_err() && !g.accepted, "{g:?}");
+            claim!(confirm_green(&mut g).is_err() && !g.accepted, "{g:?}");
         }
     }
 }

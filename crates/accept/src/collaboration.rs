@@ -8,7 +8,7 @@ use cli_ux::{team, LocalWorkspace, Workspace};
 use storage::remote::RemoteStore;
 use storage::{Counter, IssueRow, StateRead, WorkspaceError, WorkspaceStore};
 
-use crate::{Dir, Outcome, Rejected};
+use crate::{Dir, Outcome, Rejected, SetUp};
 
 #[derive(Debug, Clone)]
 pub struct RemoteTx {
@@ -77,7 +77,7 @@ fn issue(key: &str) -> IssueRow {
 pub fn write(t: &mut RemoteTx) -> Outcome {
     let id = fresh_id();
     let (mine, other) = (remote(&id), remote(&id));
-    mine.create()?;
+    mine.create().set_up();
     let result = mine.write(|tx| {
         tx.put_issue(&issue("PROJ-1"))?;
         if t.failed_midway {
@@ -100,7 +100,7 @@ pub fn number(b: &mut MachineBatch) -> Outcome {
         return Err(Rejected);
     }
     let id = fresh_id();
-    remote(&id).create()?;
+    remote(&id).create().set_up();
     let (machines, asked) = (machines.min(4), requested.min(12));
     let numbers: Vec<Result<u32, WorkspaceError>> = std::thread::scope(|s| {
         let all: Vec<_> = (0..asked)
@@ -149,18 +149,18 @@ fn command(c: &mut TeamCommand, reachable: bool, same_schema: bool) -> Outcome {
     let root = dir.0.join("repo");
     std::fs::create_dir_all(root.join("products/demo")).expect("dir");
     cli_ux::test_support::write_project_yaml(&root, "");
-    let ws = Workspace::at(root.clone())?;
+    let ws = Workspace::at(root.clone()).set_up();
     let url = match (reachable, same_schema) {
         (false, _) => "http://127.0.0.1:9".to_string(),
         (true, false) => other_release(),
         (true, true) => {
-            remote(&ws.workspace_id()).create()?;
+            remote(&ws.workspace_id()).create().set_up();
             host().url.clone()
         }
     };
     {
         let _one_at_a_time = tokens_lock();
-        storage::remote::config::save_token(&url, TOKEN)?;
+        storage::remote::config::save_token(&url, TOKEN).set_up();
     }
     std::fs::create_dir_all(&ws.state).expect("state");
     storage::remote::config::save_config(
@@ -214,7 +214,7 @@ impl Two {
     pub(crate) fn new() -> Result<Self, Rejected> {
         let dir = Dir::new("two");
         let id = fresh_id();
-        remote(&id).create()?;
+        remote(&id).create().set_up();
         let machine = |name: &str| Workspace {
             root: dir.0.join(name),
             state: dir.0.join(name).join(&id),
@@ -252,7 +252,7 @@ fn text(path: &Path) -> String {
 
 pub fn sync(f: &mut SyncedFile) -> Outcome {
     const DOC: &str = "artifacts/01RUN/doc-1.prd.md";
-    let two = Two::new()?;
+    let two = Two::new().set_up();
     put(&two.a, DOC, "at first");
     two.sync(&two.a)?;
     two.sync(&two.b)?;

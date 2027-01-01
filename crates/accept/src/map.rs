@@ -66,15 +66,12 @@ pub struct ChangeList {
 fn states(finding: Finding) -> &'static [ClauseState] {
     match finding {
         Finding::Holding => &[ClauseState::Passed],
-        Finding::Violating => &[
-            ClauseState::Violated,
-            ClauseState::Broken,
-            ClauseState::Failed,
-        ],
+        Finding::Violating => &[ClauseState::Violated, ClauseState::Failed],
         Finding::Undecided => &[
             ClauseState::Unexercised,
             ClauseState::Manual,
             ClauseState::Unknown,
+            ClauseState::Broken,
             ClauseState::Blocked,
             ClauseState::Skipped,
         ],
@@ -357,6 +354,7 @@ pub fn open_source(r: &mut SourceRef) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{claim, claim_eq};
 
     #[test]
     fn a_rule_without_a_promise_is_listed_on_its_own() {
@@ -369,7 +367,7 @@ mod tests {
                 unclassified: 0,
             };
             place(&mut l).expect("readable");
-            assert_eq!(
+            claim_eq!(
                 (l.under_promise, l.unclassified),
                 (promised, rules - promised)
             );
@@ -400,7 +398,7 @@ mod tests {
                 verdict: Shown::NoEvidence,
             };
             summarize(&mut g).expect("counted");
-            assert_eq!(g.verdict, verdict, "{g:?}");
+            claim_eq!(g.verdict, verdict, "{g:?}");
         }
     }
 
@@ -420,7 +418,7 @@ mod tests {
                 applies: broken != 6,
             };
             judge(&mut e).expect("judged");
-            assert_eq!(e.applies, broken == 6, "{e:?}");
+            claim_eq!(e.applies, broken == 6, "{e:?}");
         }
     }
 
@@ -441,7 +439,7 @@ mod tests {
                 marked_current: !applies,
             };
             show_clause(&mut c).expect("shown");
-            assert_eq!((c.shown, c.marked_current), (shown, applies), "{c:?}");
+            claim_eq!((c.shown, c.marked_current), (shown, applies), "{c:?}");
         }
     }
 
@@ -458,8 +456,8 @@ mod tests {
             undetermined_shown: 0,
         };
         group(&mut c).expect("grouped");
-        assert_eq!((c.refusing_shown, c.weaker_shown), (2, 3), "{c:?}");
-        assert_eq!((c.stronger_shown, c.undetermined_shown), (1, 4), "{c:?}");
+        claim_eq!((c.refusing_shown, c.weaker_shown), (2, 3), "{c:?}");
+        claim_eq!((c.stronger_shown, c.undetermined_shown), (1, 4), "{c:?}");
     }
 
     #[test]
@@ -473,7 +471,7 @@ mod tests {
                 more: 9,
             };
             find(&mut s).expect("found");
-            assert_eq!((s.shown, s.more), (shown, more), "{s:?}");
+            claim_eq!((s.shown, s.more), (shown, more), "{s:?}");
         }
     }
 
@@ -482,9 +480,9 @@ mod tests {
         for records in [1, 2, 3] {
             let mut r = SourceRef { records, opened: 0 };
             open_source(&mut r).expect("there");
-            assert_eq!(r.opened, records);
+            claim_eq!(r.opened, records);
         }
-        assert!(open_source(&mut SourceRef {
+        claim!(open_source(&mut SourceRef {
             records: 0,
             opened: 0
         })
@@ -500,7 +498,7 @@ mod tests {
             let hits = found.expect("found").hits;
             hits.into_iter().map(|h| h.name).collect()
         };
-        assert!(names("l.finished <= l.asked").contains(&"ListJobs".to_string()));
-        assert!(names("PDR-031 ReadLog").contains(&"ReadLog".to_string()));
+        claim!(names("l.finished <= l.asked").contains(&"ListJobs".to_string()));
+        claim!(names("PDR-031 ReadLog").contains(&"ReadLog".to_string()));
     }
 }

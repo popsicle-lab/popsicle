@@ -7,7 +7,7 @@ use storage::resources::Needs;
 use storage::time::unix_now;
 
 use crate::machine::host;
-use crate::{Dir, Outcome, Rejected};
+use crate::{Dir, Outcome, Rejected, SetUp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -184,14 +184,15 @@ pub fn submit(j: &mut Job, p: &Proof) -> Outcome {
     let count = |w: &World| w.registry.open_jobs().map(|jobs| jobs.len() as i64);
     for i in 0..j.records.clamp(0, 3) {
         w.registry
-            .submit(&work("c1", "f1", 1), &format!("J{}", i + 1), w.now)?;
+            .submit(&work("c1", "f1", 1), &format!("J{}", i + 1), w.now)
+            .set_up();
     }
     // The registry keeps one job for the same work; it did not take the others.
     if count(&w)? != j.records {
         return Err(Rejected);
     }
     w.registry.submit(&work("c1", "f1", 1), "new", w.now)?;
-    j.records = count(&w)?;
+    j.records = count(&w).set_up();
     Ok(())
 }
 
@@ -200,7 +201,8 @@ pub fn start(j: &mut Job) -> Outcome {
     let cost = u32::try_from(j.cost)?;
     if cost == 0 {
         // A task that takes nothing cannot be written down in the first place.
-        serde_json::from_value::<Needs>(serde_json::json!({ "slots": cost }))?;
+        serde_json::from_value::<Needs>(serde_json::json!({ "slots": cost }))
+            .map_err(|_| Rejected)?;
     }
     let before = w.job().map_or(0, |job| job.attempts.len());
     if matches!(j.state, State::Failed | State::Canceled) && !j.canceled {
@@ -273,7 +275,7 @@ pub fn reconcile(j: &mut Job, a: &mut Attempt) -> Outcome {
     };
     let job = w.job().expect("job");
     if let Some(open) = job.latest().filter(|t| t.outcome.is_none()) {
-        w.registry.set_process(&open.id, pid, &started)?;
+        w.registry.set_process(&open.id, pid, &started).set_up();
     }
     let outcome = |w: &World| -> Option<Ending> {
         let job = w.job()?;
@@ -308,7 +310,7 @@ pub fn cancel(j: &mut Job) -> Outcome {
 
 pub fn prove(p: &mut Proof) -> Outcome {
     let mut w = World::empty();
-    w.registry.submit(&work("c1", "f1", 1), JOB, w.now)?;
+    w.registry.submit(&work("c1", "f1", 1), JOB, w.now).set_up();
     w.begin("T1");
     w.end(
         "T1",
@@ -365,9 +367,11 @@ pub fn list(l: &mut JobList) -> Outcome {
             run_id: format!("R{i}"),
             ..work("c1", "f1", 1)
         };
-        w.registry.submit(&work, &id, w.now)?;
+        w.registry.submit(&work, &id, w.now).set_up();
         if i < finished {
-            w.registry.request_cancel(&id, w.now + i64::from(i))?;
+            w.registry
+                .request_cancel(&id, w.now + i64::from(i))
+                .set_up();
         }
     }
     let listing = cli_ux::queue::listing(&w.registry, asked)?;
@@ -390,20 +394,21 @@ pub fn read_log(r: &mut LogRead) -> Outcome {
     }
     let mut w = World::empty();
     let home = w._home.0.clone();
-    w.registry.submit(&work("c1", "f1", 1), JOB, w.now)?;
+    w.registry.submit(&work("c1", "f1", 1), JOB, w.now).set_up();
     w.begin("T1");
     if r.written {
         let dir = home.join("workspaces/W1/artifacts/R1");
-        std::fs::create_dir_all(&dir)?;
+        std::fs::create_dir_all(&dir).set_up();
         let log = dir.join("accept.log");
         let lines = b"0123456789".iter().cycle().take(size as usize);
-        std::fs::write(&log, lines.copied().collect::<Vec<u8>>())?;
+        std::fs::write(&log, lines.copied().collect::<Vec<u8>>()).set_up();
         let record = serde_json::json!({
             "stage": "verify", "check": "accept", "status": "failed", "detail": "",
             "started_at": 0, "finished_at": 0, "log": log.display().to_string(),
         });
         w.registry
-            .finish_attempt("T1", Ending::Failed, "", Some(&record.to_string()), w.now)?;
+            .finish_attempt("T1", Ending::Failed, "", Some(&record.to_string()), w.now)
+            .set_up();
     }
     let attempt = if r.known { None } else { Some(7) };
     let part = cli_ux::queue::read_log(&w.registry, &home, JOB, attempt, limit)?;
@@ -421,6 +426,7 @@ pub fn read_log(r: &mut LogRead) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{claim, claim_eq};
 
     #[test]
     fn a_list_says_how_many_finished_jobs_it_leaves_out() {
@@ -438,7 +444,7 @@ mod tests {
                 more: 7,
             };
             list(&mut l).expect("listed");
-            assert_eq!((l.listed, l.more), (listed, more), "{l:?}");
+            claim_eq!((l.listed, l.more), (listed, more), "{l:?}");
         }
     }
 
@@ -459,7 +465,7 @@ mod tests {
                 cut: !cut,
             };
             read_log(&mut r).expect("read");
-            assert_eq!((r.given, r.cut), (given, cut), "{r:?}");
+            claim_eq!((r.given, r.cut), (given, cut), "{r:?}");
         }
     }
 
@@ -473,9 +479,9 @@ mod tests {
             given: 0,
             cut: false,
         };
-        assert!(read_log(&mut r).is_err());
+        claim!(read_log(&mut r).is_err());
         (r.known, r.written) = (true, false);
-        assert!(read_log(&mut r).is_err());
+        claim!(read_log(&mut r).is_err());
     }
 
     #[test]
@@ -503,9 +509,9 @@ mod tests {
         w.registry
             .finish_attempt("T1", Ending::Failed, "", Some(&record.to_string()), w.now)
             .expect("finish");
-        assert!(path.exists(), "{path:?}");
+        claim!(path.exists(), "{path:?}");
         let refused = cli_ux::queue::read_log(&w.registry, &w._home.0, JOB, None, 100);
-        assert!(
+        claim!(
             refused
                 .as_ref()
                 .is_err_and(|e| e.to_string().contains("not a log")),

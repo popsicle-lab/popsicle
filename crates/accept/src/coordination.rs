@@ -383,6 +383,7 @@ pub fn accept_traces(t: &mut Traces) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{claim, claim_eq};
 
     #[test]
     fn an_answer_by_the_asking_session_is_marked_and_only_that() {
@@ -398,7 +399,7 @@ mod tests {
                 condition_given: false,
             };
             answer(&mut d, 1).expect("answered");
-            assert_eq!(d.marked_self_answered, same_session);
+            claim_eq!(d.marked_self_answered, same_session);
         }
     }
 
@@ -416,7 +417,7 @@ mod tests {
                 events: 0,
             };
             report(&mut f).expect("looked");
-            assert_eq!((f.events, f.known), (events, holds), "{holds} {known}");
+            claim_eq!((f.events, f.known), (events, holds), "{holds} {known}");
         }
     }
 
@@ -427,7 +428,7 @@ mod tests {
                 undecided,
                 proceeds: false,
             };
-            assert!(work(&mut i).is_err() && !i.proceeds);
+            claim!(work(&mut i).is_err() && !i.proceeds);
         }
     }
 }

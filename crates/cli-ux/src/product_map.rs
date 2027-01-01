@@ -57,7 +57,7 @@ pub fn show(found: Option<&Found>) -> (Shown, bool) {
         ClauseState::NoEvidence => return (Shown::NoEvidence, false),
         ClauseState::Passed if applies => Shown::Holds,
         ClauseState::Passed => Shown::HeldBefore,
-        ClauseState::Violated | ClauseState::Broken | ClauseState::Failed => Shown::Violated,
+        ClauseState::Violated | ClauseState::Failed => Shown::Violated,
         _ => Shown::Unproven,
     };
     (shown, applies)
