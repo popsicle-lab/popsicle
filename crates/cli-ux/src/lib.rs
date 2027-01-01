@@ -38,6 +38,7 @@ pub mod reason;
 mod records;
 pub mod serve;
 pub mod spec_changes;
+pub mod specs;
 pub mod team;
 mod telemetry_bridge;
 #[doc(hidden)]

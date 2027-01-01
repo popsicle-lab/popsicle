@@ -19,5 +19,13 @@
     "GroupSpecChanges/stronger",
     "GroupSpecChanges/undetermined",
     "GroupSpecChanges/weaker"
+  ],
+  "map::tests::a_search_says_how_many_it_does_not_show": [
+    "FindInSpecs/all",
+    "FindInSpecs/first",
+    "FindInSpecs/more"
+  ],
+  "map::tests::every_record_with_the_number_is_opened": [
+    "OpenSource/every"
   ]
 }

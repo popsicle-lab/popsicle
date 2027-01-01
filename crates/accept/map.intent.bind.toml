@@ -105,3 +105,38 @@ reject_signal = "err:accept::Rejected"
 [ops.GroupSpecChanges]
 call = "accept::map::group(&mut {c})"
 reject_signal = "err:accept::Rejected"
+
+[types.SpecSearch]
+construct = "accept::map::SpecSearch { asked: {asked}, matching: {matching}, limit: {limit}, shown: {shown}, more: {more} }"
+
+[state."SpecSearch.asked"]
+read = "{self}.asked"
+
+[state."SpecSearch.matching"]
+read = "{self}.matching"
+
+[state."SpecSearch.limit"]
+read = "{self}.limit"
+
+[state."SpecSearch.shown"]
+read = "{self}.shown"
+
+[state."SpecSearch.more"]
+read = "{self}.more"
+
+[types.SourceRef]
+construct = "accept::map::SourceRef { records: {records}, opened: {opened} }"
+
+[state."SourceRef.records"]
+read = "{self}.records"
+
+[state."SourceRef.opened"]
+read = "{self}.opened"
+
+[ops.FindInSpecs]
+call = "accept::map::find(&mut {s})"
+reject_signal = "err:accept::Rejected"
+
+[ops.OpenSource]
+call = "accept::map::open_source(&mut {r})"
+reject_signal = "err:accept::Rejected"

@@ -90,16 +90,16 @@ fn problem(why: impl std::fmt::Display) -> WorkspaceError {
     WorkspaceError::InvalidState(format!("product-map:{why}"))
 }
 
-fn items<'a>(v: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
+pub(crate) fn items<'a>(v: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
     v[key].as_array().into_iter().flatten()
 }
 
-fn text(v: &Value) -> String {
+pub(crate) fn text(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_string()
 }
 
 /// `(kind, file, declaration)` of everything that can fulfil a promise.
-fn rules_of(symbols: &Value) -> impl Iterator<Item = (&'static str, String, &Value)> {
+pub(crate) fn rules_of(symbols: &Value) -> impl Iterator<Item = (&'static str, String, &Value)> {
     items(symbols, "files").flat_map(|file| {
         let path = text(&file["file"]);
         [
@@ -158,7 +158,7 @@ pub fn place(symbols: &Value) -> Result<Placed, WorkspaceError> {
 }
 
 /// `intent symbols` of a product's requirements.
-fn symbols(root: &Path, product: &str) -> Result<Value, WorkspaceError> {
+pub(crate) fn symbols(root: &Path, product: &str) -> Result<Value, WorkspaceError> {
     let dir = crate::intent_cli::product_intents_dir(root, product);
     if !dir.is_dir() {
         return Err(problem(format!("{product} has no requirements yet")));

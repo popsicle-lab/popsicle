@@ -8,7 +8,7 @@ use cli_ux::project_config::AgentLanguage;
 use serde_json::{json, Value};
 
 use crate::artifacts::fixture;
-use crate::{some_of, Outcome, Rejected};
+use crate::{some_of, Dir, Outcome, Rejected};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Finding {
@@ -183,6 +183,88 @@ pub fn group(c: &mut ChangeList) -> Outcome {
     Ok(())
 }
 
+#[derive(Debug, Clone)]
+pub struct SpecSearch {
+    pub asked: bool,
+    pub matching: i64,
+    pub limit: i64,
+    pub shown: i64,
+    pub more: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct SourceRef {
+    pub records: i64,
+    pub opened: i64,
+}
+
+/// A checkout with one product and these files in it.
+fn checkout(files: &[(String, String)]) -> Dir {
+    let dir = Dir::new("specs");
+    std::fs::create_dir_all(dir.0.join("products/shop/tasks/daily-ops")).expect("product");
+    for (path, body) in files {
+        let path = dir.0.join(path);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        std::fs::write(path, body).expect("write");
+    }
+    dir
+}
+
+fn decision(number: u32, slug: &str, title: &str) -> (String, String) {
+    (
+        format!("products/shop/decisions/pdr/PDR-{number:03}-{slug}.md"),
+        format!("# PDR-{number:03} · {title}\n\n> **Status**: Accepted\n> **Date**: 2026-01-01\n"),
+    )
+}
+
+pub fn find(s: &mut SpecSearch) -> Outcome {
+    let (matching, limit) = (u32::try_from(s.matching)?, usize::try_from(s.limit)?);
+    if limit == 0 {
+        return Err(Rejected);
+    }
+    // Every other one is a task; two things are about something else.
+    let task = |i: u32, title: &str| {
+        (
+            format!("products/shop/tasks/daily-ops/T-SH-{i:04}-x.md"),
+            format!("---\ntask_id: T-SH-{i:04}\ntitle: \"{title}\"\njourney_stage: daily-ops\n---\n\nx\n"),
+        )
+    };
+    let mut files: Vec<_> = (0..matching)
+        .map(|i| match i % 2 {
+            0 => decision(i, "x", "Cancel an order"),
+            _ => task(i, "I cancel my order"),
+        })
+        .collect();
+    files.push(decision(9000, "y", "Ship an order"));
+    files.push(task(9001, "I pay"));
+    let dir = checkout(&files);
+    let query = if s.asked { "ORDER cancel" } else { "  " };
+    let found = cli_ux::specs::find(&dir.0, query, limit)?;
+    assert!(found.unread.is_empty(), "{:?}", found.unread);
+    for hit in &found.hits {
+        assert!(hit.name.to_lowercase().contains("cancel"), "{hit:?}");
+    }
+    s.shown = found.hits.len() as i64;
+    s.more = found.more as i64;
+    Ok(())
+}
+
+pub fn open_source(r: &mut SourceRef) -> Outcome {
+    let records = u32::try_from(r.records)?;
+    let mut files: Vec<_> = (0..records)
+        .map(|i| decision(7, &format!("v{i}"), &format!("Decision {i}")))
+        .collect();
+    // Begins the same, and is another one.
+    files.push(decision(70, "z", "Another"));
+    let dir = checkout(&files);
+    let opened = cli_ux::specs::open_source(&dir.0, "shop", "PDR-007")?;
+    assert!(opened
+        .iter()
+        .all(|f| f.record.id == "PDR-007" && f.body.contains("Decision")));
+    r.opened = opened.len() as i64;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,5 +339,47 @@ mod tests {
         group(&mut c).expect("grouped");
         assert_eq!((c.refusing_shown, c.weaker_shown), (2, 3), "{c:?}");
         assert_eq!((c.stronger_shown, c.undetermined_shown), (1, 4), "{c:?}");
+    }
+
+    #[test]
+    fn a_search_says_how_many_it_does_not_show() {
+        for (matching, limit, shown, more) in [(40, 30, 30, 10), (0, 30, 0, 0), (5, 5, 5, 0)] {
+            let mut s = SpecSearch {
+                asked: true,
+                matching,
+                limit,
+                shown: 9,
+                more: 9,
+            };
+            find(&mut s).expect("found");
+            assert_eq!((s.shown, s.more), (shown, more), "{s:?}");
+        }
+    }
+
+    #[test]
+    fn every_record_with_the_number_is_opened() {
+        for records in [1, 2, 3] {
+            let mut r = SourceRef { records, opened: 0 };
+            open_source(&mut r).expect("there");
+            assert_eq!(r.opened, records);
+        }
+        assert!(open_source(&mut SourceRef {
+            records: 0,
+            opened: 0
+        })
+        .is_err());
+    }
+
+    /// Words of a clause and of the source are found as well, in this very repository.
+    #[test]
+    fn a_rule_is_found_by_its_clause_and_by_its_source() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let names = |query: &str| -> Vec<String> {
+            let found = cli_ux::specs::find(std::path::Path::new(root), query, 500);
+            let hits = found.expect("found").hits;
+            hits.into_iter().map(|h| h.name).collect()
+        };
+        assert!(names("l.finished <= l.asked").contains(&"ListJobs".to_string()));
+        assert!(names("PDR-031 ReadLog").contains(&"ReadLog".to_string()));
     }
 }
