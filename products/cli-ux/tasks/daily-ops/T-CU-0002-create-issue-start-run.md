@@ -6,7 +6,7 @@ journey_stage: daily-ops
 audience: ["ai-coding-agent", "maintainer"]
 task_type: 操作指南
 decision_ref: PDR-001
-last_updated: 2026-06-09
+last_updated: 2027-01-01
 last_verified: ~
 intent_kind: produce
 involved_features: ["issue", "spec", "pipeline"]
@@ -19,7 +19,8 @@ related_intents:
 related_next_tasks:
   - T-CU-0003
   - T-CU-0004
-fact_cite: []
+fact_cite:
+  - "products/cli-ux/decisions/pdr/PDR-030-topics-in-the-state-db.md"
 ---
 
 # 我创建 issue 并启动 pipeline run
@@ -29,6 +30,7 @@ fact_cite: []
 - "issue create 后我怎么启动工作流？"
 - "spec lock 是什么时候被拿住的？"
 - "pipeline run id 从哪里拿？"
+- "一次要建几个 issue，它们之间怎么关联？"
 
 ## 前提与限制
 
@@ -36,7 +38,8 @@ fact_cite: []
 
 ## 完成路径
 
-1. 运行 `popsicle issue create --spec <spec> --pipeline <pipeline> --format json`。
+1. 运行 `popsicle issue create --type <t> --title "…" --product <产品> --pipeline <pipeline> --format json`；
+   属于某个议题时加 `--topic <议题>`，要等别的 issue 时加 `--after <KEY>`（PDR-030）。
 2. 读取返回的 `key` / `id` / `spec_id` / `pipeline`。
 3. 运行 `popsicle issue start <key> --format json`。
 4. CLI 返回 `run_id` 与 `next_command`，并持有 spec lock。

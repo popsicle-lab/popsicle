@@ -4,7 +4,7 @@
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
 > **Last-Updated**: 2027-01-01
-> **Last-Decision-Ref**: PDR-029（PROJ-41 团队模式的本地副本、共享记录合并与缓存清理）
+> **Last-Decision-Ref**: PDR-030（PROJ-43 议题进状态库、随时追加 issue、一个议题一个 worktree）
 
 ## 一行用途
 
@@ -20,7 +20,7 @@
 - `popsicle product changes`：把规格改了什么写成可放进 PR 的文字；门禁记录写明验收子句通过、未触发、待人工、没有证据各多少（PDR-018）。
 - `popsicle queue`：检查在后台按固定提交执行，断开会话不停；查看等待原因、取消、重试（PDR-020）。
 - `popsicle pack` / `pipeline read` / `issue edit`：技能包统一安装与选择、run 锁定版本；工作单直接给当前步骤正文；更正 issue（PDR-021）。
-- `popsicle next` / `topic` / `issue depend` / `worktree`：现在做什么、几个 issue 一次交付与合验、先后、目录写入权（PDR-023）。
+- `popsicle next` / `topic` / `issue depend` / `worktree`：现在做什么、几个 issue 一次交付与合验、先后、目录写入权（PDR-023）；议题存在状态库里，没关闭就能追加 issue，只有一个 worktree（PDR-030）。
 - `popsicle product map`：产品承诺了什么、哪些验过；网页同一份数据，另有议题、机器与队列、技能包、规格变更页面（PDR-024）。
 - `popsicle mainline` / `check run | delegate | results`：主干健康与合并顺序；让 GitHub 跑一项检查并核对来源后采用（PDR-025）。
 - `popsicle decision` / `events` / `wrapup` / `product traces`：等谁决定、发生了什么、交付真的结束没有、反例与回放（PDR-026）。

@@ -37,7 +37,7 @@ fact_cite:
 
 ## 完成路径
 
-1. `popsicle issue depend PROJ-2 --on PROJ-1` 登记先后。
+1. `popsicle issue depend PROJ-2 --on PROJ-1` 登记先后；新建时直接写 `popsicle issue create … --after PROJ-1`。
 2. `popsicle next`，可加 `--topic` 或 `--product` 限定范围。
 3. 回答是“做这个”时照给出的命令开始；是“暂时不能做”时看它等谁；是“没有剩余工作”时停下。
 
@@ -52,4 +52,4 @@ fact_cite:
 
 - **T-CU-0004 - 查询 pipeline 状态并推进 stage**
 
-Decision-Ref: PDR-023
+Decision-Ref: PDR-023、PDR-030
