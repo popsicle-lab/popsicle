@@ -6,4 +6,4 @@ on the example's buggy and its correct implementation.
 `origin/` is from commit 95001a9 (after v0.6.0, not released), which says why a clause failed (`failure`): one
 requirement, `Reserve`, with an implementation that is wrong in one way per file; `external.json` with tests written by
 hand, `no-result.json` when nothing could be run. `pr22-*` are the red step of pull request 22 of this repository, as it
-was and with its set-up corrected, each by v0.6.0 and by 95001a9. Temporary paths in `no-result.json` are shortened.
+was and with its set-up corrected, each by v0.6.0 and by 95001a9. `replay-setup-failed.json` is a replay whose set-up broke (the orders example). Temporary paths in `no-result.json` are shortened.

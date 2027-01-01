@@ -166,11 +166,13 @@ pub fn of_product(root: &Path, state: &Path, product: &str) -> Result<Value, Wor
             }
             artifact["file"] = named.into();
             artifact["source"] = source.clone();
-            // One of each: later ones are of older commits.
+            artifact["check"] = record.check.clone().into();
+            // One of each: later ones are of older commits. A search is about
+            // the model, whoever asks; a replay about what its check ran.
             let (known, keys): (&mut Vec<Value>, &[&str]) = if artifact["kind"] == EXPLORATION {
                 (&mut searches, &["file", "config", "without"])
             } else {
-                (&mut replays, &["file", "binding", "without"])
+                (&mut replays, &["file", "binding", "without", "check"])
             };
             if !known
                 .iter()
@@ -218,9 +220,9 @@ fn text_of(v: &Value) -> String {
         let s = &v["source"];
         let commit: String = text(&s["commit"]).chars().take(10).collect();
         let old = if s["current"] == true {
-            ""
+            String::new()
         } else {
-            ", another commit"
+            format!("; not about what is there now: {}", join(&s["why"]))
         };
         format!("{} on {commit}{old}", text(&s["check"]))
     };
@@ -286,6 +288,12 @@ fn text_of(v: &Value) -> String {
                     text(&r["verdict"]),
                     from(&replayed)
                 );
+                if let Some(reason) = r["reason"].as_str() {
+                    let _ = writeln!(out, "      {reason}");
+                }
+                if let Some(step) = r["violated_at"].as_u64() {
+                    let _ = writeln!(out, "      broken from step {step} on");
+                }
                 let d = &r["first_divergence"];
                 if d.is_object() {
                     let _ = writeln!(
@@ -304,6 +312,9 @@ fn text_of(v: &Value) -> String {
         let _ = writeln!(out, "{}: replayed ({})", text(&r["file"]), from(&r));
         for one in list(&r["replays"]) {
             let _ = writeln!(out, "  {}: {}", text(&one["rule"]), text(&one["verdict"]));
+            if let Some(reason) = one["reason"].as_str() {
+                let _ = writeln!(out, "    {reason}");
+            }
         }
     }
     if out.is_empty() {

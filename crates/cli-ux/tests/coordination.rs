@@ -463,7 +463,8 @@ fn traces_are_evidence_of_their_own() {
             let mut v: Value = serde_json::from_str(&text).unwrap();
             v["file"] = "products/demo/intents/estop.intent".into();
             change(&mut v);
-            std::fs::write(found.join(name), v.to_string()).unwrap();
+            let file = name.rsplit('/').next().unwrap();
+            std::fs::write(found.join(file), v.to_string()).unwrap();
         }
         sh(&p.root, COMMIT);
     };
@@ -495,6 +496,11 @@ fn traces_are_evidence_of_their_own() {
     assert!(complete(&a).1.contains("goes wrong the same way"));
     put(&["explore-none.json"], &|v| v["schema_version"] = json!(9));
     assert!(complete(&a).1.contains("version 9"));
+
+    // A replay that could not be set up is neither: it does not pass.
+    put(&["origin/replay-setup-failed.json"], &|_| {});
+    let (ok, why, _) = complete(&a);
+    assert!(!ok && why.contains("the replay ended as error"), "{why}");
 
     put(
         &[

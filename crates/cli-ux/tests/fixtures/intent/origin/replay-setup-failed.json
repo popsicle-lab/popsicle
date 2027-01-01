@@ -1,0 +1,54 @@
+{
+  "kind": "intent.replay",
+  "schema_version": 1,
+  "tool": {
+    "name": "intent",
+    "version": "0.6.0",
+    "commit": "95001a9"
+  },
+  "file": "orders/orders.intent",
+  "binding": "orders/unprepared.bind.toml",
+  "adapter": "python-pytest",
+  "fingerprint": "sha256:f2f35e9adb4837ffafd30a5caffe67aa2e9fd3bbd02aa77237612f8079aac456",
+  "without": [
+    "Ship/still_wanted"
+  ],
+  "replays": [
+    {
+      "rule": "CancelledStaysHome/invariant[0]",
+      "verdict": "error",
+      "reason": "the replay could not be set up: AttributeError: module 'orders_demo' has no attribute 'Ordre'",
+      "holds": null,
+      "violated_at": null,
+      "first_divergence": null,
+      "unobserved": [],
+      "initial": [],
+      "steps": [
+        {
+          "n": 1,
+          "kind": "action",
+          "operation": "Pay",
+          "expected_outcome": "applied",
+          "observed_outcome": null,
+          "observed": []
+        },
+        {
+          "n": 2,
+          "kind": "action",
+          "operation": "Cancel",
+          "expected_outcome": "applied",
+          "observed_outcome": null,
+          "observed": []
+        },
+        {
+          "n": 3,
+          "kind": "deliver",
+          "operation": "Ship",
+          "expected_outcome": "applied",
+          "observed_outcome": null,
+          "observed": []
+        }
+      ]
+    }
+  ]
+}

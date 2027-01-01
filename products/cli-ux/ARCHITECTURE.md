@@ -87,7 +87,7 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/decisions.rs` | 待答问题与决定（状态目录文件，随团队同步）；未决定时挡住关联的 issue | implemented（PDR-026）|
 | `crates/cli-ux/src/events.rs` | `popsicle events`：事实第一次被看到，本机递增序号 | implemented（PDR-026）|
 | `crates/cli-ux/src/wrapup.rs` | `popsicle wrapup`：收尾核对与独立复查；`gather` 收集一次交付的全部事实 | implemented（PDR-026、PDR-032）|
-| `crates/cli-ux/src/traces.rs` | 推演与回放工件：判定、按产品汇总，不并入子句证据 | implemented（PDR-026）|
+| `crates/cli-ux/src/traces.rs` | 推演与回放工件：判定、按产品汇总（回放按检查各自列出），不并入子句证据 | implemented（PDR-026、PDR-036）|
 | `crates/cli-ux/src/coordination_cli.rs` | `decision`、`events`、`wrapup` 命令 | implemented（PDR-026）|
 | `ui/src/pages/Decisions.tsx` | 决定 | implemented（PDR-026）|
 | `crates/cli-ux/src/metrics.rs` | 度量：执行、排队、首次通过、返工与不稳定、重复、沿用、分摊时间、技能包按内容摘要对照 | implemented（PDR-027、PDR-035）|

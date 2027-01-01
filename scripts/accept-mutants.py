@@ -40,6 +40,12 @@ BROKEN_TESTS = {
 
 # name: (file, right, wrong, bindings, clause)
 MUTANTS = {
+    "the check that ran last hides the replays of the others": (
+        f"{CLI}/traces.rs",
+        '&["file", "binding", "without", "check"]',
+        '&["file", "binding", "without"]',
+        "coordination", "ListReplays/each_check",
+    ),
     "two contents under one version are one group": (
         f"{CLI}/metrics.rs",
         "        (Pack::Live { .. }, Pack::Live { .. }) => true,",

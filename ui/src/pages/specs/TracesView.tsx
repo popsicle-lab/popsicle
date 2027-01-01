@@ -60,12 +60,12 @@ interface Search {
 }
 
 const VERDICT: Record<string, [string, string, BadgeVariant]> = {
-  "none-found": ["界内没有找到反例", "none found within bounds", "success"],
+  "none-found": ["界内没有找到反例", "none found within bounds", "neutral"],
   violated: ["找到反例", "counterexample found", "danger"],
   "resource-exhausted": ["没有搜完", "search not finished", "warning"],
   unsupported: ["不支持", "unsupported", "warning"],
   reproduced: ["实现也会坏", "the implementation breaks, too", "danger"],
-  "not-reproduced": ["实现走完没有坏", "the implementation held", "success"],
+  "not-reproduced": ["实现走完没有坏", "the implementation held", "neutral"],
   error: ["回放出错", "replay failed", "warning"],
 };
 
@@ -108,8 +108,8 @@ export function TracesView({ product, setPage }: { product: string; setPage: (p:
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
         {t(
-          "三种证据分开看：推演只说明这份模型在界内的情况；回放只说明实现走这几步的情况；真实验收在“承诺与证据”里。",
-          "Three kinds of evidence: a search is about the model within its bounds, a replay about these steps on the implementation; acceptance is under “Promises”."
+          "三种证据分开看，这里的都不算验收：推演只说明这份模型在界内的情况；回放只说明实现走这几步的情况；真实验收在“承诺与证据”里。",
+          "Three kinds of evidence, and nothing here is acceptance: a search is about the model within its bounds, a replay about these steps on the implementation; acceptance is under “Promises”."
         )}
       </p>
       {searches.length === 0 && replays.length === 0 && (
@@ -119,7 +119,7 @@ export function TracesView({ product, setPage }: { product: string; setPage: (p:
         <section key={i} className="card space-y-2 p-4">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-mono text-sm font-semibold">{s.file.split("/intents/")[1] ?? s.file}</h3>
-            {word(s.verdict)}
+            {s.verdict === "violated" && s.without.length > 0 ? <Badge variant="warning">{t("去掉规则后有反例", "counterexample without the rule")}</Badge> : word(s.verdict)}
             {from(s.source)}
           </div>
           {s.reason && <p className="text-sm">{s.reason}</p>}
@@ -156,12 +156,13 @@ export function TracesView({ product, setPage }: { product: string; setPage: (p:
                 r.replays
                   .filter((x) => x.rule === c.rule)
                   .map((x) => (
-                    <div key={`${r.binding}-${x.rule}`} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                    <div key={`${r.source.check}-${r.binding}-${x.rule}`} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                       {word(x.verdict)}
                       <span className="font-mono">{r.adapter}</span>
                       {from(r.source)}
                       {r.same_model === false && <span className="text-warning">{t("回放的是另一份模型", "of another model")}</span>}
                       {x.reason && <span>{x.reason}</span>}
+                      {x.violated_at !== null && <span className="text-muted-foreground">{t(`第 ${x.violated_at} 步起违反`, `broken from step ${x.violated_at} on`)}</span>}
                       {x.first_divergence && (
                         <span className="text-muted-foreground">
                           {t(
@@ -185,7 +186,7 @@ export function TracesView({ product, setPage }: { product: string; setPage: (p:
           </div>
           {r.replays.map((x) => (
             <p key={x.rule} className="flex items-center gap-2">
-              {word(x.verdict)} <span className="font-mono">{x.rule}</span>
+              {word(x.verdict)} <span className="font-mono">{x.rule}</span> {x.reason && <span>{x.reason}</span>}
             </p>
           ))}
         </section>

@@ -103,9 +103,9 @@ and then the warehouse receives the old shipping request.
 - One card leaves out the rule `Ship/still_wanted` on purpose, to check that the search would notice.
   Three steps are enough to ship a cancelled order.
 - The other card has every rule. No bad order of events was found within the listed limits.
-- The last line of the first card replays those steps on the real code. It refuses the third step.
+- The last line of the first card replays those steps on the real code. It refuses the third step. When several checks replay the same steps, each has a line of its own.
 
-These results are kept apart from acceptance and never make a rule "hold". To fill this tab, bind
+These results are kept apart from acceptance, are never shown in green, and never make a rule "hold". To fill this tab, bind
 `intent explore` and `intent replay` as checks. Needs intent-lang 0.6.0 or later.
 
 CLI: `popsicle product traces orders`
