@@ -324,6 +324,7 @@ pub fn suggest(m: &mut MergeCandidate) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::claim;
 
     #[test]
     fn two_merges_between_good_and_bad_blame_nobody() {
@@ -334,7 +335,7 @@ mod tests {
                 merges_between,
                 blamed: false,
             };
-            assert!(blame(&mut b).is_err() && !b.blamed, "{b:?}");
+            claim!(blame(&mut b).is_err() && !b.blamed, "{b:?}");
         }
     }
 
@@ -350,7 +351,7 @@ mod tests {
                 suggested: false,
                 merged: false,
             };
-            assert!(suggest(&mut m).is_err() && !m.suggested, "{m:?}");
+            claim!(suggest(&mut m).is_err() && !m.suggested, "{m:?}");
         }
     }
 }

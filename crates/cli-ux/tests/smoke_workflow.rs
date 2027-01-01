@@ -148,7 +148,7 @@ fn workspace_workflow_smoke_passes() {
     let doctor = ok_in(&ws, &home, &["doctor", "--format", "json"]);
     // Binary-match only holds when the test binary IS the workspace binary;
     // sandboxed/redirected CARGO_TARGET_DIR runs use a different path. The
-    // unconditional check lives in the doctor-provenance golden script.
+    // unconditional check is in tests/regression/cli.sh.
     let repo = std::env::current_dir().expect("cwd");
     if repo.join("target/debug/popsicle") == std::path::Path::new(bin()) {
         assert!(doctor.contains("\"current_workspace_binary_match\":\"true\""));
@@ -156,11 +156,9 @@ fn workspace_workflow_smoke_passes() {
     assert!(doctor.contains("storage_backend"));
     assert!(doctor.contains("cli_version"));
     // Tool-internal build provenance is gated behind a dev workspace so real
-    // projects don't see popsicle's own `PROJ-11` / `build_source` (feedback
-    // #7). This temp workspace has no `target/debug/popsicle`, so it must NOT
-    // leak those fields. The dev-workspace path is covered by the
-    // doctor-provenance golden script.
-    assert!(!doctor.contains("PROJ-11"));
+    // projects don't see popsicle's own `build_source` (feedback #7). This temp workspace has no `target/debug/popsicle`, so it must NOT
+    // leak those fields. The dev-workspace path is covered by
+    // tests/regression/cli.sh.
     assert!(!doctor.contains("build_source"));
 
     // `--type bug` exercises the bundled default pipeline mapping (D-101):

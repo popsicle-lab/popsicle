@@ -5,25 +5,30 @@ import { useT } from "./i18n/t";
 import { call, currentProject, problem, reconnectChanges, setCurrentProject } from "./lib/api";
 import { setTimeLocale } from "./lib/time";
 import { getInbox, getProjectConfig, getWorkspaceInfo, listLocalWorkspaces, useRefresh, type InboxItem, type WorkspaceInfo } from "./hooks/useApi";
-import { section, useRoute, type Page } from "./app/router";
+import { section, useRoute, type Navigate, type Page } from "./app/router";
 import { WorkspaceSwitcher } from "./app/WorkspaceSwitcher";
-import { CommandPalette } from "./app/CommandPalette";
-import { ApproveDialog } from "./components/ApproveDialog";
-import { CreateIssueDialog } from "./components/CreateIssueDialog";
+import { ThemeMenu } from "./app/ThemeMenu";
+import { Kbd } from "@/components/ui/kbd";
 import { Home } from "./pages/Home";
 import { Runs } from "./pages/Runs";
-import { Issues } from "./pages/Issues";
+import { Issues } from "./pages/issues/Issues";
 import { Topics } from "./pages/Topics";
+import { Broken } from "./components/Broken";
 import { Loading, Updating } from "./components/Loading";
+import { Button } from "@/components/ui/button";
 
 // Diagrams and Markdown are most of the code; a page brings its own part.
+const CommandPalette = lazy(() => import("./app/CommandPalette").then((m) => ({ default: m.CommandPalette })));
+const ApproveDialog = lazy(() => import("./components/ApproveDialog").then((m) => ({ default: m.ApproveDialog })));
+const CreateIssueDialog = lazy(() => import("./components/CreateIssueDialog").then((m) => ({ default: m.CreateIssueDialog })));
 const RunDetail = lazy(() => import("./pages/RunDetail").then((m) => ({ default: m.RunDetail })));
-const ProductExplorerView = lazy(() => import("./pages/ProductExplorerView").then((m) => ({ default: m.ProductExplorerView })));
-const TaskDetailPage = lazy(() => import("./pages/TaskDetailPage").then((m) => ({ default: m.TaskDetailPage })));
-const IntentDetailPage = lazy(() => import("./pages/IntentDetailPage").then((m) => ({ default: m.IntentDetailPage })));
+const Products = lazy(() => import("./pages/specs/Product").then((m) => ({ default: m.Products })));
+const RecordPage = lazy(() => import("./pages/specs/Records").then((m) => ({ default: m.RecordPage })));
+const TaskPage = lazy(() => import("./pages/specs/TaskPage").then((m) => ({ default: m.TaskPage })));
+const SourcePage = lazy(() => import("./pages/specs/SourcePage").then((m) => ({ default: m.SourcePage })));
 const DocumentView = lazy(() => import("./pages/DocumentView").then((m) => ({ default: m.DocumentView })));
 const SettingsView = lazy(() => import("./pages/SettingsView").then((m) => ({ default: m.SettingsView })));
-const Machines = lazy(() => import("./pages/Machines").then((m) => ({ default: m.Machines })));
+const Machines = lazy(() => import("./pages/machines/Machines").then((m) => ({ default: m.Machines })));
 const Packs = lazy(() => import("./pages/Packs").then((m) => ({ default: m.Packs })));
 const Mainline = lazy(() => import("./pages/Mainline").then((m) => ({ default: m.Mainline })));
 const Metrics = lazy(() => import("./pages/Metrics").then((m) => ({ default: m.Metrics })));
@@ -58,6 +63,15 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
   const [approving, setApproving] = useState<InboxItem | null>(null);
   const [noWorkspace, setNoWorkspace] = useState(false);
 
+  const selectProject = useCallback((path: string) => {
+    setWorkspace(null);
+    setCurrentProject(path);
+    setProject(path);
+    reconnectChanges();
+    setEpoch((e) => e + 1);
+    void call("POST", "/v1/projects", { path, open: true }).catch(() => {});
+  }, []);
+
   // First visit without a project: the most recently opened existing checkout.
   useEffect(() => {
     if (project) return;
@@ -68,31 +82,25 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
         else setNoWorkspace(true);
       })
       .catch(() => setNoWorkspace(true));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [project, selectProject]);
 
   useEffect(() => setMenu(false), [page]);
 
-  const selectProject = useCallback((path: string) => {
-    setWorkspace(null);
-    setCurrentProject(path);
-    setProject(path);
-    reconnectChanges();
-    setEpoch((e) => e + 1);
-    void call("POST", "/v1/projects", { path, open: true }).catch(() => {});
-  }, []);
-
   const refreshChrome = useCallback(() => {
-    if (!currentProject()) return;
+    const asked = currentProject();
+    if (!asked) return;
+    // An answer about the project one has left would stand under the wrong name.
+    const late = () => asked !== currentProject();
     getWorkspaceInfo()
       .then((w) => {
+        if (late()) return;
         setWorkspace(w);
         setTrouble(null);
       })
-      .catch((e) => setTrouble(problem(e)));
+      .catch((e) => !late() && setTrouble(problem(e)));
     getInbox()
-      .then((items) => setInboxCount(items.length))
-      .catch(() => setInboxCount(0));
+      .then((items) => !late() && setInboxCount(items.length))
+      .catch(() => !late() && setInboxCount(0));
   }, []);
   useEffect(() => {
     refreshChrome();
@@ -147,52 +155,52 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
   return (
     <div className="app">
       <header className="topbar">
-        <button type="button" className="icon-btn" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label={t("菜单", "Menu")}>
+        <Button type="button" variant="ghost" size="icon-sm" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label={t("菜单", "Menu")}>
           <Menu className="h-5 w-5" />
-        </button>
+        </Button>
         <span className="truncate font-semibold">{workspace?.project_name ?? "popsicle"}</span>
       </header>
-      {menu && <div className="menu-shade" onClick={() => setMenu(false)} />}
+      {menu && <div className="fixed inset-0 z-40 bg-black/50 min-[821px]:hidden" onClick={() => setMenu(false)} />}
       <aside className={`sidebar ${menu ? "sidebar-open" : ""}`}>
         <WorkspaceSwitcher current={project} name={workspace?.project_name} onSelect={selectProject} />
-        <button type="button" className="search-trigger" onClick={() => setPalette(true)}>
+        <button type="button" className="my-1 flex items-center gap-2 rounded-md border bg-background px-2.5 py-1.5 text-sm text-muted-foreground hover:border-input hover:text-foreground" onClick={() => setPalette(true)}>
           <Search className="h-3.5 w-3.5" />
           <span className="flex-1 text-left">{t("搜索或跳转…", "Search or jump…")}</span>
-          <kbd className="kbd">⌘K</kbd>
+          <Kbd>⌘K</Kbd>
         </button>
-        <nav className="mt-1">
+        <nav className="mt-1 flex-1">
           {nav.map((group) => (
             <div key={group.title} className="mb-2">
-              <div className="nav-group">{group.title}</div>
+              <div className="px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground">{group.title}</div>
               {group.entries.map((n) => (
-                <button key={n.id} type="button" onClick={() => navigate(n.page)} aria-current={active === n.id ? "page" : undefined} className={`nav-item ${active === n.id ? "nav-item-on" : ""}`}>
+                <button key={n.id} type="button" onClick={() => navigate(n.page)} aria-current={active === n.id ? "page" : undefined} className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent hover:text-foreground ${active === n.id ? "bg-accent font-medium text-foreground" : "text-muted-foreground"}`}>
                   <n.icon className="h-4 w-4" />
                   <span className="flex-1 text-left">{n.label}</span>
-                  {!!n.badge && <span className="nav-badge">{n.badge}</span>}
+                  {!!n.badge && <span className="min-w-5 rounded-full bg-primary px-1.5 text-center text-xs font-semibold text-primary-foreground">{n.badge}</span>}
                 </button>
               ))}
             </div>
           ))}
         </nav>
         {trouble ? (
-          <div className="team-state" title={trouble}>
-            <span className="live-dot live-dot-bad" />
+          <div className="flex items-center gap-2 px-2.5 pt-2 text-xs text-muted-foreground" title={trouble}>
+            <span aria-hidden className="size-2 shrink-0 rounded-full bg-destructive" />
             <span className="min-w-0 flex-1 truncate">{trouble.split("\n")[0]}</span>
           </div>
         ) : (
           workspace?.team && (
-            <div className="team-state" title={workspace.team.url}>
-              <span className="live-dot" />
+            <div className="flex items-center gap-2 px-2.5 pt-2 text-xs text-muted-foreground" title={workspace.team.url}>
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-success" />
               <span className="flex-1">{t("团队共享", "Shared with the team")}</span>
               {workspace.team.latency_ms !== null && <span>{workspace.team.latency_ms} ms</span>}
             </div>
           )
         )}
-        <div className="flex items-center justify-between px-2 pt-2 text-[11px] text-[var(--text-muted)]">
-          <span>popsicle {workspace?.cli_version ?? ""}</span>
-          <span className="truncate" title={workspace?.storage_backend}>
-            {workspace?.project_name}
+        <div className="flex items-center gap-2 px-2.5 pt-1 text-xs text-muted-foreground">
+          <span className="flex-1" title={workspace?.storage_backend}>
+            popsicle {workspace?.cli_version ?? ""}
           </span>
+          <ThemeMenu />
         </div>
       </aside>
       <main className="main" key={`${project}-${epoch}`}>
@@ -200,29 +208,33 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
         {noWorkspace && !project ? (
           <div className="page">
             <div className="card px-6 py-8 text-center">
-              <div className="text-[15px] font-semibold">{t("本机还没有 workspace", "No workspaces on this machine")}</div>
-              <p className="mt-1 text-[13px] text-[var(--text-secondary)]">{t("在仓库里运行 popsicle init，然后刷新。", "Run popsicle init in a repository, then refresh.")}</p>
+              <div className="text-base font-semibold">{t("本机还没有 workspace", "No workspaces on this machine")}</div>
+              <p className="mt-1 text-sm text-muted-foreground">{t("在仓库里运行 popsicle init，然后刷新。", "Run popsicle init in a repository, then refresh.")}</p>
             </div>
           </div>
         ) : !project ? (
           <div className="page"><Loading /></div>
         ) : (
           <Suspense fallback={<div className="page"><Loading rows={6} /></div>}>
-            <PageView page={page} navigate={navigate} onApprove={setApproving} onCreateIssue={() => setCreating(true)} />
+            <Broken key={page.kind} title={t("这一页出错了", "This page broke")} again={t("重新加载", "Reload")}>
+              <PageView page={page} navigate={navigate} onApprove={setApproving} onCreateIssue={() => setCreating(true)} />
+            </Broken>
           </Suspense>
         )}
       </main>
-      <CommandPalette open={palette} onClose={() => setPalette(false)} navigate={navigate} onCreateIssue={() => setCreating(true)} onApprove={setApproving} />
-      {creating && (
-        <CreateIssueDialog
-          onClose={() => setCreating(false)}
-          onCreated={(issue) => {
-            setCreating(false);
-            navigate({ kind: "issues", selectedKey: issue.key });
-          }}
-        />
-      )}
-      {approving && <ApproveDialog item={approving} onClose={() => setApproving(null)} onDone={refreshChrome} />}
+      <Suspense fallback={null}>
+        {palette && <CommandPalette open onClose={() => setPalette(false)} navigate={navigate} onCreateIssue={() => setCreating(true)} onApprove={setApproving} />}
+        {creating && (
+          <CreateIssueDialog
+            onClose={() => setCreating(false)}
+            onCreated={(issue) => {
+              setCreating(false);
+              navigate({ kind: "issues", selectedKey: issue.key });
+            }}
+          />
+        )}
+        {approving && <ApproveDialog item={approving} onClose={() => setApproving(null)} onDone={refreshChrome} />}
+      </Suspense>
     </div>
   );
 }
@@ -234,7 +246,7 @@ function PageView({
   onCreateIssue,
 }: {
   page: Page;
-  navigate: (p: Page) => void;
+  navigate: Navigate;
   onApprove: (i: InboxItem) => void;
   onCreateIssue: () => void;
 }) {
@@ -246,29 +258,23 @@ function PageView({
     case "pipeline":
       return <RunDetail runId={page.runId} docId={page.docId} navigate={navigate} onApprove={onApprove} />;
     case "issues":
-      return <Issues selectedKey={page.selectedKey} navigate={navigate} onCreateIssue={onCreateIssue} />;
+      return <Issues page={page} navigate={navigate} onCreateIssue={onCreateIssue} />;
     case "issue":
-      return <Issues selectedKey={page.issueKey} navigate={navigate} onCreateIssue={onCreateIssue} />;
+      return <Issues page={{ kind: "issues", selectedKey: page.issueKey }} navigate={navigate} onCreateIssue={onCreateIssue} />;
     case "document":
-      return <DocumentView docId={page.docId} setPage={navigate} />;
+      return <DocumentView docId={page.docId} />;
     case "products":
-      return (
-        <ProductExplorerView
-          setPage={navigate}
-          product={page.product}
-          tab={page.tab}
-          taskId={page.taskId}
-          rule={page.rule}
-        />
-      );
+      return <Products page={page} navigate={navigate} />;
+    case "record":
+      return <RecordPage product={page.product} id={page.id} navigate={navigate} />;
     case "task":
-      return <TaskDetailPage product={page.product} taskId={page.taskId} returnTo={page.returnTo} setPage={navigate} />;
+      return <TaskPage product={page.product} taskId={page.taskId} returnTo={page.returnTo} navigate={navigate} />;
     case "intent":
-      return <IntentDetailPage product={page.product} file={page.file} block={page.block} returnTo={page.returnTo} setPage={navigate} />;
+      return <SourcePage product={page.product} file={page.file} block={page.block} returnTo={page.returnTo} navigate={navigate} />;
     case "topics":
       return <Topics selected={page.topic} navigate={navigate} />;
     case "machines":
-      return <Machines navigate={navigate} />;
+      return <Machines page={page} navigate={navigate} />;
     case "packs":
       return <Packs />;
     case "mainline":

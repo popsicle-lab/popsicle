@@ -130,6 +130,9 @@ disconnect = "accept::cut({channel})"   # {channel} 是通道名字符串
 reconnect = "accept::mend({channel})"
 ```
 
+拒绝信号只写业务上的拒绝：写成 `Exception` 这样的大类，实现崩溃也会被当成拒绝；
+漏写一种，那种拒绝会被当成意外的错误（`errored`）。
+
 约束：声明式、无控制流——binding 是数据不是程序。ensure 引用的每个状态路径
 都要有 `state.*` 条目，否则该子句降级为人工项。
 故意不做机器验收的 intent 显式登记，写明原因：
@@ -184,13 +187,26 @@ intent accept run <file>.intent --binding a.bind.toml --binding b.bind.toml --co
 
 | status | 含义 | 动作 |
 |--------|------|------|
-| `failed` | 实现违反该子句（`detail` 有失败消息，`scenario` 有场景） | 是**实现的 bug**，修实现，不许改需求或 binding 来"消音" |
-| `blocked` | 同测试内更早断言失败，从未被求值 | 先修上游 failed，重跑 |
+| `failed` | 观察到实现违反该子句（`failure.origin` 为 `violation`；`detail` 有失败消息，`scenario` 有场景） | 是**实现的 bug**，修实现，不许改需求或 binding 来"消音" |
+| `blocked`，`failure` 非空 | 该检查它的测试自己出了错，没有结论 | 看 `failure.stage`，见下 |
+| `blocked`，`failure` 为 `null` | 同测试内更早断言失败，从未被求值 | 先修上游 failed，重跑 |
 | `unexercised` | 子句是 `A ==> B`，场景都通过但 `A` 从没成立过，等于没检查 | 看 `reason`，见下 |
 | `skipped` | 只有被跳过的手写测试声称覆盖它 | 让那个测试真正跑起来 |
 | `manual-pending` | 不可机检 | 进第 5 步 |
 
 一条子句在一份绑定里是人工项、在另一份里机器通过，合并后算 `passed`。
+
+测试自己出错时（`gap` 为 `errored`），按 `failure.stage` 查，`failure.message` 与 `location` 定位：
+
+| `stage` | 查什么 |
+|--------|--------|
+| `setup`、`teardown` | 环境、夹具 |
+| `construct` | `types.*.construct` 与装配代码，多半漏了字段 |
+| `read-before`、`read-after` | `state.*.read` |
+| `call` | 实现崩溃，或返回了 `reject_signal` 没有声明的错误（确实是拒绝就补进 `reject_signal`） |
+| `check` | `read` 读回来的值类型不对 |
+
+这些都不说明实现违反了子句，不能当作“测试先红”的证据。
 
 带条件的子句（`A ==> B`）看 `condition.branches[]`：条件的每一种成立方式（`||` 的两边各一种）
 有没有场景。生成器会为每一种方式求一个场景，求不出时：
@@ -201,14 +217,13 @@ intent accept run <file>.intent --binding a.bind.toml --binding b.bind.toml --co
 - `undetermined`：测试没有留下条件成没成立的记录（条件用到操作之后的值时由测试运行时记录）。
   重跑一次；仍然没有就列给用户，不要当作已验证。
 
-每条没有结论的子句都有 `gap`（原因代码），`summary.gaps` 是汇总：`not-observable` 补
+每条没有结论的子句都有 `gap`（原因代码），`summary.gaps` 是汇总：`unattributed` 让手写测试写明失败性质，`not-observable` 补
 `state` / `reject_signal`，`no-binding` 写 `ops`，`not-translatable`、`quantified`、
 `condition-unknown` 写手写测试并入，`no-scenario`、`condition-unexercised` 请需求方补例子。
 
 需求的问题报告给用户，由写需求的会话修改，不要在本会话改 `.intent`。
 
-binding 写错（如 `read` 表达式拼错属性名）也会表现为 failed，先核对
-`detail` 里的实际值再下结论。Go、Rust 的测试编译不过时退出码 2，输出里有编译错误。
+binding 读错了字段（`read` 写成另一个存在的属性）也会表现为 failed，先核对 `read` 与 `construct` 再下结论。Go、Rust 的测试编译不过时退出码 2，输出里有编译错误。
 
 手写测试（模拟、系统场景、浏览器测试）按子句 ID 打标签后用 `--coverage` 并入：
 
@@ -223,17 +238,29 @@ binding 写错（如 `read` 表达式拼错属性名）也会表现为 failed，
 
   `status` 是 `passed` | `failed` | `skipped`，失败可带 `detail`。
 
+手写测试失败时要写明是不是看到了违反，否则子句是 `blocked` / `unattributed`：JUnit 在判断出违反时加
+`<property name="intent.violated" value="<子句 ID>"/>`；JSON 加 `"origin": "violation"`，
+准备阶段出错写 `"origin": "error"`。
+
 **4b. 先写测试、后实现（红灯一步）**
 
-需求刚写好、实现还没有时，生成的测试此刻应当全部失败：
+需求刚写好、实现还没有时，生成的测试此刻应当全部看到子句被违反：
 
 ```bash
 intent accept run <file>.intent --expect fail
 ```
 
-至少跑了一个生成的测试、且没有一个通过时退出码 0；否则退出码 1，
-`gate.unexpected_passes` 列出已经通过的测试（要么功能其实已存在，要么测试什么都没检查）。
-Go、Rust 下被测接口要先存在，用 `panic("not implemented")` / `todo!()` 占位，否则编译失败（退出码 2）。
+每个生成的测试都看到违反时退出码 0；否则退出码 1：
+
+- `gate.unexpected_passes` 列出已经通过的测试：要么功能其实已存在，要么测试什么都没检查，
+  要么这条规则只禁止做什么（“被钉住的不删”），什么也不做就已经满足；
+- `gate.errored_tests` 列出自己出错的测试：什么也没有证明，先按第 4 步的 `stage` 表修好。
+
+被测接口要先存在，占位写成什么也不做、正常返回（Python `pass`、Go `return nil`、Rust `Ok(())`），
+不要抛异常、`panic`、`todo!()`：那样没有观察到任何行为。接口不存在时 Go、Rust 编译失败（退出码 2）。
+只关心几条目标子句时，看它们的 `failure.origin` 是不是 `violation`，不看退出码。
+报告的子句没有 `failure` 这个键，说明是旧版 `intent` 写的，它把测试出错也记成违反：
+换新版重跑，不要拿它当红灯证据。
 
 **5. 人工项**
 

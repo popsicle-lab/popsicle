@@ -152,3 +152,47 @@ reject_signal = "err:accept::Rejected"
 [ops.CompleteMember]
 call = "accept::topic::complete(&mut {m})"
 reject_signal = "err:accept::Rejected"
+
+[enums.Column]
+variant = "accept::topic::Column::{variant}"
+
+[types.IssueFacts]
+construct = "accept::topic::IssueFacts { closed: {closed}, needs_person: {needsPerson}, awaiting_joint: {awaitingJoint}, unmet: {unmet}, started: {started}, column: {column} }"
+
+[state."IssueFacts.closed"]
+read = "{self}.closed"
+
+[state."IssueFacts.needsPerson"]
+read = "{self}.needs_person"
+
+[state."IssueFacts.awaitingJoint"]
+read = "{self}.awaiting_joint"
+
+[state."IssueFacts.unmet"]
+read = "{self}.unmet"
+
+[state."IssueFacts.started"]
+read = "{self}.started"
+
+[state."IssueFacts.column"]
+read = "{self}.column"
+
+[ops.PlaceIssue]
+call = "accept::topic::place(&mut {i})"
+reject_signal = "err:accept::Rejected"
+
+[types.Remaining]
+construct = "accept::topic::Remaining { issues: {issues}, deliveries: {deliveries}, says_nothing: {saysNothing} }"
+
+[state."Remaining.issues"]
+read = "{self}.issues"
+
+[state."Remaining.deliveries"]
+read = "{self}.deliveries"
+
+[state."Remaining.saysNothing"]
+read = "{self}.says_nothing"
+
+[ops.AnswerNothingLeft]
+call = "accept::topic::nothing_left(&mut {r})"
+reject_signal = "err:accept::Rejected"

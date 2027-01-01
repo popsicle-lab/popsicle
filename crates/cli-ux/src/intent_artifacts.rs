@@ -68,6 +68,12 @@ pub fn tool_of(artifact: &Value) -> String {
 #[serde(rename_all = "snake_case")]
 pub enum ClauseState {
     Passed,
+    /// The operation ran, and what it did is not what is required.
+    Violated,
+    /// The test broke before it could tell: set-up, binding, call, reading.
+    Broken,
+    /// It failed, and the report does not say why (intent-lang 0.6.0 and
+    /// before), or in words popsicle does not know.
     Failed,
     Unexercised,
     Manual,
@@ -81,6 +87,8 @@ impl ClauseState {
     pub fn name(self) -> &'static str {
         match self {
             Self::Passed => "passed",
+            Self::Violated => "violated",
+            Self::Broken => "broken",
             Self::Failed => "failed",
             Self::Unexercised => "unexercised",
             Self::Manual => "manual",
@@ -91,16 +99,29 @@ impl ClauseState {
         }
     }
 
+    /// The check does not pass with it. Only `Violated` says that the
+    /// behaviour is wrong.
+    pub fn failed(self) -> bool {
+        matches!(self, Self::Violated | Self::Broken | Self::Failed)
+    }
+
     /// The state and, when it is not `passed`, the gap of a reported clause.
     fn of(clause: &Value, version: u64) -> Option<Self> {
         let gap = clause["gap"].as_str();
         Some(match clause["status"].as_str()? {
             "passed" if gap == Some("condition-unknown") => Self::Unknown,
             "passed" => Self::Passed,
-            "failed" => Self::Failed,
+            // Without `failure` the report does not say why (PDR-033).
+            "failed" => match clause["failure"]["origin"].as_str() {
+                Some("violation") if version >= 2 && gap == Some("violated") => Self::Violated,
+                _ => Self::Failed,
+            },
             "unexercised" => Self::Unexercised,
             "manual-pending" if version == 1 || gap == Some("manual-by-decision") => Self::Manual,
             "manual-pending" => Self::NoEvidence,
+            "blocked" if matches!(gap, Some("errored" | "not-run" | "unattributed")) => {
+                Self::Broken
+            }
             "blocked" => Self::Blocked,
             "skipped" => Self::Skipped,
             _ => return None,
@@ -123,12 +144,13 @@ pub struct Clauses {
 }
 
 impl Clauses {
-    /// `<file>#<clause>` of everything violated.
+    /// `<file>#<clause>` of everything that did not pass, whatever the reason:
+    /// each stands in the way of a delivery.
     pub fn failed(&self) -> Vec<String> {
         self.files
             .iter()
             .flat_map(|(file, f)| {
-                let failed = f.clauses.iter().filter(|(_, s)| **s == ClauseState::Failed);
+                let failed = f.clauses.iter().filter(|(_, s)| s.failed());
                 failed.map(move |(id, _)| format!("{file}#{id}"))
             })
             .collect()
@@ -149,7 +171,9 @@ impl Clauses {
             }
         }
         let rank = |s: ClauseState| match s {
-            ClauseState::Failed => 2,
+            ClauseState::Violated => 4,
+            ClauseState::Failed => 3,
+            ClauseState::Broken => 2,
             ClauseState::Passed => 1,
             _ => 0,
         };
@@ -173,7 +197,11 @@ pub struct Acceptance {
     /// `pass-with-pending` although clauses are unproven.
     pub policy: String,
     pub passed: u32,
+    /// Violated, or failed without a word on why.
     pub failed: u32,
+    /// The test broke before it could tell (PDR-033).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub broken: u32,
     /// Every scenario passed, but the clause's condition never held.
     #[serde(default)]
     pub unexercised: Option<u32>,
@@ -195,6 +223,10 @@ pub struct Acceptance {
     pub expects_failure: bool,
 }
 
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
 impl Acceptance {
     /// Clauses that are not shown to hold, without the failed ones.
     pub fn unproven(&self) -> u32 {
@@ -203,6 +235,7 @@ impl Acceptance {
             .flatten()
             .sum::<u32>()
             + self.manual
+            + self.broken
             + self.blocked
             + self.skipped
     }
@@ -211,6 +244,7 @@ impl Acceptance {
     pub fn summary(&self) -> String {
         let parts: Vec<String> = [
             (Some(self.failed), "failed"),
+            (Some(self.broken), "not put to the test, which broke"),
             (self.unexercised, "never exercised"),
             (Some(self.manual), "left to a person"),
             (self.no_evidence, "without evidence"),
@@ -298,7 +332,8 @@ impl Acceptance {
             })?;
             match state {
                 ClauseState::Passed => self.passed += 1,
-                ClauseState::Failed => self.failed += 1,
+                ClauseState::Violated | ClauseState::Failed => self.failed += 1,
+                ClauseState::Broken => self.broken += 1,
                 ClauseState::Unexercised => count(&mut self.unexercised),
                 ClauseState::Manual => self.manual += 1,
                 ClauseState::NoEvidence => count(&mut self.no_evidence),

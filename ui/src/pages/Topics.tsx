@@ -2,10 +2,13 @@ import { useState } from "react";
 import type { Page } from "../app/router";
 import { useAction, useLoad } from "../hooks/useLoad";
 import { Loading } from "../components/Loading";
+import { DeliveryStepView, PhaseBadge, type DeliveryStep } from "../components/Delivery";
 import { NextWork, type Next } from "../components/NextWork";
 import { reasonText, type Reason } from "../lib/reason";
 import { AddIssue, NewTopic } from "../components/TopicForms";
 import { useT } from "../i18n/t";
+import { Button } from "@/components/ui/button";
+import { Badge, type BadgeVariant } from "@/components/ui/badge";
 
 interface Topic {
   id: string;
@@ -17,17 +20,18 @@ interface Topic {
   members: { issue: string; title: string; product: string; state: string; stage: string | null; run_id: string | null; alone: boolean; returned: string[]; depends_on: string[] }[];
   ready_to_verify: boolean;
   waits_for: { issue: string; why: string; reason?: Reason }[];
-  last_verification?: { status: string; commit: string | null; at: string; detail: string } | null;
+  last_verification?: { status: string; commit: string | null; at: string; detail: string; applies: boolean | null; reason: Reason | null } | null;
+  delivery: DeliveryStep | null;
   pull_request?: { state: string; url: string | null };
 }
 
-const STATE: Record<string, [string, string, string]> = {
-  open: ["未开始", "open", "badge badge-neutral"],
-  in_progress: ["进行中", "in progress", "badge badge-accent"],
-  awaiting: ["待合验", "awaiting", "badge badge-warning"],
-  returned: ["退回", "sent back", "badge badge-danger"],
-  completed: ["阶段已完成", "stages done", "badge badge-success"],
-  closed: ["已关闭", "closed", "badge badge-success"],
+const STATE: Record<string, [string, string, BadgeVariant]> = {
+  open: ["未开始", "open", "neutral"],
+  in_progress: ["进行中", "in progress", "info"],
+  awaiting: ["待合验", "awaiting", "warning"],
+  returned: ["退回", "sent back", "danger"],
+  completed: ["阶段已完成", "stages done", "success"],
+  closed: ["已关闭", "closed", "success"],
 };
 
 /** What can be done now, who waits for whom, and how far each topic is. */
@@ -48,7 +52,7 @@ export function Topics({ selected, navigate }: { selected?: string; navigate: (p
         <NewTopic key={data?.topics.length} done={reload} />
       </div>
       <section className="card p-4">
-        <h2 className="mb-1 text-[14px] font-semibold">{t("下一步", "Next")}</h2>
+        <h2 className="mb-1 text-base font-semibold">{t("下一步", "Next")}</h2>
         {nextError && <div className="error-box">{nextError}</div>}
         {!work && !nextError && <Loading />}
         {work && <NextWork work={work} few={5} navigate={navigate} />}
@@ -70,6 +74,8 @@ export function Topics({ selected, navigate }: { selected?: string; navigate: (p
 
 interface WrapupView {
   finished: boolean;
+  step: DeliveryStep;
+  notes: string[];
   items: { what: string; answer: "good" | "bad" | "unknown"; detail: string }[];
   self_answered: string[];
 }
@@ -77,6 +83,7 @@ interface WrapupView {
 const WHAT: Record<string, [string, string]> = {
   stages: ["阶段都完成", "stages"],
   committed: ["没有未提交的改动", "committed"],
+  verified: ["最终提交已合验", "verified"],
   pushed: ["提交都已推送", "pushed"],
   merged: ["PR 已合并", "merged"],
   permission: ["有合并权限", "permission"],
@@ -91,14 +98,14 @@ function Wrapup({ target }: { target: string }) {
   const { data, error } = useLoad<{ wrapup: WrapupView }>(asked ? `/v1/wrapup/${encodeURIComponent(target)}` : null, undefined, true);
   if (!asked) {
     return (
-      <button type="button" className="btn btn-secondary" onClick={() => setAsked(true)}>
+      <Button type="button" variant="outline" size="sm" onClick={() => setAsked(true)}>
         {t("收尾核对", "Is it finished?")}
-      </button>
+      </Button>
     );
   }
   const w = data?.wrapup;
   const word = { good: t("好", "good"), bad: t("没好", "not yet"), unknown: t("不知道", "unknown") };
-  const look = { good: "badge badge-success", bad: "badge badge-danger", unknown: "badge badge-warning" };
+  const look: Record<string, BadgeVariant> = { good: "success", bad: "danger", unknown: "warning" };
   return (
     <div className="space-y-1">
       {error && <div className="error-box">{error}</div>}
@@ -106,18 +113,38 @@ function Wrapup({ target }: { target: string }) {
       {w && <p className="font-medium">{w.finished ? t("真的结束了。", "It is finished.") : t("还没有结束：", "It is not finished:")}</p>}
       {w?.items.map((i) => (
         <p key={i.what} className="flex flex-wrap items-center gap-2">
-          <span className={look[i.answer]}>{word[i.answer]}</span>
+          <Badge variant={look[i.answer]}>{word[i.answer]}</Badge>
           {t(...(WHAT[i.what] ?? [i.what, i.what]))}
-          <span className="break-all text-[12px] text-[var(--text-muted)]">{i.detail}</span>
+          <span className="break-all text-xs text-muted-foreground">{i.detail}</span>
+        </p>
+      ))}
+      {w && <DeliveryStepView step={w.step} />}
+      {w?.notes.map((n) => (
+        <p key={n} className="text-xs text-muted-foreground">
+          {n}
         </p>
       ))}
       {w?.self_answered.map((d) => (
-        <p key={d} className="text-[var(--accent-yellow)]">
+        <p key={d} className="text-warning">
           {t("自问自答，请人看一眼：", "Answered by the session that asked: ")}
           {d}
         </p>
       ))}
     </div>
+  );
+}
+
+/** A result of another commit is not shown as a pass of this one. */
+function LastVerification({ last }: { last: NonNullable<Topic["last_verification"]> }) {
+  const t = useT();
+  const passed = last.status === "passed";
+  const words = passed ? t("通过", "passed") : t("没过", "not passed");
+  const old = last.applies === false;
+  return (
+    <>
+      <Badge variant={old ? "neutral" : passed ? "success" : "danger"}>{old ? t(`曾经${words}`, `${words} before`) : words}</Badge> · <span className="font-mono">{last.commit?.slice(0, 10)}</span>
+      {old && <span className="text-muted-foreground"> · {t("不适用于现在", "not about what is there now")}</span>}
+    </>
   );
 }
 
@@ -131,12 +158,12 @@ function TopicCard({ topic, open, navigate, issue }: { topic: Topic; open: boole
   return (
     <section className="card p-4">
       <button type="button" className="flex w-full items-center gap-2 text-left" aria-expanded={open} onClick={() => navigate({ kind: "topics", topic: open ? undefined : topic.id })}>
-        <span className="font-mono text-[12px] text-[var(--text-muted)]">{topic.id}</span>
-        <span className="min-w-0 flex-1 text-[14px] font-semibold">{topic.title}</span>
-        {topic.closed ? <span className="badge badge-success">{t("已关闭", "closed")}</span> : topic.ready_to_verify && <span className="badge badge-warning">{t("可以合验", "ready to verify")}</span>}
+        <span className="font-mono text-xs text-muted-foreground">{topic.id}</span>
+        <span className="min-w-0 flex-1 text-base font-semibold">{topic.title}</span>
+        {topic.closed ? <Badge variant="success">{t("已关闭", "closed")}</Badge> : topic.delivery && topic.members.length > 0 && <PhaseBadge phase={topic.delivery.phase} />}
       </button>
-      {topic.description && <p className="text-[12.5px] text-[var(--text-secondary)]">{topic.description}</p>}
-      <p className="mt-1 break-all text-[12px] text-[var(--text-muted)]">
+      {topic.description && <p className="text-sm text-muted-foreground">{topic.description}</p>}
+      <p className="mt-1 break-all text-xs text-muted-foreground">
         {topic.place ? (
           <>
             {topic.place.machine_name} · {topic.place.path} · <span className="font-mono">{topic.branch}</span>
@@ -145,21 +172,21 @@ function TopicCard({ topic, open, navigate, issue }: { topic: Topic; open: boole
           t("还没有开始，目录在第一个成员开始时建立", "not started; the first member creates the directory")
         )}
       </p>
-      <div className="mt-2 divide-y divide-[var(--border)]">
+      <div className="mt-2 divide-y divide-border">
         {topic.members.map((m) => {
-          const state = STATE[m.state] ?? [m.state, m.state, "badge badge-neutral"];
+          const state = STATE[m.state] ?? [m.state, m.state, "neutral"];
           return (
-            <div key={m.issue} className="py-1.5 text-[13px]">
+            <div key={m.issue} className="py-1.5 text-sm">
               <div className="flex flex-wrap items-center gap-2">
-                <span className={state[2]}>{t(state[0], state[1])}</span>
+                <Badge variant={state[2]}>{t(state[0], state[1])}</Badge>
                 {issue(m.issue)}
                 <span className="min-w-0 flex-1 truncate">{m.title}</span>
-                {m.stage && <span className="text-[12px] text-[var(--text-muted)]">{m.stage}</span>}
-                {m.alone && <span className="badge">{t("先单验", "alone first")}</span>}
-                {m.depends_on.length > 0 && <span className="text-[12px] text-[var(--text-muted)]">{t(`在 ${m.depends_on.join("、")} 之后`, `after ${m.depends_on.join(", ")}`)}</span>}
+                {m.stage && <span className="text-xs text-muted-foreground">{m.stage}</span>}
+                {m.alone && <Badge variant="outline">{t("先单验", "alone first")}</Badge>}
+                {m.depends_on.length > 0 && <span className="text-xs text-muted-foreground">{t(`在 ${m.depends_on.join("、")} 之后`, `after ${m.depends_on.join(", ")}`)}</span>}
               </div>
               {m.returned.map((why) => (
-                <p key={why} className="break-all text-[12px] text-[var(--accent-red)]">
+                <p key={why} className="break-all text-xs text-destructive">
                   {why}
                 </p>
               ))}
@@ -168,12 +195,13 @@ function TopicCard({ topic, open, navigate, issue }: { topic: Topic; open: boole
         })}
       </div>
       {open && detail && (
-        <div className="mt-3 space-y-2 border-t border-[var(--border)] pt-3 text-[12.5px]">
+        <div className="mt-3 space-y-2 border-t pt-3 text-sm">
+          {detail.delivery && detail.members.length > 0 && <DeliveryStepView step={detail.delivery} directory={detail.place?.path} />}
           <p>
             {t("合验：", "Joint acceptance: ")}
             {detail.last_verification ? (
               <>
-                <span className={detail.last_verification.status === "passed" ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"}>{detail.last_verification.status}</span> · <span className="font-mono">{detail.last_verification.commit?.slice(0, 10)}</span>
+                <LastVerification last={detail.last_verification} />
               </>
             ) : (
               t("还没有", "none yet")
@@ -187,6 +215,8 @@ function TopicCard({ topic, open, navigate, issue }: { topic: Topic; open: boole
               </a>
             ) : pr?.state === "none" ? (
               t("还没有", "none yet")
+            ) : pr?.state === "not_used" ? (
+              t("这个项目不用 PR 交付", "this project does not deliver by pull request")
             ) : (
               t("未知（问不到托管服务）", "unknown (the hosting service could not be asked)")
             )}
@@ -195,15 +225,15 @@ function TopicCard({ topic, open, navigate, issue }: { topic: Topic; open: boole
             <>
               <AddIssue topic={topic.id} done={reload} />
               {detail.waits_for.map((w) => (
-                <p key={w.issue} className="text-[var(--text-muted)]">
+                <p key={w.issue} className="text-muted-foreground">
                   {t("还差 ", "still to come: ")}
                   {w.issue}{t("：", ": ")}
                   {reasonText(t, w.reason, w.why)}
                 </p>
               ))}
-              <button type="button" className="btn btn-primary" disabled={busy || !detail.ready_to_verify} onClick={() => void act("POST", `/v1/topics/${encodeURIComponent(topic.id)}/verify`, {})}>
+              <Button type="button" size="sm" disabled={busy || !detail.ready_to_verify} onClick={() => void act("POST", `/v1/topics/${encodeURIComponent(topic.id)}/verify`, {})}>
                 {busy ? t("合验中…", "Verifying…") : t("合验一次", "Verify once")}
-              </button>
+              </Button>
               {failure && <div className="error-box">{failure}</div>}
             </>
           )}

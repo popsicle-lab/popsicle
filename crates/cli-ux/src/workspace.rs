@@ -1513,15 +1513,12 @@ impl LocalWorkspace {
         Ok(Some(topic))
     }
 
-    /// Run the topic's joint checks for one product, unless this commit has a
-    /// passed result: `(records, whether they ran)`.
-    pub(crate) fn joint_checks(
-        &mut self,
+    /// The joint checks of the members' pipelines.
+    fn joint_check_names(
+        &self,
         topic: &crate::topics::Topic,
-        product: &str,
-        wait: bool,
-    ) -> Result<(Vec<crate::gate::CheckRecord>, bool), WorkspaceError> {
-        let config = load_project_config(&self.workspace.root).unwrap_or_default();
+        config: &crate::project_config::ProjectConfig,
+    ) -> Result<Vec<String>, WorkspaceError> {
         let mut names: Vec<String> = Vec::new();
         for m in &topic.members {
             if let Some(run) = self.run_ids_for_issue(&m.issue).pop() {
@@ -1532,6 +1529,43 @@ impl LocalWorkspace {
         }
         names.sort();
         names.dedup();
+        Ok(names)
+    }
+
+    /// What the joint acceptance of the topic says about `head` (PDR-032), by
+    /// what this checkout is configured for. Without joint checks there is
+    /// nothing to verify.
+    pub(crate) fn joint_standing(
+        &self,
+        topic: &crate::topics::Topic,
+        head: &crate::check_reuse::Head,
+    ) -> Result<crate::delivery::Joint, WorkspaceError> {
+        let config = load_project_config(&self.workspace.root).unwrap_or_default();
+        let names = self.joint_check_names(topic, &config)?;
+        if names.is_empty() {
+            return Ok(crate::delivery::Joint::NotNeeded);
+        }
+        let mut products = Vec::new();
+        for m in &topic.members {
+            products.push(self.get_issue(&m.issue)?.product_id);
+        }
+        products.sort();
+        products.dedup();
+        let of = |p| self.joint_context(topic, p, &config);
+        let ctxs: Vec<_> = products.iter().map(|p| of(p)).collect();
+        Ok(crate::topics::standing(&ctxs, topic, &names, head))
+    }
+
+    /// Run the topic's joint checks for one product, unless this commit has a
+    /// passed result: `(records, whether they ran)`.
+    pub(crate) fn joint_checks(
+        &mut self,
+        topic: &crate::topics::Topic,
+        product: &str,
+        wait: bool,
+    ) -> Result<(Vec<crate::gate::CheckRecord>, bool), WorkspaceError> {
+        let config = load_project_config(&self.workspace.root).unwrap_or_default();
+        let names = self.joint_check_names(topic, &config)?;
         if names.is_empty() {
             return Err(WorkspaceError::InvalidState(format!(
                 "topic:{} has no joint checks: bind `checks.accept`, or mark a check `joint: true`",
@@ -2060,6 +2094,33 @@ impl LocalWorkspace {
         let mut closed: Vec<(String, ClosedIssue)> = Vec::new();
         let mut open_items = Vec::new();
         let mut accept: Option<(u64, Acceptance)> = None;
+        let judge = crate::check_reuse::Judge::open(&self.workspace.root, &self.workspace.state);
+        // `of`: an issue, or a topic that was verified after its issues closed.
+        let mut accepted = |of: &str, run_id: &str| {
+            for c in load_evidence(&self.workspace, run_id).checks {
+                if c.check == "accept" && accept.as_ref().is_none_or(|(t, _)| c.finished_at > *t) {
+                    accept = Some((
+                        c.finished_at,
+                        Acceptance {
+                            issue_key: of.to_string(),
+                            run_id: run_id.to_string(),
+                            status: c.status.clone(),
+                            detail: c.detail.clone(),
+                            evidence: c.evidence.as_ref().map(|e| e.path.clone()),
+                            misfits: judge.misfits(run_id, &c),
+                            unproven: c.acceptance.as_ref().map(|a| a.unproven()),
+                            commit: c.commit,
+                        },
+                    ));
+                }
+            }
+        };
+        for topic in crate::topics::list(self)? {
+            let of_product = |m: &storage::topics::Member| issues.iter().any(|i| i.key == m.issue);
+            if topic.members.iter().any(of_product) {
+                accepted(&topic.id, &topic.id);
+            }
+        }
         for issue in &issues {
             let runs = self.read(|db| db.runs_for_issue(&issue.key))?;
             let Some(latest) = runs.iter().max_by(|a, b| a.created_at.cmp(&b.created_at)) else {
@@ -2082,20 +2143,7 @@ impl LocalWorkspace {
                     }
                 }
             }
-            for c in load_evidence(&self.workspace, &latest.run_id).checks {
-                if c.check == "accept" && accept.as_ref().is_none_or(|(t, _)| c.finished_at > *t) {
-                    accept = Some((
-                        c.finished_at,
-                        Acceptance {
-                            issue_key: issue.key.clone(),
-                            run_id: latest.run_id.clone(),
-                            status: c.status.clone(),
-                            detail: c.detail.clone(),
-                            evidence: c.evidence.as_ref().map(|e| e.path.clone()),
-                        },
-                    ));
-                }
-            }
+            accepted(&issue.key, &latest.run_id);
             if is_active {
                 let session = self.session(&latest.run_id)?;
                 let snap = session.snapshot();
@@ -2938,7 +2986,8 @@ impl LocalWorkspace {
                 }
             }
             let live = self.read(|db| db.live_claim(&run_id, &def.name, &now))?;
-            if live.is_none() {
+            // One that waits for the joint acceptance has nothing to claim it for.
+            if live.is_none() && self.waiting_topic(&run_id)?.is_none() {
                 if let Some(expired) = self.read(|db| db.expired_claim(&run_id, &def.name, &now))? {
                     out.push(item(
                         "claim_expired",
@@ -5159,8 +5208,8 @@ impl crate::CliDomain for WorkspaceDomain {
         ]);
         // Tool-internal build provenance: only meaningful inside the popsicle
         // dev repo (where the workspace builds its own `target/debug/popsicle`).
-        // Hiding it in real migration projects prevents `cli-ux` / `PROJ-11`
-        // from being mistaken for the user's own product/issue (feedback #7).
+        // Hidden elsewhere, so that `cli-ux` is not mistaken for the user's own
+        // product (feedback #7).
         if prov.dev_workspace {
             fields.insert("package".into(), prov.package);
             fields.insert("build_source".into(), prov.build_source);
@@ -5176,7 +5225,6 @@ impl crate::CliDomain for WorkspaceDomain {
                 "used_parent_binary".into(),
                 prov.used_parent_binary.to_string(),
             );
-            fields.insert("phase_2_issue".into(), "PROJ-11".into());
         }
         if let Ok(cfg) = load_project_config(&self.store.workspace.root) {
             fields.insert(

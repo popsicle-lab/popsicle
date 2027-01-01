@@ -7,9 +7,11 @@ use serde_json::{json, Value};
 use storage::machines::Registry;
 use storage::WorkspaceError;
 
+use crate::delivery::Joint;
 use crate::next::{next, Next};
 use crate::topics::{self, Topic};
 use crate::workspace::LocalWorkspace;
+use crate::wrapup::{gather, Ask, Gathered};
 use crate::{CliError, CommandResponse};
 
 pub const USAGE: &str = "popsicle topic create <title> [--issues A,B] [--description <d>] | list | show <topic> | add <topic> --issue <KEY> [--alone] | remove <topic> --issue <KEY> | verify <topic> [--wait] | close <topic>; popsicle issue depend <KEY> --on A,B [--remove]; popsicle next [--topic <topic>] [--product <p>]; popsicle worktree list | take --run <run_id>";
@@ -145,7 +147,11 @@ pub fn parse(args: &[String]) -> Result<TopicAction, CliError> {
     })
 }
 
-fn topic_json(store: &LocalWorkspace, topic: &Topic) -> Result<Value, WorkspaceError> {
+fn topic_json(
+    store: &LocalWorkspace,
+    topic: &Topic,
+    found: Option<&Gathered>,
+) -> Result<Value, WorkspaceError> {
     let mut members = Vec::new();
     for m in &topic.members {
         let issue = store.get_issue_row(&m.issue)?;
@@ -175,6 +181,7 @@ fn topic_json(store: &LocalWorkspace, topic: &Topic) -> Result<Value, WorkspaceE
         }));
     }
     let missing = topics::missing(store, topic)?;
+    let verified = found.is_some_and(|f| matches!(f.seen.joint, Joint::Applies { .. }));
     Ok(json!({
         "id": topic.id,
         "title": topic.title,
@@ -189,13 +196,35 @@ fn topic_json(store: &LocalWorkspace, topic: &Topic) -> Result<Value, WorkspaceE
             "path": p.path,
         })),
         "members": members,
-        "ready_to_verify": !topic.members.is_empty() && missing.is_empty(),
+        // Once more on the same commit would only say the same.
+        "ready_to_verify": !topic.closed && !topic.members.is_empty() && missing.is_empty() && !verified,
         "waits_for": missing,
+        "last_verification": last_verification(store, topic, found),
+        "delivery": found.map(|f| delivery_json(topic, f)),
     }))
 }
 
+/// Where the delivery is, as `next` and `wrapup` have it. While members have
+/// something to do themselves, that comes first.
+fn delivery_json(topic: &Topic, found: &Gathered) -> Value {
+    let mut step = json!(found.step());
+    step["asked_at"] = json!(found.place.asked_at);
+    step["policy"] = json!(found.seen.policy);
+    step["branch"] = topic.branch.clone().into();
+    step
+}
+
+/// A topic that is not closed, with its delivery as far as it is known.
+fn open_topic_json(store: &LocalWorkspace, topic: &Topic) -> Result<Value, WorkspaceError> {
+    let found = match topic.closed {
+        true => None,
+        false => Some(gather(store, &topic.id, Ask::Remembered)?),
+    };
+    topic_json(store, topic, found.as_ref())
+}
+
 /// The last joint acceptance of a topic, from its evidence.
-fn last_verification(store: &LocalWorkspace, topic: &Topic) -> Value {
+fn last_verification(store: &LocalWorkspace, topic: &Topic, found: Option<&Gathered>) -> Value {
     let evidence = crate::workspace::load_evidence(&store.workspace, &topic.id);
     let Some(last) = evidence.checks.last() else {
         return Value::Null;
@@ -205,6 +234,9 @@ fn last_verification(store: &LocalWorkspace, topic: &Topic) -> Value {
         "commit": last.commit,
         "at": storage::time::rfc3339(last.finished_at as i64),
         "detail": last.detail,
+        // Whether it is about what is there now; `null`: that was not looked at.
+        "applies": found.map(|f| matches!(f.seen.joint, Joint::Applies { .. } | Joint::Failed { .. })),
+        "reason": found.map(|f| crate::delivery::joint_reason(&f.seen.joint)),
     })
 }
 
@@ -221,7 +253,7 @@ pub fn run(
             .collect(),
     };
     let shown = |store: &LocalWorkspace, topic: &Topic| {
-        let value = topic_json(store, topic)?;
+        let value = open_topic_json(store, topic)?;
         let next = format!("popsicle next --topic {}", topic.id);
         Ok(respond(vec![("topic", value.to_string())], next))
     };
@@ -252,17 +284,23 @@ pub fn run(
         }
         TopicAction::Show { topic } => {
             let topic = topics::get(store, topic)?;
-            let mut value = topic_json(store, &topic)?;
-            value["last_verification"] = last_verification(store, &topic);
-            let pr = topics::pull_request(&store.workspace.root, &topic.branch);
-            value["pull_request"] = json!(pr);
+            let found = gather(store, &topic.id, Ask::Now)?;
+            let mut value = topic_json(store, &topic, Some(&found))?;
+            let (state, url) = match &found.seen.pull {
+                _ if !found.seen.policy.asks_pull() => ("not_used", None),
+                None => ("unknown", None),
+                Some(None) => ("none", None),
+                Some(Some(p)) if p.merged => ("merged", Some(&p.url)),
+                Some(Some(p)) => (p.state.as_str(), Some(&p.url)),
+            };
+            value["pull_request"] = json!({ "state": state, "url": url });
             let next = format!("popsicle next --topic {}", topic.id);
             Ok(respond(vec![("topic", value.to_string())], next))
         }
         TopicAction::List => {
             let mut all = Vec::new();
             for topic in topics::list(store)? {
-                all.push(topic_json(store, &topic)?);
+                all.push(open_topic_json(store, &topic)?);
             }
             let fields = vec![("topics", Value::from(all).to_string())];
             Ok(respond(fields, "popsicle topic show <topic>".into()))
@@ -291,6 +329,10 @@ pub fn run(
         TopicAction::Next { topic, product } => {
             let answer = next(store, topic.as_deref(), product.as_deref())?;
             let command = match &answer {
+                // What leaves this machine waits for the user's word.
+                Next::Do { offer, .. } if offer.outward => {
+                    offer.topic.as_ref().map(|t| format!("popsicle wrapup {t}"))
+                }
                 Next::Do { offer, .. } => Some(offer.command.clone()),
                 _ => None,
             };
@@ -341,6 +383,26 @@ pub fn run(
     }
 }
 
+/// Where a delivery is and what comes next, as `next`, `wrapup` and topics
+/// print it.
+pub(crate) fn step_text(step: &Value) -> String {
+    let s = |v: &Value| v.as_str().unwrap_or("-").to_string();
+    if !step.is_object() {
+        return String::new();
+    }
+    let phase = s(&step["phase"]);
+    let mut out = format!("  now: {phase}: {}\n", s(&step["why"]));
+    if let Some(command) = step["command"].as_str() {
+        let how = match (step["outward"] == true, step["waits"] == true) {
+            (true, _) => "next, after the user agreed",
+            (_, true) => "look again",
+            _ => "next",
+        };
+        out.push_str(&format!("  {how}: {command}\n"));
+    }
+    out
+}
+
 /// The terminal form of these responses.
 pub fn text(response: &CommandResponse) -> Option<String> {
     let field = |k: &str| -> Option<Value> { serde_json::from_str(response.fields.get(k)?).ok() };
@@ -350,13 +412,12 @@ pub fn text(response: &CommandResponse) -> Option<String> {
     if let Some(n) = field("next_work") {
         let waiting = |out: &mut String| {
             for w in list(&n["waiting"]) {
-                let _ = writeln!(
-                    out,
-                    "  {} {}: {}",
-                    s(&w["issue"]),
-                    s(&w["title"]),
-                    s(&w["why"])
-                );
+                let who = w["issue"].as_str().filter(|i| !i.is_empty());
+                let who = who.or(w["topic"].as_str()).unwrap_or("-");
+                let _ = writeln!(out, "  {who} {}: {}", s(&w["title"]), s(&w["why"]));
+                if let Some(command) = w["command"].as_str() {
+                    let _ = writeln!(out, "    look again: {command}");
+                }
             }
         };
         let offer = |o: &Value| {
@@ -364,8 +425,12 @@ pub fn text(response: &CommandResponse) -> Option<String> {
             let place = o["directory"]
                 .as_str()
                 .map_or(String::new(), |d| format!("\n  in {d}"));
+            let outward = match o["outward"] == true {
+                true => "\n  (only after the user agreed: it leaves this machine)",
+                false => "",
+            };
             format!(
-                "{who} {} ({}){place}\n  {}",
+                "{who} {} ({}){place}\n  {}{outward}",
                 s(&o["title"]),
                 s(&o["why"]),
                 s(&o["command"])
@@ -386,7 +451,9 @@ pub fn text(response: &CommandResponse) -> Option<String> {
                 out.push_str("nothing can be done now:\n");
                 waiting(&mut out);
             }
-            _ => out.push_str("nothing is left to do\n"),
+            _ => out.push_str(
+                "nothing is left to do: no issue and no topic is open\n  whether a single issue was delivered: popsicle wrapup <KEY>\n",
+            ),
         }
         return Some(out);
     }
@@ -428,9 +495,13 @@ pub fn text(response: &CommandResponse) -> Option<String> {
         if last.is_object() {
             let _ = writeln!(
                 out,
-                "  joint acceptance {} on {}",
+                "  joint acceptance {} on {}{}",
                 s(&last["status"]),
-                s(&last["commit"])
+                s(&last["commit"]),
+                match last["applies"] == false {
+                    true => ", which is not what is there now",
+                    false => "",
+                }
             );
         }
         let pr = &t["pull_request"];
@@ -438,6 +509,7 @@ pub fn text(response: &CommandResponse) -> Option<String> {
             let url = pr["url"].as_str().unwrap_or("");
             let _ = writeln!(out, "  pull request: {} {url}", s(&pr["state"]));
         }
+        let _ = write!(out, "{}", step_text(&t["delivery"]));
     };
     // `issue show` names the topic of an issue, too: that is not about a topic.
     if let Some(t) = field("topic").filter(|t| t["members"].is_array()) {

@@ -81,6 +81,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("PATCH", "/v1/issues/{key}"),
     ("GET", "/v1/runs/{id}/step"),
     ("GET", "/v1/queue/{id}"),
+    ("GET", "/v1/queue/{id}/log"),
     ("GET", "/v1/queue/{id}/result"),
     ("POST", "/v1/queue/{id}/cancel"),
     ("POST", "/v1/queue/{id}/retry"),
@@ -121,8 +122,11 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/graph/tasks"),
     ("GET", "/v1/views/products"),
     ("GET", "/v1/products/{id}/map"),
+    ("GET", "/v1/products/{id}/records"),
+    ("GET", "/v1/specs/search"),
     ("GET", "/v1/files/task"),
     ("GET", "/v1/files/intent"),
+    ("GET", "/v1/files/records"),
     ("POST", "/v1/telemetry/events"),
     ("GET", "/v1/telemetry/runs/{id}"),
     ("POST", "/v1/tools/{tool}"),
@@ -190,6 +194,17 @@ pub enum Read {
     IntentFile {
         product: String,
         file: String,
+    },
+    SpecSearch {
+        query: String,
+        limit: usize,
+    },
+    Records {
+        product: String,
+    },
+    RecordFiles {
+        product: String,
+        id: String,
     },
     TelemetryRun {
         run_id: String,
@@ -586,6 +601,11 @@ pub fn resolve(
         ("GET", ["v1", "queue", id]) => C(Command::Queue(QueueAction::Show {
             job: id.to_string(),
         })),
+        ("GET", ["v1", "queue", id, "log"]) => C(Command::Queue(QueueAction::Log {
+            job: id.to_string(),
+            attempt: q("attempt").and_then(|v| v.parse().ok()),
+            bytes: crate::queue::log_bytes(q("bytes").and_then(|v| v.parse().ok())),
+        })),
         ("GET", ["v1", "queue", id, "result"]) => C(Command::Queue(QueueAction::Wait {
             job: id.to_string(),
             timeout_secs: q("timeout").and_then(|v| v.parse().ok()),
@@ -741,6 +761,20 @@ pub fn resolve(
         ("GET", ["v1", "files", "task"]) => R(Read::TaskFile {
             id: q("id").ok_or_else(|| bad_request("id", "query `id` is required"))?,
             product: q("product"),
+        }),
+        ("GET", ["v1", "files", "records"]) => R(Read::RecordFiles {
+            product: q("product").unwrap_or_default(),
+            id: q("id").ok_or_else(|| bad_request("id", "query `id`, such as PDR-018"))?,
+        }),
+        ("GET", ["v1", "products", id, "records"]) => R(Read::Records {
+            product: id.to_string(),
+        }),
+        ("GET", ["v1", "specs", "search"]) => R(Read::SpecSearch {
+            query: q("q").ok_or_else(|| bad_request("q", "query `q`: what to look for"))?,
+            limit: q("limit")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(30)
+                .clamp(1, 500),
         }),
         ("GET", ["v1", "files", "intent"]) => R(Read::IntentFile {
             product: q("product")
@@ -1160,6 +1194,22 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
                     Value::Null,
                 ),
                 QueueAction::Show { job } => ("GET", at(job, ""), none(), Value::Null),
+                QueueAction::Log {
+                    job,
+                    attempt,
+                    bytes,
+                } => (
+                    "GET",
+                    at(job, "/log"),
+                    [
+                        ("attempt", attempt.map(|n| n.to_string())),
+                        ("bytes", Some(bytes.to_string())),
+                    ]
+                    .into_iter()
+                    .filter_map(|(k, v)| Some((k.to_string(), v?)))
+                    .collect(),
+                    Value::Null,
+                ),
                 QueueAction::Wait { job, timeout_secs } => (
                     "GET",
                     at(job, "/result"),

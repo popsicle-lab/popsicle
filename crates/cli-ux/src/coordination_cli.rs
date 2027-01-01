@@ -311,7 +311,11 @@ pub fn run(
         CoordinationAction::Wrapup { target } => {
             let seen = wrapup::look(store, target)?;
             let finished = seen["finished"] == true;
-            let mut response = respond("wrapup", seen, None);
+            let step = &seen["step"];
+            let next = (step["outward"] != true)
+                .then(|| step["command"].as_str().map(str::to_string))
+                .flatten();
+            let mut response = respond("wrapup", seen, next);
             if !finished {
                 response.status = "failed";
             }
@@ -414,6 +418,10 @@ pub fn text(response: &CommandResponse) -> Option<String> {
             s(&i["what"]),
             s(&i["detail"])
         );
+    }
+    out.push_str(&crate::topic_cli::step_text(&w["step"]));
+    for n in list(&w["notes"]) {
+        let _ = writeln!(out, "  note: {}", s(&n));
     }
     for d in list(&w["self_answered"]) {
         let _ = writeln!(

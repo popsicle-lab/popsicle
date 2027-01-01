@@ -87,6 +87,8 @@ export interface IssueTaskLink {
   source: string;
 }
 
+export type BoardColumn = "ready" | "waiting" | "under_way" | "awaiting_joint" | "needs_person" | "done";
+
 export interface IssueInfo {
   key: string;
   title: string;
@@ -100,6 +102,9 @@ export interface IssueInfo {
   /** The open topic it belongs to. */
   topic: { id: string; title: string } | null;
   depends_on: string[];
+  /** Where it is on the board; only in the list of all. */
+  column?: BoardColumn;
+  waits_for?: string[];
   active_run_id: string | null;
   run_ids: string[];
 }
@@ -147,7 +152,13 @@ export interface CheckRecord {
   /** The workflow run that executed it (PDR-025). */
   external?: { url: string; run_id: number; queued_secs: number; run_secs: number };
   detail?: string;
+  /** What its acceptance reports came to (PDR-018). */
+  acceptance?: Partial<Record<"unexercised" | "no_evidence" | "unknown" | "manual" | "blocked" | "skipped", number | null>> | null;
 }
+
+/** Clauses a passed check has no proof of: the project's policy let it through. */
+export const unprovenOf = (c: CheckRecord): number =>
+  (["unexercised", "no_evidence", "unknown", "manual", "blocked", "skipped"] as const).reduce((n, k) => n + (c.acceptance?.[k] ?? 0), 0);
 
 export interface StageStatusInfo {
   name: string;
@@ -405,10 +416,6 @@ export async function listIssues(): Promise<IssueInfo[]> {
   return invoke("list_issues");
 }
 
-export async function getIssue(key: string): Promise<IssueInfo> {
-  return invoke("get_issue", { key });
-}
-
 export async function createIssue(params: {
   issueType: string;
   title: string;
@@ -447,22 +454,6 @@ export async function startIssue(key: string): Promise<string> {
 
 export async function listDocsForRun(runId: string): Promise<DocInfo[]> {
   return invoke("list_docs_for_run", { runId });
-}
-
-export async function readDoc(docId: string): Promise<DocFull> {
-  return invoke("read_doc", { docId });
-}
-
-export async function getPipelineStatus(
-  runId: string
-): Promise<PipelineStatusFull> {
-  return invoke("get_pipeline_status", { runId });
-}
-
-export async function getTelemetryRunDetail(
-  runId: string
-): Promise<TelemetryRunDetail> {
-  return invoke("get_telemetry_run_detail", { runId });
 }
 
 export async function completeStage(
@@ -524,20 +515,6 @@ export async function scanProductTaskGraph(
   product: string
 ): Promise<TaskGraph> {
   return invoke("scan_product_task_graph", { product });
-}
-
-export async function readTaskContent(
-  taskId: string,
-  product?: string
-): Promise<TaskFull> {
-  return invoke("read_task_content", { taskId, product });
-}
-
-export async function readIntentFile(
-  product: string,
-  file: string
-): Promise<IntentFileFull> {
-  return invoke("read_intent_file_cmd", { product, file });
 }
 
 export async function getIssueGuidance(

@@ -33,7 +33,8 @@ Popsicle maintains this block (`popsicle init`, project settings); write your ow
   user's to add.
 - A question only the user can answer: `popsicle decision ask "…" --issue <KEY> --option "…"`, then go on with `popsicle next`.
   Record an answer only when the user gave it (`--by`).
-- Before saying a delivery is finished: `popsicle wrapup <KEY>`.
+- Before saying a delivery is finished: `popsicle wrapup <KEY|topic>`. Closed issues are not a finished topic: `popsicle next` goes on with it.
+  A step marked `outward` (push, pull request) only after the user agreed.
 - When blocked (a gate fails, a command refuses, a write conflicts), report the cause and the fix to the user. Do not
   open another issue in its place, edit `.popsicle/project.yaml` to get past a check, or switch tools to get around it.
 - Documents need real content: placeholders fail `doc check`; never invent `[TBD]` facts.
@@ -69,8 +70,8 @@ Popsicle maintains this block (`popsicle init`, project settings); write your ow
 
 - Use the binary built from this checkout: `cargo build -p cli-ux`, then `./target/debug/popsicle`
   (`doctor` must report `current_workspace_binary_match: true`). The repo's `intent-coder/` overrides the embedded copy.
-- Checks: `make check` (fmt + clippy + test, `-Dwarnings`, same as CI) · `make golden` (golden scripts in
-  `tests/golden/`) · `make intent` (Z3 over `products/`) · `make build-ui` (web UI embedded into the binary).
+- Checks: `make check` (fmt + clippy + test, `-Dwarnings`, same as CI) · `make regression` (what `make check` does not
+  cover, scripts in `tests/regression/`; one of them: `tests/regression/run-all.sh web`) · `make intent` (Z3 over `products/`) · `make build-ui` (web UI embedded into the binary).
 - Where things live and the rules for decision records: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - Talk to the user in Chinese; keep code, commit messages and identifiers in English.
 - Rust is pinned in `rust-toolchain.toml` (CI, Release and local builds use the same version); bump it there on purpose and fix the new clippy lints in the same change.

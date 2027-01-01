@@ -4,6 +4,7 @@
 > **Date**: 2026-12-02
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-116（feature-arch-spec run 01M8SKG1SJ09TQQQ64Y12YFFB8）
+> **Partially-Superseded-By**: PDR-031（Decision 1 的首页、Runs、Issues 布局）
 > **Partially-Supersedes**: PDR-004（导出 Markdown 简报）、PDR-006（Settings 编辑工程画像）、PDR-007（工作流帮助页）、PDR-003（UI 项目打开方式）
 
 ## Context

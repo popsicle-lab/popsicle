@@ -1,0 +1,280 @@
+{
+  "kind": "intent.acceptance_report",
+  "schema_version": 2,
+  "tool": {
+    "name": "intent",
+    "version": "0.6.0",
+    "commit": "95001a9"
+  },
+  "file": "origin/seats.intent",
+  "sources": [
+    {
+      "kind": "binding",
+      "name": "go",
+      "file": "origin/go/seats.intent.bind.toml",
+      "adapter": "go-test",
+      "tests_run": 7,
+      "machine_clauses": 6,
+      "manual_items": 0
+    }
+  ],
+  "clauses": [
+    {
+      "id": "Reserve/counted",
+      "status": "blocked",
+      "detail": "panic: not implemented",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "TestAccept_Reserve__example_0______",
+        "message": "panic: not implemented",
+        "location": "origin/go/seats.go:50"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "go",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "TestAccept_Reserve__example_0______",
+            "message": "panic: not implemented",
+            "location": "origin/go/seats.go:50"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "panic: not implemented",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/enough",
+      "status": "blocked",
+      "detail": "panic: not implemented",
+      "scenario": "violates Reserve/enough",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "TestAccept_Reserve__violates_Reserve_enough",
+        "message": "panic: not implemented",
+        "location": "origin/go/seats.go:50"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "go",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "TestAccept_Reserve__violates_Reserve_enough",
+            "message": "panic: not implemented",
+            "location": "origin/go/seats.go:50"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "panic: not implemented",
+          "scenario": "violates Reserve/enough",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/example[0]",
+      "status": "blocked",
+      "detail": "panic: not implemented",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "TestAccept_Reserve__example_0______",
+        "message": "panic: not implemented",
+        "location": "origin/go/seats.go:50"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "go",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "TestAccept_Reserve__example_0______",
+            "message": "panic: not implemented",
+            "location": "origin/go/seats.go:50"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "panic: not implemented",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/frame",
+      "status": "blocked",
+      "detail": "panic: not implemented",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "TestAccept_Reserve__example_0______",
+        "message": "panic: not implemented",
+        "location": "origin/go/seats.go:50"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "go",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "TestAccept_Reserve__example_0______",
+            "message": "panic: not implemented",
+            "location": "origin/go/seats.go:50"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "panic: not implemented",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/open",
+      "status": "blocked",
+      "detail": "panic: not implemented",
+      "scenario": "violates Reserve/open",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "TestAccept_Reserve__violates_Reserve_open",
+        "message": "panic: not implemented",
+        "location": "origin/go/seats.go:50"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "go",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "TestAccept_Reserve__violates_Reserve_open",
+            "message": "panic: not implemented",
+            "location": "origin/go/seats.go:50"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "panic: not implemented",
+          "scenario": "violates Reserve/open",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/taken",
+      "status": "blocked",
+      "detail": "panic: not implemented",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "TestAccept_Reserve__example_0______",
+        "message": "panic: not implemented",
+        "location": "origin/go/seats.go:50"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "go",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "TestAccept_Reserve__example_0______",
+            "message": "panic: not implemented",
+            "location": "origin/go/seats.go:50"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "panic: not implemented",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    }
+  ],
+  "goals": [],
+  "summary": {
+    "passed": 0,
+    "failed": 0,
+    "unexercised": 0,
+    "blocked": 6,
+    "skipped": 0,
+    "manual_pending": 0,
+    "tests_run": 7,
+    "tests_errored": 7,
+    "conditions": {
+      "clauses": 0,
+      "clauses_unexercised": 0,
+      "clauses_undetermined": 0,
+      "branches": 0,
+      "branches_exercised": 0,
+      "branches_unexercised": 0,
+      "branches_unreachable": 0,
+      "branches_contradictory": 0,
+      "branches_undetermined": 0,
+      "tests_added": 0
+    },
+    "gaps": {
+      "errored": 6
+    },
+    "intents_without_example": []
+  },
+  "gate": {
+    "mode": "strict",
+    "expect": "pass",
+    "verdict": "fail",
+    "errored_tests": [
+      "go:TestAccept_Reserve__example_0______",
+      "go:TestAccept_Reserve__happy",
+      "go:TestAccept_Reserve__violates_Reserve_open",
+      "go:TestAccept_Reserve__violates_Reserve_enough",
+      "go:TestAccept_Reserve__violates_Reserve_enough_case_2",
+      "go:TestAccept_Reserve__violates_Reserve_enough_case_3",
+      "go:TestAccept_Reserve__boundary_Reserve_enough"
+    ]
+  }
+}

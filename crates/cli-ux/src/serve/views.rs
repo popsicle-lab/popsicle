@@ -58,13 +58,19 @@ pub fn issues(store: &LocalWorkspace) -> Result<Value, CliError> {
     // By issue, so each one's are together.
     let links = store.read(|db| db.all_issue_tasks()).map_err(err)?;
     let related = relations(store)?;
+    let places = crate::board::place(store).map_err(err)?;
     let list: Vec<Value> = rows
         .iter()
         .map(|r| {
             let from = links.partition_point(|l| l.issue_key < r.key);
             let mine = &links[from..];
             let to = mine.partition_point(|l| l.issue_key == r.key);
-            issue_json(store, r, &mine[..to], related(&r.key))
+            let mut issue = issue_json(store, r, &mine[..to], related(&r.key));
+            if let Some(place) = places.get(&r.key) {
+                issue["column"] = json!(place.column);
+                issue["waits_for"] = json!(place.waits_for);
+            }
+            issue
         })
         .collect();
     Ok(json!({ "issues": list }))
@@ -193,7 +199,8 @@ pub fn workspace(domain: &WorkspaceDomain) -> Result<Value, CliError> {
 }
 
 /// Active sessions page (ADR-038 Decision 9): sessions with their claims and
-/// heartbeat, plus the active runs with worktree and claim.
+/// heartbeat, plus the active runs with worktree and claim, what was closed
+/// lately and the last acceptance.
 pub fn sessions(store: &LocalWorkspace) -> Result<Value, CliError> {
     let (sessions, claims) = store.session_overview().map_err(err)?;
     let report = store.context_report(None).map_err(err)?;
@@ -209,7 +216,10 @@ pub fn sessions(store: &LocalWorkspace) -> Result<Value, CliError> {
                    "started_at": s.started_at, "last_seen_at": s.last_seen_at, "claims": held})
         })
         .collect();
-    Ok(
-        json!({ "sessions": list, "active_runs": serde_json::to_value(report.active).map_err(err)? }),
-    )
+    Ok(json!({
+        "sessions": list,
+        "active_runs": serde_json::to_value(report.active).map_err(err)?,
+        "recently_closed": serde_json::to_value(report.recently_closed).map_err(err)?,
+        "acceptance": serde_json::to_value(report.acceptance).map_err(err)?,
+    }))
 }

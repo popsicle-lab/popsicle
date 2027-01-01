@@ -101,7 +101,8 @@ fn ready(store: &LocalWorkspace) -> Result<Vec<Fact>, WorkspaceError> {
             text: format!("{} ({})", o.title, o.why),
             issue: o.issue,
             run_id: o.run_id,
-            command: Some(o.command),
+            // Nobody should run what the user has not agreed to.
+            command: (!o.outward).then_some(o.command),
         })
         .collect())
 }

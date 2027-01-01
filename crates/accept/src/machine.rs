@@ -3,7 +3,7 @@
 use storage::machines::{Acceptance, Host, Machine as Record, Registry, CONTACT_TTL_SECS};
 use storage::resources::{Needs, Request};
 
-use crate::{Dir, Outcome, Rejected};
+use crate::{Dir, Outcome, Rejected, SetUp};
 
 const NOW: i64 = 2_000_000;
 const ID: &str = "M1";
@@ -232,16 +232,18 @@ pub fn reserve(m: &Machine, o: &Offer, b: &mut Budget, cost: i64) -> Outcome {
         }
         w.registry.configure(ID, Some(slots), None, None)?;
         if o.linked {
-            w.registry.link(ID, PROJECT, "p", NOW)?;
+            w.registry.link(ID, PROJECT, "p", NOW).set_up();
         }
         match m.acceptance {
             State::Accepting => {}
             State::Paused => w
                 .registry
-                .set_acceptance(ID, Acceptance::Paused, None, NOW)?,
+                .set_acceptance(ID, Acceptance::Paused, None, NOW)
+                .set_up(),
             State::Retired => w
                 .registry
-                .set_acceptance(ID, Acceptance::Retired, None, NOW)?,
+                .set_acceptance(ID, Acceptance::Retired, None, NOW)
+                .set_up(),
         }
     }
     let mut wanted = needs(u32::try_from(cost)?);
@@ -298,6 +300,7 @@ pub fn release(b: &mut Budget, cost: i64, held: bool) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{claim, claim_eq};
 
     /// The solver's cases have a task larger than the whole machine; these
     /// would fit if nothing else were running.
@@ -329,8 +332,8 @@ mod tests {
                 reservations: 1,
             };
             let given = reserve(&m, &o, &mut b, cost).is_ok();
-            assert_eq!(given, fits, "{cost} of {slots} with {used} in use");
-            assert!(b.used <= slots);
+            claim_eq!(given, fits, "{cost} of {slots} with {used} in use");
+            claim!(b.used <= slots);
         }
     }
 }

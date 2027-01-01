@@ -16,8 +16,8 @@ stages:
   - name: red
     guide: acceptance-verifier
     description: >-
-      先红：为本次要实现的 intent 写好或更新验收绑定，以及让它能编译的空实现，还不改行为。
-      引擎执行 accept-red，按子句确认目标行为此刻确实不符合；编译失败、环境错误、空测试都不算。
+      先红：为本次要实现的 intent 写好或更新验收绑定，以及让它能编译的空实现（什么也不做、正常返回，不抛异常），还不改行为。
+      引擎执行 accept-red，按子句确认目标行为此刻确实不符合；编译失败、环境错误、准备或绑定出错、空测试都不算。
     depends_on: []
     gate:
       - check: accept-red

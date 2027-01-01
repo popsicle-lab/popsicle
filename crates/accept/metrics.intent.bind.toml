@@ -57,14 +57,38 @@ read = "{self}.rework"
 [state."Retry.unstable"]
 read = "{self}.unstable"
 
+[enums.PackSource]
+variant = "accept::metrics::PackSource::{variant}"
+
+[types.RunPair]
+construct = "accept::metrics::RunPair { first: {first}, second: {second}, same_version: {sameVersion}, same_digest: {sameDigest}, together: {together} }"
+
+[state."RunPair.first"]
+read = "{self}.first"
+
+[state."RunPair.second"]
+read = "{self}.second"
+
+[state."RunPair.sameVersion"]
+read = "{self}.same_version"
+
+[state."RunPair.sameDigest"]
+read = "{self}.same_digest"
+
+[state."RunPair.together"]
+read = "{self}.together"
+
 [types.Comparison]
-construct = "accept::metrics::Comparison { same_kind: {sameKind}, versions_known: {versionsKnown}, older: {older}, newer: {newer}, compared: {compared} }"
+construct = "accept::metrics::Comparison { same_kind: {sameKind}, older_fixed: {olderFixed}, newer_fixed: {newerFixed}, older: {older}, newer: {newer}, compared: {compared} }"
 
 [state."Comparison.sameKind"]
 read = "{self}.same_kind"
 
-[state."Comparison.versionsKnown"]
-read = "{self}.versions_known"
+[state."Comparison.olderFixed"]
+read = "{self}.older_fixed"
+
+[state."Comparison.newerFixed"]
+read = "{self}.newer_fixed"
 
 [state."Comparison.older"]
 read = "{self}.older"
@@ -103,6 +127,10 @@ reject_signal = "err:accept::Rejected"
 
 [ops.ClassifyRetry]
 call = "accept::metrics::retry(&mut {r})"
+reject_signal = "err:accept::Rejected"
+
+[ops.GroupRunsByPack]
+call = "accept::metrics::group(&mut {p})"
 reject_signal = "err:accept::Rejected"
 
 [ops.ComparePacks]

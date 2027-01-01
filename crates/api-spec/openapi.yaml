@@ -537,7 +537,7 @@ paths:
         default: {$ref: "#/components/responses/Error"}
   /v1/queue:
     get:
-      summary: "queue list：排队、在跑与最近结束的后台检查"
+      summary: "queue list：排队与在跑的全部、最近结束的 limit 个；more 是没列出的结束任务数"
       parameters:
         - {name: limit, in: query, required: false, schema: {type: string}}
         - $ref: "#/components/parameters/project"
@@ -550,6 +550,18 @@ paths:
       summary: "queue show"
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/queue/{id}/log:
+    get:
+      summary: "queue log：一次尝试的日志的最后一段；cut 表示前面还有"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: attempt, in: query, required: false, description: "第几次尝试，默认最后一次", schema: {type: string}}
+        - {name: bytes, in: query, required: false, description: "最多给多少字节，默认 65536", schema: {type: string}}
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"
       responses:
@@ -989,6 +1001,27 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
+  /v1/products/{id}/records:
+    get:
+      summary: "一个产品的决策记录与全局决策记录，新的在前"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/specs/search:
+    get:
+      summary: "跨产品搜索规则、承诺、任务与决策；more 是没给出的匹配数，unread 是读不了的产品与原因"
+      parameters:
+        - {name: q, in: query, required: true, description: "空格分开的词，全部要出现", schema: {type: string}}
+        - {name: limit, in: query, required: false, description: "默认 30，最多 500", schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
   /v1/files/task:
     get:
       summary: "task 文件（?id=&product=）"
@@ -1002,6 +1035,17 @@ paths:
     get:
       summary: "intent 文件（?product=&file=）"
       parameters:
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/files/records:
+    get:
+      summary: "规则来源编号（如 PDR-018）对应的全部决策记录，含正文"
+      parameters:
+        - {name: product, in: query, required: false, description: "不写时只找全局决策", schema: {type: string}}
+        - {name: id, in: query, required: true, schema: {type: string}}
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"
       responses:

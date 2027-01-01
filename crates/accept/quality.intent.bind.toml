@@ -6,8 +6,26 @@ adapter = "rust-cargo"
 target = "."
 name = "quality"
 
+[enums.Origin]
+variant = "accept::quality::Origin::{variant}"
+
+[enums.Failure]
+variant = "accept::quality::Failure::{variant}"
+
+[types.ClauseFailure]
+construct = "accept::quality::ClauseFailure { origin: {origin}, supported: {supported}, read: {read} }"
+
+[state."ClauseFailure.origin"]
+read = "{self}.origin"
+
+[state."ClauseFailure.supported"]
+read = "{self}.supported"
+
+[state."ClauseFailure.read"]
+read = "{self}.read"
+
 [types.RedProof]
-construct = "accept::quality::RedProof { reports: {reports}, targets: {targets}, targets_reported: {targetsReported}, violated: {violated}, manual_only: {manualOnly}, proven: {proven} }"
+construct = "accept::quality::RedProof { reports: {reports}, targets: {targets}, targets_reported: {targetsReported}, violated: {violated}, broken: {broken}, unexplained: {unexplained}, manual_only: {manualOnly}, proven: {proven} }"
 
 [state."RedProof.reports"]
 read = "{self}.reports"
@@ -20,6 +38,12 @@ read = "{self}.targets_reported"
 
 [state."RedProof.violated"]
 read = "{self}.violated"
+
+[state."RedProof.broken"]
+read = "{self}.broken"
+
+[state."RedProof.unexplained"]
+read = "{self}.unexplained"
 
 [state."RedProof.manualOnly"]
 read = "{self}.manual_only"
@@ -65,6 +89,10 @@ read = "{self}.blocks_loss"
 
 [state."CoverageChange.accepted"]
 read = "{self}.accepted"
+
+[ops.ReadClauseFailure]
+call = "accept::quality::read_failure(&mut {c})"
+reject_signal = "err:accept::Rejected"
 
 [ops.ProveRed]
 call = "accept::quality::prove_red(&mut {r})"

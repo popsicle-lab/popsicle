@@ -1,11 +1,11 @@
 //! `metrics.intent` on what is counted, compared and handed over.
 
 use cli_ux::gate::CheckRecord;
-use cli_ux::metrics::{self, RunFacts};
+use cli_ux::metrics::{self, Pack, RunFacts};
 use cli_ux::problem::{self, Private};
 use serde_json::json;
 
-use crate::{some_of, Dir, Outcome, Rejected};
+use crate::{served, some_of, Dir, Outcome, Rejected};
 
 #[derive(Debug, Clone)]
 pub struct Tally {
@@ -36,10 +36,61 @@ pub struct Retry {
 #[derive(Debug, Clone)]
 pub struct Comparison {
     pub same_kind: bool,
-    pub versions_known: bool,
+    pub older_fixed: bool,
+    pub newer_fixed: bool,
     pub older: i64,
     pub newer: i64,
     pub compared: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PackSource {
+    Fixed,
+    Live,
+    Unrecorded,
+}
+
+#[derive(Debug, Clone)]
+pub struct RunPair {
+    pub first: PackSource,
+    pub second: PackSource,
+    pub same_version: bool,
+    pub same_digest: bool,
+    pub together: bool,
+}
+
+fn pack(source: PackSource, version: &str, digest: &str) -> Pack {
+    match source {
+        PackSource::Fixed => Pack::Fixed {
+            name: "p".into(),
+            version: version.into(),
+            digest: format!("{digest:0<64}"),
+        },
+        PackSource::Live => Pack::Live { name: "p".into() },
+        PackSource::Unrecorded => Pack::Unrecorded,
+    }
+}
+
+pub fn group(p: &mut RunPair) -> Outcome {
+    let version = if p.same_version { "0.10.0" } else { "0.11.0" };
+    let digest = if p.same_digest { "a1" } else { "b2" };
+    let runs = [
+        pack(p.first, "0.10.0", "a1"),
+        pack(p.second, version, digest),
+    ]
+    .map(|pack| RunFacts {
+        issue_type: "technical".into(),
+        pipeline: "one".into(),
+        completed_at: Some(9),
+        pack,
+        ..run(vec![record(1, "passed")])
+    });
+    let kinds = metrics::packs(&runs);
+    let groups = kinds[0]["versions"].as_array().expect("versions");
+    let counted: u64 = groups.iter().filter_map(|g| g["runs"].as_u64()).sum();
+    served(counted == 2, format!("a run is left out: {groups:?}"))?;
+    p.together = groups.len() == 1;
+    Ok(())
 }
 
 #[derive(Debug, Clone)]
@@ -141,21 +192,26 @@ pub fn retry(r: &mut Retry) -> Outcome {
 }
 
 pub fn compare(c: &mut Comparison) -> Outcome {
-    let runs = |n: u32, version: &str, pipeline: &str| -> Vec<RunFacts> {
-        (0..n)
-            .map(|i| RunFacts {
-                run_id: format!("{version}-{i}"),
-                issue_type: "technical".into(),
-                pipeline: pipeline.into(),
-                pack: c.versions_known.then(|| format!("p@{version}")),
-                ..run(vec![record(i, "passed")])
-            })
-            .collect()
-    };
-    let other = if c.same_kind { "one" } else { "two" };
-    let older = runs(few(c.older)?, "1", "one");
-    let newer = runs(few(c.newer)?, "2", other);
-    metrics::compare(&older, &newer).map_err(|_| Rejected)?;
+    let (older, newer) = (few(c.older)?, few(c.newer)?);
+    // What is not fixed is so in either way.
+    for loose in [PackSource::Live, PackSource::Unrecorded] {
+        let runs = |n: u32, fixed: bool, digest: &str, pipeline: &str| -> Vec<RunFacts> {
+            let source = if fixed { PackSource::Fixed } else { loose };
+            (0..n)
+                .map(|i| RunFacts {
+                    run_id: format!("{digest}-{i}"),
+                    issue_type: "technical".into(),
+                    pipeline: pipeline.into(),
+                    pack: pack(source, "0.10.0", digest),
+                    ..run(vec![record(i, "passed")])
+                })
+                .collect()
+        };
+        let other = if c.same_kind { "one" } else { "two" };
+        let older = runs(older, c.older_fixed, "a1", "one");
+        let newer = runs(newer, c.newer_fixed, "b2", other);
+        metrics::compare(&older, &newer).map_err(|_| Rejected)?;
+    }
     c.compared = true;
     Ok(())
 }
@@ -195,18 +251,19 @@ pub fn prepare(p: &mut Problem) -> Outcome {
     let out = dir.0.join("out");
     problem::write(&private, &[("log.txt", log)], &out)?;
     let written = std::fs::read_to_string(out.join("log.txt")).expect("written");
-    assert!(written.contains("the check failed"));
     let left = |text: &String| written.contains(text.as_str());
     let leaked = (0..secrets).map(secret).filter(left).count()
         + (0..personal).map(person).filter(left).count();
     p.leaked = leaked as i64;
-    p.written = true;
+    // With what it is about.
+    p.written = written.contains("the check failed");
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{claim, claim_eq};
 
     #[test]
     fn reused_and_skipped_checks_are_no_executions() {
@@ -218,7 +275,7 @@ mod tests {
             counted_hits: 0,
         };
         tally(&mut t).expect("counted");
-        assert_eq!((t.counted_runs, t.counted_hits), (3, 2));
+        claim_eq!((t.counted_runs, t.counted_hits), (3, 2));
     }
 
     #[test]
@@ -232,7 +289,7 @@ mod tests {
                 denominator: 9,
             };
             first_pass(&mut f).expect("rated");
-            assert_eq!(
+            claim_eq!(
                 (f.numerator, f.denominator, f.known),
                 (passed, total, known)
             );
@@ -249,28 +306,58 @@ mod tests {
                 unstable: false,
             };
             retry(&mut r).expect("told apart");
-            assert_eq!(r.rework, clean && !same_commit, "{r:?}");
-            assert_eq!(r.unstable, clean && same_commit, "{r:?}");
+            claim_eq!(r.rework, clean && !same_commit, "{r:?}");
+            claim_eq!(r.unstable, clean && same_commit, "{r:?}");
         }
     }
 
     #[test]
-    fn four_runs_or_other_work_or_no_version_are_not_compared() {
-        for (older, newer, same_kind, versions_known, compared) in [
-            (5, 5, true, true, true),
-            (4, 9, true, true, false),
-            (9, 4, true, true, false),
-            (6, 6, false, true, false),
-            (6, 6, true, false, false),
+    fn four_runs_or_other_work_or_no_fixed_content_are_not_compared() {
+        for (older, newer, same_kind, older_fixed, newer_fixed, compared) in [
+            (5, 5, true, true, true, true),
+            (4, 9, true, true, true, false),
+            (9, 4, true, true, true, false),
+            (6, 6, false, true, true, false),
+            (6, 6, true, false, true, false),
+            (6, 6, true, true, false, false),
+            (6, 6, true, false, false, false),
         ] {
             let mut c = Comparison {
                 same_kind,
-                versions_known,
+                older_fixed,
+                newer_fixed,
                 older,
                 newer,
                 compared: false,
             };
-            assert_eq!(compare(&mut c).is_ok(), compared, "{c:?}");
+            claim_eq!(compare(&mut c).is_ok(), compared, "{c:?}");
+        }
+    }
+
+    /// Two contents under one version of a pack, as `intent-coder@0.10.0` has
+    /// them here; the repository's own; runs from before there were locks.
+    #[test]
+    fn a_group_is_one_content_and_never_a_mixture() {
+        use PackSource::{Fixed, Live, Unrecorded};
+        for (first, second, same_version, same_digest, together) in [
+            (Fixed, Fixed, true, true, true),
+            (Fixed, Fixed, true, false, false),
+            (Fixed, Fixed, false, false, false),
+            (Fixed, Live, true, true, false),
+            (Unrecorded, Fixed, true, true, false),
+            (Live, Unrecorded, true, true, false),
+            (Live, Live, true, true, true),
+            (Unrecorded, Unrecorded, true, true, true),
+        ] {
+            let mut p = RunPair {
+                first,
+                second,
+                same_version,
+                same_digest,
+                together: !together,
+            };
+            group(&mut p).expect("grouped");
+            claim_eq!(p.together, together, "{p:?}");
         }
     }
 
@@ -284,6 +371,6 @@ mod tests {
             sent: false,
         };
         prepare(&mut p).expect("written");
-        assert!(p.leaked == 0 && p.written && !p.sent, "{p:?}");
+        claim!(p.leaked == 0 && p.written && !p.sent, "{p:?}");
     }
 }

@@ -19,11 +19,13 @@ related_intents:
   - "cli-ux/topic#StartIssue"
   - "cli-ux/topic#OfferNext"
   - "cli-ux/team#OfferRunHere"
+  - "cli-ux/topic#AnswerNothingLeft"
 related_next_tasks:
   - T-CU-0004
 fact_cite:
   - "products/cli-ux/decisions/pdr/PDR-023-topics-dependencies-and-joint-acceptance.md"
   - "products/cli-ux/decisions/pdr/PDR-029-team-copy-merge-and-cache.md"
+  - "products/cli-ux/decisions/pdr/PDR-032-delivery-state-and-evidence-that-applies.md"
 ---
 
 # 我问现在该做哪个
@@ -40,6 +42,7 @@ fact_cite:
 1. `popsicle issue depend PROJ-2 --on PROJ-1` 登记先后；新建时直接写 `popsicle issue create … --after PROJ-1`。
 2. `popsicle next`，可加 `--topic` 或 `--product` 限定范围。
 3. 回答是“做这个”时照给出的命令开始；是“暂时不能做”时看它等谁；是“没有剩余工作”时停下。
+4. 成员都关闭的议题继续给出交付的下一步（重新合验、推送、收尾等），见 T-CU-0059。
 
 ## 可观察的成功标志
 
@@ -52,4 +55,4 @@ fact_cite:
 
 - **T-CU-0004 - 查询 pipeline 状态并推进 stage**
 
-Decision-Ref: PDR-023、PDR-030
+Decision-Ref: PDR-023、PDR-030、PDR-032

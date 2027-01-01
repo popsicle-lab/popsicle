@@ -2,11 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use cli_ux::intent_artifacts::{ClauseState, Clauses, FileClauses};
+use cli_ux::intent_artifacts::{acceptance_in, ClauseState, Clauses, FileClauses, Snapshot};
 use cli_ux::intent_cli::IntentRef;
 use cli_ux::quality::{self, Baseline, CoveragePolicy};
 
-use crate::{some_of, Outcome, Rejected};
+use serde_json::Value;
+
+use crate::artifacts::fixture;
+use crate::{some_of, Dir, Outcome, Rejected};
 
 #[derive(Debug, Clone)]
 pub struct RedProof {
@@ -14,6 +17,8 @@ pub struct RedProof {
     pub targets: i64,
     pub targets_reported: i64,
     pub violated: i64,
+    pub broken: i64,
+    pub unexplained: i64,
     pub manual_only: bool,
     pub proven: bool,
 }
@@ -49,6 +54,106 @@ fn found(states: impl IntoIterator<Item = (String, ClauseState)>) -> Clauses {
     out
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Violation,
+    Error,
+    Unattributed,
+    NotTold,
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failure {
+    Violated,
+    Broken,
+    Unexplained,
+}
+
+#[derive(Debug, Clone)]
+pub struct ClauseFailure {
+    pub origin: Origin,
+    pub supported: bool,
+    pub read: Failure,
+}
+
+/// Reports intent-lang really wrote: the same clause, not fulfilled in
+/// another way each.
+fn reports(origin: Origin) -> Vec<(Value, &'static str)> {
+    let taken = "Reserve/taken";
+    let from = |names: &[&str]| -> Vec<(Value, &'static str)> {
+        let read = |n: &&str| (fixture(&format!("origin/{n}.json")), taken);
+        names.iter().map(read).collect()
+    };
+    let altered = |change: &dyn Fn(&mut Value)| {
+        let mut report = fixture("origin/python/wrong.json");
+        let clauses = report["clauses"].as_array_mut().expect("clauses");
+        let clause = clauses.iter_mut().find(|c| c["id"] == taken);
+        change(clause.expect("clause"));
+        (report, taken)
+    };
+    match origin {
+        Origin::Violation => from(&["python/wrong", "python/refuses", "go/wrong", "rust/wrong"]),
+        Origin::Error => from(&[
+            "python/setup",
+            "python/construct",
+            "python/read",
+            "python/call",
+            "python/other",
+            "python/blind",
+            "python/teardown",
+            "go/construct",
+            "go/call",
+            "rust/construct",
+            "rust/call",
+        ]),
+        Origin::Unattributed => from(&["external"]),
+        // Real ones of 0.6.0, and the same report without the key.
+        Origin::NotTold => vec![
+            altered(&|c| {
+                c.as_object_mut().expect("clause").remove("failure");
+            }),
+            (
+                fixture("origin/pr22-red-step.intent-0.6.0.json"),
+                "PrepareProblem/clean",
+            ),
+        ],
+        Origin::Unrecognized => vec![
+            altered(&|c| c["failure"]["origin"] = "new-word".into()),
+            altered(&|c| c["gap"] = "new-word".into()),
+            altered(&|c| c["failure"] = Value::Null),
+        ],
+    }
+}
+
+pub fn read_failure(c: &mut ClauseFailure) -> Outcome {
+    let mut seen = Vec::new();
+    for (mut report, clause) in reports(c.origin) {
+        if !c.supported {
+            report["schema_version"] = 99.into();
+        }
+        let dir = Dir::new("origin");
+        std::fs::write(dir.0.join("r.json"), report.to_string()).expect("report");
+        let found = acceptance_in(&dir.0, &Snapshot::default()).map_err(|_| Rejected)?;
+        let (_, clauses) = found.ok_or(Rejected)?;
+        let file = clauses.files.values().next().expect("one file");
+        seen.push(match file.clauses[clause] {
+            ClauseState::Violated => Failure::Violated,
+            ClauseState::Broken => Failure::Broken,
+            ClauseState::Failed => Failure::Unexplained,
+            // As none of the three ways it can have failed.
+            _ => return Err(Rejected),
+        });
+    }
+    let first = seen[0];
+    if seen.iter().any(|s| *s != first) {
+        // They have to be read the same way.
+        return Err(Rejected);
+    }
+    c.read = first;
+    Ok(())
+}
+
 pub fn prove_red(r: &mut RedProof) -> Outcome {
     some_of(r.targets_reported, r.targets)?;
     let targets: Vec<IntentRef> = (0..u32::try_from(r.targets)?)
@@ -63,7 +168,14 @@ pub fn prove_red(r: &mut RedProof) -> Outcome {
         .map(|i| (format!("T{i}/c"), other))
         .collect();
     if r.targets_reported > 0 || r.targets == 0 {
-        states.extend((0..r.violated).map(|i| (format!("T0/v{i}"), ClauseState::Failed)));
+        for (count, name, state) in [
+            (r.violated, "v", ClauseState::Violated),
+            (r.broken, "b", ClauseState::Broken),
+            (r.unexplained, "u", ClauseState::Failed),
+        ] {
+            let count = u32::try_from(count)?.min(40);
+            states.extend((0..count).map(|i| (format!("T0/{name}{i}"), state)));
+        }
         if r.targets == 0 && r.manual_only {
             states.insert("T0/c".into(), ClauseState::Manual);
         }
@@ -158,11 +270,14 @@ pub fn accept_coverage(c: &mut CoverageChange) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{claim, claim_eq};
 
     #[test]
     fn a_target_the_reports_do_not_have_is_not_red() {
         for (targets, targets_reported) in [(2, 1), (3, 2), (1, 0)] {
             let mut r = RedProof {
+                broken: 0,
+                unexplained: 0,
                 reports: 1,
                 targets,
                 targets_reported,
@@ -170,7 +285,51 @@ mod tests {
                 manual_only: false,
                 proven: false,
             };
-            assert!(prove_red(&mut r).is_err() && !r.proven, "{r:?}");
+            claim!(prove_red(&mut r).is_err() && !r.proven, "{r:?}");
+        }
+    }
+
+    /// Pull request 22: a field was missing in the set-up.
+    #[test]
+    fn a_test_that_broke_or_does_not_say_why_is_not_red() {
+        for (violated, broken, unexplained, proven) in [
+            (0, 19, 0, false),
+            (0, 0, 23, false),
+            (0, 4, 4, false),
+            (2, 19, 0, true),
+            (1, 0, 22, true),
+        ] {
+            let mut r = RedProof {
+                reports: 1,
+                targets: 1,
+                targets_reported: 1,
+                violated,
+                broken,
+                unexplained,
+                manual_only: false,
+                proven: false,
+            };
+            claim_eq!(prove_red(&mut r).is_ok(), proven, "{r:?}");
+            claim_eq!(r.proven, proven, "{r:?}");
+        }
+    }
+
+    #[test]
+    fn a_failure_is_read_as_the_report_explains_it() {
+        for (origin, read) in [
+            (Origin::Violation, Failure::Violated),
+            (Origin::Error, Failure::Broken),
+            (Origin::Unattributed, Failure::Broken),
+            (Origin::NotTold, Failure::Unexplained),
+            (Origin::Unrecognized, Failure::Unexplained),
+        ] {
+            let mut c = ClauseFailure {
+                origin,
+                supported: true,
+                read: Failure::Violated,
+            };
+            claim!(read_failure(&mut c).is_ok(), "{c:?}");
+            claim_eq!(c.read, read, "{c:?}");
         }
     }
 
@@ -182,7 +341,7 @@ mod tests {
                 now_passing,
                 accepted: false,
             };
-            assert!(confirm_green(&mut g).is_err() && !g.accepted, "{g:?}");
+            claim!(confirm_green(&mut g).is_err() && !g.accepted, "{g:?}");
         }
     }
 }

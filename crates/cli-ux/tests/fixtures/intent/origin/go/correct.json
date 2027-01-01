@@ -1,0 +1,161 @@
+{
+  "kind": "intent.acceptance_report",
+  "schema_version": 2,
+  "tool": {
+    "name": "intent",
+    "version": "0.6.0",
+    "commit": "95001a9"
+  },
+  "file": "origin/seats.intent",
+  "sources": [
+    {
+      "kind": "binding",
+      "name": "go",
+      "file": "origin/go/seats.intent.bind.toml",
+      "adapter": "go-test",
+      "tests_run": 7,
+      "machine_clauses": 6,
+      "manual_items": 0
+    }
+  ],
+  "clauses": [
+    {
+      "id": "Reserve/counted",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "go",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 3,
+          "exercised": 3
+        }
+      ]
+    },
+    {
+      "id": "Reserve/enough",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "go",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 3,
+          "exercised": 3
+        }
+      ]
+    },
+    {
+      "id": "Reserve/example[0]",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "go",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 1,
+          "exercised": 1
+        }
+      ]
+    },
+    {
+      "id": "Reserve/frame",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "go",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 3,
+          "exercised": 3
+        }
+      ]
+    },
+    {
+      "id": "Reserve/open",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "go",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 1,
+          "exercised": 1
+        }
+      ]
+    },
+    {
+      "id": "Reserve/taken",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "go",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 3,
+          "exercised": 3
+        }
+      ]
+    }
+  ],
+  "goals": [],
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "unexercised": 0,
+    "blocked": 0,
+    "skipped": 0,
+    "manual_pending": 0,
+    "tests_run": 7,
+    "tests_errored": 0,
+    "conditions": {
+      "clauses": 0,
+      "clauses_unexercised": 0,
+      "clauses_undetermined": 0,
+      "branches": 0,
+      "branches_exercised": 0,
+      "branches_unexercised": 0,
+      "branches_unreachable": 0,
+      "branches_contradictory": 0,
+      "branches_undetermined": 0,
+      "tests_added": 0
+    },
+    "gaps": {},
+    "intents_without_example": []
+  },
+  "gate": {
+    "mode": "strict",
+    "expect": "pass",
+    "verdict": "pass"
+  }
+}

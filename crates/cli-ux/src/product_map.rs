@@ -16,17 +16,21 @@ use storage::WorkspaceError;
 
 use crate::intent_artifacts::{tool_of, version_of, ClauseState};
 use crate::quality::Recorded;
+use crate::reason::Reason;
 use crate::workspace_readers::{scan_product_tasks, TaskNode};
 
 const SYMBOLS: &str = "intent.symbols";
 
-/// How a clause, a rule or a promise is shown.
+/// How a clause, a rule or a promise is shown. What was found and whether it
+/// is about what is there now are two things: a clause keeps its `state`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Shown {
-    /// No acceptance ever reported it: neither passed nor failed.
+    /// No acceptance has anything on it: neither passed nor failed.
     NoEvidence,
     Holds,
+    /// Passed, but the evidence is not about what is there now.
+    HeldBefore,
     Violated,
     Unproven,
 }
@@ -35,35 +39,28 @@ pub enum Shown {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Found {
     pub state: ClauseState,
-    pub run_id: String,
-    pub commit: String,
-    /// The worktree had changes the commit does not have.
-    pub dirty: bool,
+    /// Why its evidence says nothing about what is there now; empty: it does.
+    pub misfits: Vec<Reason>,
 }
 
-/// Where the checkout is now.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Head {
-    pub commit: Option<String>,
-    pub dirty: bool,
-}
-
-fn is_current(commit: &str, dirty: bool, head: &Head) -> bool {
-    !dirty && !head.dirty && head.commit.as_deref() == Some(commit)
-}
+pub use crate::check_reuse::Head;
 
 /// `cli-ux/map#ShowClause`: `(how to show it, whether the finding is about
-/// the current commit)`.
-pub fn show(found: Option<&Found>, head: &Head) -> (Shown, bool) {
+/// what is there now)`.
+pub fn show(found: Option<&Found>) -> (Shown, bool) {
     let Some(found) = found else {
         return (Shown::NoEvidence, false);
     };
+    let applies = found.misfits.is_empty();
     let shown = match found.state {
-        ClauseState::Passed => Shown::Holds,
-        ClauseState::Failed => Shown::Violated,
+        // The report names it only to say that it has nothing on it.
+        ClauseState::NoEvidence => return (Shown::NoEvidence, false),
+        ClauseState::Passed if applies => Shown::Holds,
+        ClauseState::Passed => Shown::HeldBefore,
+        ClauseState::Violated | ClauseState::Failed => Shown::Violated,
         _ => Shown::Unproven,
     };
-    (shown, is_current(&found.commit, found.dirty, head))
+    (shown, applies)
 }
 
 /// `cli-ux/map#SummarizeRules`: the verdict over several clauses; `None` over
@@ -75,6 +72,8 @@ pub fn summarize(counts: &BTreeMap<Shown, u32>) -> Option<Shown> {
         0 => None,
         _ if of(Shown::Violated) > 0 => Some(Shown::Violated),
         n if of(Shown::Holds) == n => Some(Shown::Holds),
+        n if of(Shown::Holds) + of(Shown::HeldBefore) == n => Some(Shown::HeldBefore),
+        n if of(Shown::NoEvidence) == n => Some(Shown::NoEvidence),
         _ => Some(Shown::Unproven),
     }
 }
@@ -90,16 +89,16 @@ fn problem(why: impl std::fmt::Display) -> WorkspaceError {
     WorkspaceError::InvalidState(format!("product-map:{why}"))
 }
 
-fn items<'a>(v: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
+pub(crate) fn items<'a>(v: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
     v[key].as_array().into_iter().flatten()
 }
 
-fn text(v: &Value) -> String {
+pub(crate) fn text(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_string()
 }
 
 /// `(kind, file, declaration)` of everything that can fulfil a promise.
-fn rules_of(symbols: &Value) -> impl Iterator<Item = (&'static str, String, &Value)> {
+pub(crate) fn rules_of(symbols: &Value) -> impl Iterator<Item = (&'static str, String, &Value)> {
     items(symbols, "files").flat_map(|file| {
         let path = text(&file["file"]);
         [
@@ -158,7 +157,7 @@ pub fn place(symbols: &Value) -> Result<Placed, WorkspaceError> {
 }
 
 /// `intent symbols` of a product's requirements.
-fn symbols(root: &Path, product: &str) -> Result<Value, WorkspaceError> {
+pub(crate) fn symbols(root: &Path, product: &str) -> Result<Value, WorkspaceError> {
     let dir = crate::intent_cli::product_intents_dir(root, product);
     if !dir.is_dir() {
         return Err(problem(format!("{product} has no requirements yet")));
@@ -192,6 +191,7 @@ struct Map<'a> {
     head: Head,
     recorded: BTreeMap<String, Recorded>,
     tasks: Vec<TaskNode>,
+    implementations: BTreeMap<(String, String), Vec<Implementation>>,
 }
 
 type Counts = BTreeMap<Shown, u32>;
@@ -209,6 +209,7 @@ fn counts_json(counts: &Counts) -> Value {
     let of = |s: Shown| counts.get(&s).copied().unwrap_or(0);
     json!({
         "holds": of(Shown::Holds),
+        "held_before": of(Shown::HeldBefore),
         "violated": of(Shown::Violated),
         "unproven": of(Shown::Unproven),
         "no_evidence": of(Shown::NoEvidence),
@@ -226,15 +227,13 @@ impl Map<'_> {
         let r = self.recorded.get(file)?;
         Some(Found {
             state: *r.file.clauses.get(clause)?,
-            run_id: r.run_id.clone(),
-            commit: r.commit.clone(),
-            dirty: r.dirty,
+            misfits: r.misfits.clone(),
         })
     }
 
     fn clause(&self, file: &str, id: &str) -> Value {
         let found = self.found(file, id);
-        let (shown, current) = show(found.as_ref(), &self.head);
+        let (shown, current) = show(found.as_ref());
         json!({
             "id": id,
             "shown": shown,
@@ -266,9 +265,7 @@ impl Map<'_> {
                 clause["text"] = said.into();
             }
             let shown = self.found(file, &id);
-            *counts
-                .entry(show(shown.as_ref(), &self.head).0)
-                .or_default() += 1;
+            *counts.entry(show(shown.as_ref()).0).or_default() += 1;
             clauses.push(clause);
         }
         let note = |key: &str| {
@@ -297,6 +294,7 @@ impl Map<'_> {
             "doc": note("doc"),
             "source": note("source"),
             "stage": rule["lifecycle"],
+            "implementation": self.implementations.get(&(file.to_string(), name.clone())),
             "clauses": clauses,
             "examples": examples,
             "tasks": tasks,
@@ -369,6 +367,8 @@ impl Map<'_> {
                 groups[at].promises.push(value);
             }
         }
+        // Promises of no capability come last, wherever they are written.
+        groups.sort_by_key(|g| g.name.is_none());
         let capabilities: Vec<Value> = groups
             .into_iter()
             .map(|g| {
@@ -459,13 +459,86 @@ impl Map<'_> {
                         "commit": r.commit,
                         "dirty": r.dirty,
                         "at": storage::time::rfc3339(r.at as i64),
-                        "current": is_current(&r.commit, r.dirty, &self.head),
+                        "current": r.misfits.is_empty(),
+                        // Each in a sentence, and for the pages.
+                        "why": r.misfits.iter().map(|m| &m.text).collect::<Vec<_>>(),
+                        "reasons": r.misfits,
                     })
                 });
                 json!({ "file": file, "acceptance": found })
             })
             .collect()
     }
+}
+
+/// Where a rule meets the implementation: what its acceptance binding calls.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Implementation {
+    pub binding: String,
+    pub adapter: String,
+    pub call: String,
+}
+
+/// `cli-ux/map#NameImplementation`: the operations the bindings of this
+/// checkout have for each requirement file, by file and rule.
+pub fn implementations(root: &Path) -> BTreeMap<(String, String), Vec<Implementation>> {
+    let mut out: BTreeMap<(String, String), Vec<Implementation>> = BTreeMap::new();
+    let listed = crate::wrapup::git(
+        root,
+        &[
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "*.intent.bind.toml",
+        ],
+    );
+    for binding in listed.unwrap_or_default().lines() {
+        // One that cannot be read is for `intent accept check` to report.
+        let Some(table) = std::fs::read_to_string(root.join(binding))
+            .ok()
+            .and_then(|t| t.parse::<toml::Table>().ok())
+        else {
+            continue;
+        };
+        let said = |of: &toml::Value, key: &str| -> String {
+            let value = of.get(key).and_then(toml::Value::as_str);
+            value.unwrap_or_default().to_string()
+        };
+        let Some(meta) = table.get("meta") else {
+            continue;
+        };
+        let dir = Path::new(binding).parent().unwrap_or(Path::new(""));
+        let file = plain(&dir.join(said(meta, "intent_file")));
+        let operations = table.get("ops").and_then(toml::Value::as_table);
+        for (rule, op) in operations.into_iter().flatten() {
+            let entry = Implementation {
+                binding: binding.to_string(),
+                adapter: said(meta, "adapter"),
+                call: said(op, "call"),
+            };
+            out.entry((file.clone(), rule.clone()))
+                .or_default()
+                .push(entry);
+        }
+    }
+    out
+}
+
+/// A relative path without `.` and `..`.
+fn plain(path: &Path) -> String {
+    use std::path::Component;
+    let mut out = std::path::PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::Normal(p) => out.push(p),
+            _ => {}
+        }
+    }
+    out.display().to_string()
 }
 
 /// Whether the reference a task writes names this rule.
@@ -497,6 +570,7 @@ pub fn map(root: &Path, state: &Path, product: &str) -> Result<Value, WorkspaceE
         head: Head { commit, dirty },
         recorded: crate::quality::recorded(root, state),
         tasks: scan_product_tasks(root, product)?.nodes,
+        implementations: implementations(root),
     };
     map.build(product)
 }
@@ -517,6 +591,7 @@ pub fn overview(root: &Path, state: &Path) -> Result<Vec<Value>, WorkspaceError>
                 },
                 recorded: recorded.clone(),
                 tasks: Vec::new(),
+                implementations: BTreeMap::new(),
             };
             map.build(&product)
         };
@@ -531,7 +606,8 @@ pub fn overview(root: &Path, state: &Path) -> Result<Vec<Value>, WorkspaceError>
                     "name": m["name"],
                     "summary": m["summary"],
                     "capabilities": capabilities.iter().filter(|c| c["name"].is_string()).map(|c| json!({
-                        "name": c["name"], "verdict": c["verdict"], "promises": promises(c),
+                        "name": c["name"], "description": c["description"],
+                        "verdict": c["verdict"], "promises": promises(c),
                     })).collect::<Vec<_>>(),
                     "promises": capabilities.iter().map(promises).sum::<usize>(),
                     "rules": m["rules"].as_object().map_or(0, serde_json::Map::len),
@@ -582,6 +658,7 @@ pub(crate) fn reason(e: &WorkspaceError) -> String {
 fn mark(v: &Value) -> &'static str {
     match v.as_str() {
         Some("holds") => "holds      ",
+        Some("held_before") => "held before",
         Some("violated") => "VIOLATED   ",
         Some("unproven") => "unproven   ",
         _ => "no evidence",
@@ -591,6 +668,7 @@ fn mark(v: &Value) -> &'static str {
 fn numbers(counts: &Value) -> String {
     let parts = [
         ("holds", "hold"),
+        ("held_before", "held before"),
         ("violated", "violated"),
         ("unproven", "unproven"),
         ("no_evidence", "without evidence"),
@@ -649,12 +727,16 @@ fn map_text(m: &Value) -> String {
     let old: Vec<String> = items(m, "evidence")
         .filter(|e| e["acceptance"].is_object() && e["acceptance"]["current"] != true)
         .map(|e| {
-            let commit = text(&e["acceptance"]["commit"]);
-            format!("{} ({})", text(&e["file"]), &commit[..commit.len().min(10)])
+            let why: Vec<String> = items(&e["acceptance"], "why").map(text).collect();
+            format!("  {}: {}", text(&e["file"]), why.join("; "))
         })
         .collect();
     if !old.is_empty() {
-        let _ = writeln!(out, "\nverified on another commit: {}", old.join(", "));
+        let _ = writeln!(
+            out,
+            "\nevidence that is not about what is there now:\n{}",
+            old.join("\n")
+        );
     }
     out
 }

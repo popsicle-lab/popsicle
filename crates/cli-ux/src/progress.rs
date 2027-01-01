@@ -61,6 +61,12 @@ pub struct Acceptance {
     pub detail: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub evidence: Option<String>,
+    pub commit: Option<String>,
+    /// Why it says nothing about what is there now; empty: it does.
+    pub misfits: Vec<crate::reason::Reason>,
+    /// Clauses the check let through without proof: the project's policy
+    /// passed it, not every clause. `None`: the reports do not tell.
+    pub unproven: Option<u32>,
 }
 
 /// First non-empty line under `## Summary`, falling back to `## 结论`.
@@ -157,10 +163,21 @@ pub fn render_markdown(r: &ContextReport) -> String {
     md.push_str("\n## 最近一次验收\n\n");
     match &r.acceptance {
         Some(a) => md.push_str(&format!(
-            "- {} `{}`：{}（{}）{}\n",
+            "- {} `{}`：{}{}{}（{}）{}\n",
             a.issue_key,
             a.run_id,
             a.status,
+            match a.unproven {
+                Some(n) if n > 0 && a.status == "passed" =>
+                    format!("，按项目策略放行，{n} 条子句没有证明"),
+                _ => String::new(),
+            },
+            if a.misfits.is_empty() {
+                String::new()
+            } else {
+                let why: Vec<&str> = a.misfits.iter().map(|m| m.text.as_str()).collect();
+                format!("，证据不适用于现在：{}", why.join("；"))
+            },
             a.detail,
             a.evidence
                 .as_deref()

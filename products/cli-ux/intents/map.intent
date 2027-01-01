@@ -1,14 +1,24 @@
 // Product: cli-ux
 // Domain: map（产品地图与规格变更的展示）
-// Source: PDR-024
+// Source: PDR-024、PDR-031、PDR-032、PDR-034
 
 enum Finding { Holding, Violating, Undecided }
-enum Display { NoEvidence, Holds, Violated, Unproven }
+enum Display { NoEvidence, Holds, HeldBefore, Violated, Unproven }
+
+type Evidence {
+  sameCommit: Bool       // 记录的提交就是当前提交
+  cleanThen: Bool        // 验收时工作区干净
+  cleanNow: Bool
+  sameConfig: Bool       // 检查配置、产品与占位值的指纹相同
+  sameEnvironment: Bool  // 声明的环境相同；没有声明时是同一台机器
+  intact: Bool           // 报告还在，摘要没变
+  applies: Bool
+}
 
 type ClauseView {
-  hasEvidence: Bool      // 有一次验收报告过这条子句
+  hasEvidence: Bool      // 有一次验收对这条子句有结论或写明为什么没有
   found: Finding         // 最近一次验收的结论；未触发、待人工、阻塞都是 Undecided
-  sameCommit: Bool       // 那次验收就在当前提交上，且工作区干净
+  applies: Bool          // 那次验收的证据适用于当前提交
   shown: Display
   markedCurrent: Bool    // 标为当前提交的结论
 }
@@ -16,7 +26,9 @@ type ClauseView {
 type RuleGroup {
   clauses: Int
   holding: Int
+  heldBefore: Int        // 通过，但证据不适用于当前提交
   violated: Int
+  noEvidence: Int
   verdict: Display
 }
 
@@ -43,39 +55,58 @@ type ChangeList {
 goal "看得出产品承诺了什么、哪些验过、哪些没有验过" {
   rationale: "只有总数和文件列表时，看不出没有证据的承诺；把没有证据显示成通过或失败都会误导"
   stakeholder: ["maintainer", "ai-coding-agent"]
-  measure: "没有验收过的子句显示为没有证据；别的提交上的结论标明不是当前；没有承诺引用的规则单独列出"
-  realized_by: [ShowClause, SummarizeRules, PlaceRules, GroupSpecChanges]
+  measure: "没有验收过的子句显示为没有证据；别的提交上通过的显示为曾经成立；没有承诺引用的规则单独列出"
+  realized_by: [JudgeEvidence, ShowClause, SummarizeRules, PlaceRules, GroupSpecChanges]
 }
 
-@source("PDR-024", section: "Decision 3 / Decision 4")
+@source("PDR-032", section: "Decision 10")
 @tobe
-@doc("没有证据单独显示；有证据按结论显示，并标明是不是当前提交")
+@doc("证据适用于当前提交的条件与门禁复用结果的条件相同；任何一条说不清都算不适用")
+intent JudgeEvidence(e: Evidence) {
+  modifies e.applies
+  ensure all: e.applies' == (e.sameCommit && e.cleanThen && e.cleanNow && e.sameConfig && e.sameEnvironment && e.intact)
+}
+example JudgeEvidence "提交相同，检查的配置改过" {
+  given:  { e.sameCommit: true, e.cleanThen: true, e.cleanNow: true, e.sameConfig: false, e.sameEnvironment: true, e.intact: true, e.applies: true }
+  expect: { e.applies': false }
+}
+
+@source("PDR-032", section: "Decision 9 / Decision 11 / Decision 12")
+@tobe
+@doc("没有证据单独显示；通过而证据不适用的是曾经成立，不是成立")
 intent ShowClause(c: ClauseView) {
   modifies c.shown, c.markedCurrent
   ensure none: !c.hasEvidence ==> c.shown' == NoEvidence
-  ensure holds: (c.hasEvidence && c.found == Holding) ==> c.shown' == Holds
+  ensure holds: (c.hasEvidence && c.found == Holding && c.applies) ==> c.shown' == Holds
+  ensure held_before: (c.hasEvidence && c.found == Holding && !c.applies) ==> c.shown' == HeldBefore
   ensure violated: (c.hasEvidence && c.found == Violating) ==> c.shown' == Violated
   ensure unproven: (c.hasEvidence && c.found == Undecided) ==> c.shown' == Unproven
-  ensure current: c.markedCurrent' == (c.hasEvidence && c.sameCommit)
+  ensure current: c.markedCurrent' == (c.hasEvidence && c.applies)
 }
 example ShowClause "在更早的提交上通过" {
-  given:  { c.hasEvidence: true, c.found: Holding, c.sameCommit: false, c.shown: NoEvidence, c.markedCurrent: true }
-  expect: { c.shown': Holds, c.markedCurrent': false }
+  given:  { c.hasEvidence: true, c.found: Holding, c.applies: false, c.shown: NoEvidence, c.markedCurrent: true }
+  expect: { c.shown': HeldBefore, c.markedCurrent': false }
 }
 
-@source("PDR-024", section: "Decision 4")
+@source("PDR-032", section: "Decision 11")
 @tobe
-@doc("有违反就是违反；全部通过才是成立；其余是未证明")
+@doc("有违反就是违反；全部成立才是成立；差在证据过时的是曾经成立；全部没有证据是没有证据；其余是未证明")
 intent SummarizeRules(g: RuleGroup) {
   modifies g.verdict
-  require counted: g.clauses > 0 && g.holding >= 0 && g.violated >= 0 && g.holding + g.violated <= g.clauses else reject
+  require counted: g.clauses > 0 && g.holding >= 0 && g.heldBefore >= 0 && g.violated >= 0 && g.noEvidence >= 0 && g.holding + g.heldBefore + g.violated + g.noEvidence <= g.clauses else reject
   ensure violated: g.violated > 0 ==> g.verdict' == Violated
   ensure holds: (g.violated == 0 && g.holding == g.clauses) ==> g.verdict' == Holds
-  ensure unproven: (g.violated == 0 && g.holding < g.clauses) ==> g.verdict' == Unproven
+  ensure held_before: (g.violated == 0 && g.heldBefore > 0 && g.holding + g.heldBefore == g.clauses) ==> g.verdict' == HeldBefore
+  ensure no_evidence: (g.violated == 0 && g.noEvidence == g.clauses) ==> g.verdict' == NoEvidence
+  ensure unproven: (g.violated == 0 && g.noEvidence < g.clauses && g.holding + g.heldBefore < g.clauses) ==> g.verdict' == Unproven
 }
 example SummarizeRules "五条里有一条没有证据" {
-  given:  { g.clauses: 5, g.holding: 4, g.violated: 0, g.verdict: NoEvidence }
+  given:  { g.clauses: 5, g.holding: 4, g.heldBefore: 0, g.violated: 0, g.noEvidence: 1, g.verdict: NoEvidence }
   expect: { g.verdict': Unproven }
+}
+example SummarizeRules "七条都来自更早的提交" {
+  given:  { g.clauses: 7, g.holding: 0, g.heldBefore: 7, g.violated: 0, g.noEvidence: 0, g.verdict: Holds }
+  expect: { g.verdict': HeldBefore }
 }
 
 @source("PDR-024", section: "Decision 2 / Decision 6")
@@ -107,4 +138,108 @@ intent GroupSpecChanges(c: ChangeList) {
 example GroupSpecChanges "一处前提变严，两处承诺增强" {
   given:  { c.refusing: 1, c.weaker: 0, c.stronger: 2, c.undetermined: 0, c.refusingShown: 0, c.weakerShown: 0, c.strongerShown: 0, c.undeterminedShown: 0 }
   expect: { c.refusingShown': 1, c.weakerShown': 0, c.strongerShown': 2, c.undeterminedShown': 0 }
+}
+
+type SpecSearch {
+  asked: Bool            // 关键字不是空的
+  matching: Int          // 名字、说明、子句或来源里有关键字的规则、承诺、任务与决策数
+  limit: Int
+  shown: Int
+  more: Int              // 写明还有几个没显示
+}
+
+type SourceRef {
+  records: Int           // 以这个编号开头的决策记录数
+  opened: Int
+}
+
+@capability("产品地图")
+goal "按关键字找得到规则，也读得到它为什么这样定" {
+  rationale: "规则多了靠翻目录找不到；来源只是一个编号时，还要自己去仓库里翻；悄悄截断的结果会让人以为没有这条规则"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "名字、说明、子句与来源里的词都能搜到，没显示完时有数目；来源编号能打开，对应几份就给几份"
+  realized_by: [FindInSpecs, OpenSource]
+}
+
+@source("PDR-031", section: "Decision 9")
+@tobe
+@doc("跨全部产品搜索规则、承诺、任务与决策；没显示完时写明还有多少")
+intent FindInSpecs(s: SpecSearch) {
+  modifies s.shown, s.more
+  require asked: s.asked else reject
+  require counted: s.matching >= 0 && s.limit > 0 else reject
+  ensure all: s.matching <= s.limit ==> s.shown' == s.matching
+  ensure first: s.matching > s.limit ==> s.shown' == s.limit
+  ensure more: s.more' == s.matching - s.shown'
+}
+example FindInSpecs "四十条匹配，只显示三十条" {
+  given:  { s.asked: true, s.matching: 40, s.limit: 30, s.shown: 0, s.more: 0 }
+  expect: { s.shown': 30, s.more': 10 }
+}
+example FindInSpecs "没有匹配" {
+  given:  { s.asked: true, s.matching: 0, s.limit: 30, s.shown: 4, s.more: 1 }
+  expect: { s.shown': 0, s.more': 0 }
+}
+
+@source("PDR-031", section: "Decision 10")
+@tobe
+@doc("来源编号对应的决策记录全部给出，不替人挑；一份都没有时拒绝")
+intent OpenSource(r: SourceRef) {
+  modifies r.opened
+  require there: r.records > 0 else reject
+  ensure every: r.opened' == r.records
+}
+example OpenSource "两份记录用了同一个编号" {
+  given:  { r.records: 2, r.opened: 0 }
+  expect: { r.opened': 2 }
+}
+
+type CapabilityList {
+  readable: Bool         // intent 可用，且工件版本认识
+  declared: Int          // 产品声明列出的能力数，含还没有承诺的
+  undeclared: Int        // 承诺用到、声明里没有的能力数
+  ungrouped: Bool        // 有没有归入能力的承诺
+  listed: Int            // 地图上的分组数
+  inOrder: Bool          // 声明的在前，次序照声明；其余按出现的次序；没有归入能力的在最后
+}
+
+type RuleEntry {
+  bound: Bool            // 验收绑定里有这条规则的调用
+  named: Bool            // 写出绑定文件与调用
+}
+
+@capability("产品地图")
+goal "从能力一路看到实现与证据，次序和需求里写的一样" {
+  rationale: "按结论重排之后，和产品负责人写的先后对不上；不知道规则接到哪段实现，就不知道证据在说什么"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "能力的次序与产品声明一致，缺的分组单列；有绑定的规则写出调用的入口，没有的照实说"
+  realized_by: [ListCapabilities, NameImplementation]
+}
+
+@source("PDR-034", section: "Decision 3 / Decision 4")
+@tobe
+@doc("能力照声明的次序全部列出；没声明的排在其后，没有归入能力的承诺在最后")
+intent ListCapabilities(l: CapabilityList) {
+  modifies l.listed, l.inOrder
+  require readable: l.readable else reject
+  require counted: l.declared >= 0 && l.undeclared >= 0 else reject
+  ensure all_with_loose: l.ungrouped ==> l.listed' == l.declared + l.undeclared + 1
+  ensure all: !l.ungrouped ==> l.listed' == l.declared + l.undeclared
+  ensure ordered: l.inOrder' == true
+}
+example ListCapabilities "声明三个能力，一个还没有承诺，另有一条没归组" {
+  given:  { l.readable: true, l.declared: 3, l.undeclared: 0, l.ungrouped: true, l.listed: 0, l.inOrder: false }
+  expect: { l.listed': 4, l.inOrder': true }
+}
+
+@source("PDR-034", section: "Decision 6")
+@tobe
+@doc("有绑定的规则写出它调用的入口；没有绑定的照实说，不猜")
+intent NameImplementation(r: RuleEntry) {
+  modifies r.named
+  ensure named: r.named' == r.bound
+}
+example NameImplementation "规则还没有绑定" {
+  given:  { r.bound: false, r.named: true }
+  expect: { r.named': false }
 }

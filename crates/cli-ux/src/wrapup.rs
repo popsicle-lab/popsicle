@@ -4,13 +4,18 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use storage::{WorkspaceError, WorkspaceStore};
 
+use crate::check_reuse::Head;
+use crate::decisions;
+use crate::delivery::{self, Joint};
 use crate::github::{GitHub, Host};
+use crate::project_config::DeliveryPolicy;
+use crate::reason::Reason;
+use crate::topics::{self, Topic};
 use crate::workspace::LocalWorkspace;
-use crate::{decisions, topics};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -29,7 +34,7 @@ pub struct Item {
 }
 
 /// A review as the hosting service has it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Review {
     /// Login of a person the service authenticated; empty when it names none.
     pub by: String,
@@ -37,11 +42,25 @@ pub struct Review {
     pub commit: String,
 }
 
+/// The checks of a pull request's head that are not passed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Checks {
+    pub running: Vec<String>,
+    pub failed: Vec<String>,
+}
+
 /// The pull request of a delivery.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pull {
     pub url: String,
+    /// `open` or `closed`, merged ones are closed.
+    pub state: String,
     pub merged: bool,
+    pub draft: bool,
+    /// What GitHub says about merging it: `clean`, `dirty`, `blocked`, …
+    pub mergeable: String,
+    /// `None`: they could not be read.
+    pub checks: Option<Checks>,
     pub head: String,
     /// Logins of its author and of its commits' authors; empty for a commit
     /// whose author the service does not know.
@@ -61,6 +80,13 @@ pub struct Seen {
     pub may_merge: Option<bool>,
     pub undecided: Option<Vec<String>>,
     pub review_required: bool,
+    /// What the project calls delivered.
+    pub policy: DeliveryPolicy,
+    /// Of a topic: what its joint acceptance says about the commit it is at.
+    pub joint: Joint,
+    /// Commits after the head of the pull request that was merged.
+    pub since_merge: u64,
+    pub closed: bool,
 }
 
 /// Why the pull request has no independent review of its head. How many
@@ -122,23 +148,39 @@ pub fn items(seen: &Seen) -> Vec<Item> {
                 true => Err("the directory has uncommitted changes".to_string()),
             }),
         ),
-        item(
+    ];
+    if seen.joint != Joint::NotNeeded {
+        let why = delivery::joint_reason(&seen.joint).text;
+        let verified = match seen.joint {
+            Joint::Applies { .. } => Ok(why),
+            _ => Err(why),
+        };
+        out.push(item("verified", Some(verified)));
+    }
+    if seen.policy.asks_push() {
+        out.push(item(
             "pushed",
             seen.unpushed.map(|n| match n {
-                0 => Ok("every commit is on GitHub".to_string()),
+                0 => Ok("every commit is on a remote".to_string()),
                 n => Err(format!("{n} commit(s) are only here")),
             }),
-        ),
-        item(
+        ));
+    }
+    if seen.policy.asks_pull() {
+        out.push(item(
             "merged",
             seen.pull.as_ref().map(|pull| match pull {
+                Some(p) if p.merged && seen.since_merge > 0 => Err(format!(
+                    "{} commit(s) came after {} was merged",
+                    seen.since_merge, p.url
+                )),
                 Some(p) if p.merged => Ok(p.url.clone()),
                 Some(p) => Err(format!("{} is not merged", p.url)),
                 None => Err("there is no pull request".into()),
             }),
-        ),
-    ];
-    if !merged {
+        ));
+    }
+    if seen.policy.asks_pull() && !merged {
         out.push(item(
             "permission",
             seen.may_merge.map(|may| match may {
@@ -166,7 +208,7 @@ pub fn items(seen: &Seen) -> Vec<Item> {
     out
 }
 
-fn git(dir: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     let out = Command::new("git")
         .args(args)
         .current_dir(dir)
@@ -230,11 +272,43 @@ pub(crate) fn read_pull(host: &dyn Host, number: u64) -> Result<Pull, WorkspaceE
     }
     Ok(Pull {
         url: text(&pr["html_url"]),
+        state: text(&pr["state"]),
         merged: pr["merged"] == true,
+        draft: pr["draft"] == true,
+        mergeable: text(&pr["mergeable_state"]),
+        checks: None,
         head: text(&pr["head"]["sha"]),
         authors,
         reviews: reviews.into_iter().map(|(_, r)| r).collect(),
     })
+}
+
+/// What the check runs and statuses of a commit come to, the last one of each
+/// name. `None`: they could not be read.
+fn read_checks(host: &dyn Host, commit: &str) -> Option<Checks> {
+    let at = |rest: &str| format!("repos/{}/commits/{commit}/{rest}", host.repository());
+    let runs = host
+        .api("GET", &at("check-runs?filter=latest&per_page=100"), None)
+        .ok()?;
+    let statuses = host.api("GET", &at("status"), None).ok()?;
+    let mut out = Checks::default();
+    for run in runs["check_runs"].as_array()? {
+        let name = run["name"].as_str().unwrap_or("?").to_string();
+        match (run["status"].as_str(), run["conclusion"].as_str()) {
+            (Some("completed"), Some("success" | "neutral" | "skipped")) => {}
+            (Some("completed"), _) => out.failed.push(name),
+            _ => out.running.push(name),
+        }
+    }
+    for status in statuses["statuses"].as_array()? {
+        let name = status["context"].as_str().unwrap_or("?").to_string();
+        match status["state"].as_str() {
+            Some("success") => {}
+            Some("pending") => out.running.push(name),
+            _ => out.failed.push(name),
+        }
+    }
+    Some(out)
 }
 
 /// The pull request that brought `commit`, with its branch. A run started in
@@ -274,18 +348,93 @@ pub(crate) fn review_required(root: &Path) -> bool {
     crate::project_config::load_project_config(root).is_ok_and(|c| c.workflow.independent_review)
 }
 
-/// Look at the delivery of an issue or a topic.
-pub fn look(store: &LocalWorkspace, target: &str) -> Result<Value, WorkspaceError> {
+/// Whether GitHub is asked, or its last answer taken (PDR-032).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ask {
+    Now,
+    Remembered,
+}
+
+/// A delivery with everything that was found out about it.
+pub(crate) struct Gathered {
+    pub issues: Vec<String>,
+    pub topic: Option<Topic>,
+    pub dir: PathBuf,
+    /// A worktree that was removed has nothing left in it.
+    pub gone: bool,
+    pub branch: Option<String>,
+    pub seen: Seen,
+    pub place: delivery::Place,
+}
+
+impl Gathered {
+    pub fn step(&self) -> delivery::Step {
+        delivery::step(&self.seen, &self.place)
+    }
+}
+
+/// Whether a topic is worked on at another machine, whose directories and
+/// branches nobody here can look at.
+fn is_elsewhere(topic: &Topic) -> bool {
+    topic.place.as_ref().is_some_and(|p| {
+        let here = crate::global_config::global_home()
+            .and_then(|home| storage::machines::check_origin(&home));
+        !Path::new(&p.path).is_dir() && here.is_ok_and(|m| m != p.machine)
+    })
+}
+
+/// What the run of a single issue still has to do, and what a member of a
+/// topic has; one that only waits for the joint acceptance has nothing.
+fn open_stage(
+    store: &LocalWorkspace,
+    key: &str,
+    topic: Option<&Topic>,
+) -> Result<Option<String>, WorkspaceError> {
+    Ok(match store.active_run_id(key)? {
+        Some(run) => {
+            let waits = topic
+                .and_then(|t| t.member(key))
+                .is_some_and(|m| m.awaiting.is_some());
+            let stage = store.current_stage(&run)?;
+            (!waits).then(|| format!("{key} is in `{stage}`"))
+        }
+        None if store.run_ids_for_issue(key).is_empty()
+            && store.get_issue_row(key)?.status != "done" =>
+        {
+            Some(format!("{key} was not started"))
+        }
+        None => None,
+    })
+}
+
+/// The commits of `reference` no remote has.
+fn commits_only_here(root: &Path, reference: &str) -> Option<u64> {
+    let args = ["rev-list", "--count", reference, "--not", "--remotes"];
+    git(root, &args)?.parse().ok()
+}
+
+fn cut(e: &WorkspaceError) -> String {
+    let text = e.to_string();
+    let text = text.strip_prefix("invalid state: ").unwrap_or(&text);
+    text.strip_prefix("github:").unwrap_or(text).to_string()
+}
+
+/// Find out about the delivery of an issue or a topic.
+pub(crate) fn gather(
+    store: &LocalWorkspace,
+    target: &str,
+    ask: Ask,
+) -> Result<Gathered, WorkspaceError> {
     let ws = &store.workspace;
     let topic = match topics::get(store, target) {
         Ok(topic) => Some(topic),
         Err(WorkspaceError::NotFound(_)) => topics::of_issue(store, target)?,
         Err(e) => return Err(e),
     };
-    let whole = topic.as_ref().is_some_and(|t| t.id == target);
-    let issues: Vec<String> = match (&topic, whole) {
-        (Some(t), true) => t.members.iter().map(|m| m.issue.clone()).collect(),
-        _ => vec![store.get_issue(target)?.key],
+    let whole = topic.as_ref().filter(|t| t.id == target);
+    let issues: Vec<String> = match whole {
+        Some(t) => t.members.iter().map(|m| m.issue.clone()).collect(),
+        None => vec![store.get_issue(target)?.key],
     };
     let mut open_stages = Vec::new();
     let mut undecided = Vec::new();
@@ -298,17 +447,13 @@ pub fn look(store: &LocalWorkspace, target: &str) -> Result<Value, WorkspaceErro
     });
     // What the last run committed, when no branch is on record for it.
     let mut unnamed: Option<String> = None;
+    let asked = decisions::list(ws)?;
     for key in &issues {
-        match store.active_run_id(key)? {
-            Some(run) => open_stages.push(format!("{key} is in `{}`", store.current_stage(&run)?)),
-            None if store.run_ids_for_issue(key).is_empty() => {
-                open_stages.push(format!("{key} was not started"));
-            }
-            None => {}
-        }
-        let mut open = decisions::list(ws)?;
-        open.retain(|d| d.standing != decisions::Standing::Decided && d.issues.contains(key));
-        undecided.extend(open.iter().map(|d| format!("{} {}", d.id, d.question)));
+        open_stages.extend(open_stage(store, key, whole)?);
+        let open = asked
+            .iter()
+            .filter(|d| d.standing != decisions::Standing::Decided && d.issues.contains(key));
+        undecided.extend(open.map(|d| format!("{} {}", d.id, d.question)));
         let run = store.run_ids_for_issue(key).pop();
         let run = run.map(|r| store.run_row(&r)).transpose()?.flatten();
         if let (None, Some(path)) = (&place, run.as_ref().and_then(|r| r.worktree_path.clone())) {
@@ -318,8 +463,25 @@ pub fn look(store: &LocalWorkspace, target: &str) -> Result<Value, WorkspaceErro
             unnamed = head.filter(|head| *head != run.base_sha);
         }
     }
-    let host = GitHub::open(&ws.root);
-    let host: Option<&dyn Host> = host.as_ref().ok().map(|h| h as &dyn Host);
+    undecided.dedup();
+
+    let remotes = git(&ws.root, &["remote"]).unwrap_or_default();
+    let never_begun = whole.is_some_and(|t| t.place.is_none());
+    let policy = match never_begun {
+        // Nothing of it is anywhere that could be pushed.
+        true => DeliveryPolicy::Local,
+        false => delivery::policy(&ws.root, !remotes.is_empty()),
+    };
+    let asks = policy.asks_pull() && ask == Ask::Now;
+    let host = (asks || unnamed.is_some()).then(|| GitHub::open(&ws.root));
+    let mut error = match &host {
+        Some(Err(e)) => Some(cut(e)),
+        _ => None,
+    };
+    let host: Option<&dyn Host> = host
+        .as_ref()
+        .and_then(|h| h.as_ref().ok())
+        .map(|h| h as &dyn Host);
     let mut pull = None;
     if let (None, Some(commit)) = (&place, &unnamed) {
         let found = host.and_then(|h| pull_with(h, commit).ok());
@@ -337,58 +499,198 @@ pub fn look(store: &LocalWorkspace, target: &str) -> Result<Value, WorkspaceErro
         }
     }
     let (dir, branch) = place.unwrap_or_else(|| (ws.root.clone(), None));
-    // A worktree that was removed has nothing left in it.
     let gone = !dir.is_dir();
+    let elsewhere = topic.as_ref().is_some_and(is_elsewhere);
     let branch = branch.or_else(|| git(&dir, &["symbolic-ref", "--short", "HEAD"]));
-    let uncommitted = if gone {
-        Some(false)
-    } else {
-        git(&dir, &["status", "--porcelain"]).map(|s| !s.is_empty())
+    let uncommitted = match (elsewhere, gone || never_begun) {
+        (true, _) => None,
+        (_, true) => Some(false),
+        _ => git(&dir, &["status", "--porcelain"]).map(|s| !s.is_empty()),
     };
-    let pull = match (pull, &host, &branch) {
-        (Some(known), ..) => Some(known),
-        (None, Some(host), Some(branch)) => pull_of(*host, branch).ok(),
-        _ => None,
-    };
-    let unpushed = branch.as_ref().and_then(|b| {
-        let reference = format!("refs/heads/{b}");
-        if git(&ws.root, &["rev-parse", "--verify", "-q", &reference]).is_none() {
-            // The branch is gone here; what was merged is on GitHub.
-            return matches!(&pull, Some(Some(p)) if p.merged).then_some(0);
+    let tip = branch.as_ref().and_then(|b| {
+        let reference = format!("refs/heads/{b}^{{commit}}");
+        git(&ws.root, &["rev-parse", "--verify", "-q", &reference])
+    });
+
+    // What GitHub says, now or the last time.
+    let (mut may_merge, mut asked_at, mut unknown) = (None, None, None);
+    if let (true, Some(branch)) = (policy.asks_pull(), &branch) {
+        if ask == Ask::Now {
+            if let (None, Some(host)) = (&pull, host) {
+                match pull_of(host, branch) {
+                    Ok(found) => pull = Some(found),
+                    Err(e) => error = Some(cut(&e)),
+                }
+            }
+            if let (Some(Some(p)), Some(host)) = (&mut pull, host) {
+                if !p.merged {
+                    p.checks = read_checks(host, &p.head);
+                }
+            }
+            may_merge = host.and_then(|h| {
+                let path = format!("repos/{}", h.repository());
+                h.api("GET", &path, None).ok()?["permissions"]["push"].as_bool()
+            });
+            let answer = delivery::Answer {
+                tip: tip.clone(),
+                answered: pull.is_some(),
+                pull: pull.clone().flatten(),
+                may_merge,
+                error: error.clone(),
+                ..Default::default()
+            };
+            delivery::remember(ws, branch, answer)?;
+            asked_at = Some(storage::time::now_rfc3339());
+        } else if let Some(answer) = delivery::remembered(ws, branch) {
+            if answer.tip == tip {
+                pull = answer.answered.then_some(answer.pull);
+                (may_merge, error) = (answer.may_merge, answer.error);
+                asked_at = Some(answer.at);
+            } else {
+                let text = format!("the branch moved since GitHub was asked ({})", answer.at);
+                unknown = Some(Reason::new(
+                    "asked_before",
+                    json!({ "at": answer.at }),
+                    text,
+                ));
+            }
         }
-        let args = ["rev-list", "--count", &reference, "--not", "--remotes"];
-        git(&ws.root, &args)?.parse().ok()
-    });
-    let may_merge = host.and_then(|h| {
-        let repository = h
-            .api("GET", &format!("repos/{}", h.repository()), None)
-            .ok()?;
-        repository["permissions"]["push"].as_bool()
-    });
-    let items = items(&Seen {
-        open_stages: Some(open_stages),
-        uncommitted,
-        unpushed,
-        pull,
-        may_merge,
-        undecided: Some(undecided),
-        review_required: review_required(&ws.root),
-    });
-    let self_answered: Vec<String> = decisions::list(ws)?
+    }
+    let mut since_merge = 0;
+    if let (Some(Some(p)), Some(tip)) = (&pull, &tip) {
+        if p.merged && p.head != *tip {
+            let range = format!("{}..{tip}", p.head);
+            let n = git(&ws.root, &["rev-list", "--count", &range]).and_then(|n| n.parse().ok());
+            match n {
+                Some(n) => since_merge = n,
+                None => {
+                    error = Some(format!(
+                        "{} was merged at {}, a commit that is not here; run `git fetch`",
+                        p.url, p.head
+                    ));
+                    pull = None;
+                }
+            }
+        }
+    }
+    let unpushed = match (&branch, &tip) {
+        // The branch is gone here; what was merged is on GitHub.
+        (_, None) => matches!(&pull, Some(Some(p)) if p.merged).then_some(0),
+        (Some(b), Some(_)) => commits_only_here(&ws.root, &format!("refs/heads/{b}")),
+        (None, Some(_)) => None,
+    };
+    if elsewhere {
+        let p = topic.as_ref().and_then(|t| t.place.as_ref());
+        unknown = p.map(|p| crate::next::elsewhere(&p.path, topic.as_ref()));
+    } else if let Some(why) = &error {
+        let at = asked_at.as_deref().unwrap_or("?");
+        let text = format!("GitHub could not be asked ({at}): {why}; a project that does not use its pull requests says so with `workflow.delivery`");
+        unknown = Some(Reason::new(
+            "remote_unknown",
+            json!({ "why": why, "at": at }),
+            text,
+        ));
+    } else if unpushed.is_none() && policy.asks_push() {
+        let b = branch.as_deref().unwrap_or("?");
+        let text = format!("there is no branch {b} here");
+        unknown = Some(Reason::new("no_branch", json!({ "branch": b }), text));
+    }
+    let joint = match whole {
+        Some(t) => {
+            let head = Head {
+                commit: tip.clone(),
+                dirty: uncommitted != Some(false),
+            };
+            if gone || dir == ws.root {
+                store.joint_standing(t, &head)?
+            } else {
+                LocalWorkspace::open_at(dir.clone())?.joint_standing(t, &head)?
+            }
+        }
+        None => Joint::NotNeeded,
+    };
+    let closed = match whole {
+        Some(t) => t.closed,
+        None => store.get_issue_row(target)?.status == "done",
+    };
+    let remote = branch
+        .as_ref()
+        .and_then(|b| git(&ws.root, &["config", &format!("branch.{b}.remote")]))
+        .or_else(|| remotes.lines().find(|r| *r == "origin").map(str::to_string))
+        .or_else(|| remotes.lines().next().map(str::to_string));
+    Ok(Gathered {
+        place: delivery::Place {
+            target: target.into(),
+            is_topic: whole.is_some(),
+            branch: branch.clone().unwrap_or_default(),
+            remote: remote.unwrap_or_else(|| "origin".into()),
+            asked_at,
+            unknown,
+        },
+        seen: Seen {
+            open_stages: Some(open_stages),
+            uncommitted,
+            unpushed,
+            pull,
+            may_merge,
+            undecided: Some(undecided),
+            review_required: review_required(&ws.root),
+            policy,
+            joint,
+            since_merge,
+            closed,
+        },
+        issues,
+        topic,
+        dir,
+        gone,
+        branch,
+    })
+}
+
+/// Where an issue's own acceptance was, when its branch went on since.
+fn older_acceptance(store: &LocalWorkspace, found: &Gathered) -> Option<String> {
+    if found.place.is_topic {
+        return None;
+    }
+    let run = store.run_ids_for_issue(found.issues.first()?).pop()?;
+    let evidence = crate::workspace::load_evidence(&store.workspace, &run);
+    let mut all = evidence.checks.iter().rev();
+    let last = all.find(|c| c.check == crate::quality::GREEN_CHECK && c.status != "skipped")?;
+    let commit = last.commit.as_deref()?;
+    let range = format!("{commit}..refs/heads/{}", found.branch.as_deref()?);
+    let n = git(&store.workspace.root, &["rev-list", "--count", &range])?;
+    let short = commit.get(..10).unwrap_or(commit);
+    (n != "0").then(|| {
+        format!(
+            "its acceptance {} on {short}, {n} commit(s) before the last one",
+            last.status
+        )
+    })
+}
+
+/// Look at the delivery of an issue or a topic, and ask GitHub.
+pub fn look(store: &LocalWorkspace, target: &str) -> Result<Value, WorkspaceError> {
+    let found = gather(store, target, Ask::Now)?;
+    let items = items(&found.seen);
+    let self_answered: Vec<String> = decisions::list(&store.workspace)?
         .into_iter()
-        .filter(|d| d.self_answered && d.issues.iter().any(|i| issues.contains(i)))
+        .filter(|d| d.self_answered && d.issues.iter().any(|i| found.issues.contains(i)))
         .map(|d| format!("{} {}", d.id, d.question))
         .collect();
     Ok(json!({
         "target": target,
-        "issues": issues,
-        "topic": topic.map(|t| t.id),
-        "directory": dir.display().to_string(),
-        "directory_gone": gone,
-        "branch": branch,
+        "issues": found.issues,
+        "topic": found.topic.as_ref().map(|t| &t.id),
+        "directory": found.dir.display().to_string(),
+        "directory_gone": found.gone,
+        "branch": found.branch,
+        "policy": found.seen.policy,
         "finished": items.iter().all(|i| i.answer == Answer::Good),
+        "step": found.step(),
         "items": items,
-        // Not a reason to stop, but somebody should look.
+        // Neither is a reason to stop, but somebody should look.
+        "notes": older_acceptance(store, &found).into_iter().collect::<Vec<_>>(),
         "self_answered": self_answered,
     }))
 }
@@ -436,7 +738,7 @@ mod tests {
             })),
             may_merge: None,
             undecided: Some(vec![]),
-            review_required: false,
+            ..Default::default()
         };
         let finished = |s: &Seen| items(s).iter().all(|i| i.answer == Answer::Good);
         assert!(finished(&known), "permission no longer matters once merged");

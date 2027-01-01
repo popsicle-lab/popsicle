@@ -2,7 +2,9 @@
 """Does the acceptance notice a wrong implementation? (PDR-022 Decision 13)
 
 Copies the repository, plants one mistake at a time and runs the acceptance
-of the requirements it breaks. Each has to fail on the clause named here.
+of the requirements it breaks. Each has to fail on the clause named here. A
+test that breaks in its set-up has to be told from that; it takes intent
+0.7.0 or later, which says why a test failed.
 
     scripts/accept-mutants.py [<name of a mistake, or of a binding>...]
 """
@@ -18,8 +20,104 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CLI, STORAGE = "crates/cli-ux/src", "crates/storage/src"
 
+# A mistake in the set-up of a test: nothing is shown about the requirement,
+# so the clause must not pass for violated (PDR-033). Pull request 22 had one.
+# name: (file, right, wrong, bindings, clause)
+BROKEN_TESTS = {
+    "the set-up writes no pipeline": (
+        "crates/accept/src/topic.rs",
+        '            "name: one\\ndescription: d\\nstages:',
+        '            "description: d\\nstages:',
+        "topic", "StartIssue/started",
+    ),
+    "the set-up of a test by hand breaks": (
+        "crates/accept/src/quality.rs",
+        "            claim!(read_failure(&mut c).is_ok(), \"{c:?}\");",
+        "            panic!(\"no database\");",
+        "quality", "ReadClauseFailure/unexplained",
+    ),
+}
+
 # name: (file, right, wrong, bindings, clause)
 MUTANTS = {
+    "the check that ran last hides the replays of the others": (
+        f"{CLI}/traces.rs",
+        '&["file", "binding", "without", "check"]',
+        '&["file", "binding", "without"]',
+        "coordination", "ListReplays/each_check",
+    ),
+    "two contents under one version are one group": (
+        f"{CLI}/metrics.rs",
+        "        (Pack::Live { .. }, Pack::Live { .. }) => true,",
+        "        (Pack::Live { .. }, Pack::Live { .. }) => true,\n        (Pack::Fixed { version: a, .. }, Pack::Fixed { version: b, .. }) => a == b,",
+        "metrics", "GroupRunsByPack/by_content",
+    ),
+    "the repository's own pack is compared": (
+        f"{CLI}/metrics.rs",
+        "packs.len() == 1 && packs.iter().all(|p| matches!(p, Pack::Fixed { .. }))",
+        "packs.len() == 1",
+        "metrics", "ComparePacks/fixed",
+    ),
+    "promises of no capability stay where they are written": (
+        f"{CLI}/product_map.rs",
+        "        groups.sort_by_key(|g| g.name.is_none());",
+        "",
+        "map", "ListCapabilities/ordered",
+    ),
+    "a rule of another file lends its implementation": (
+        f"{CLI}/product_map.rs",
+        "out.entry((file.clone(), rule.clone()))",
+        "out.entry((\"products/shop/intents/orders.intent\".to_string(), rule.clone()))",
+        "map", "NameImplementation/named",
+    ),
+    "a test that broke counts as a violation": (
+        f"{CLI}/intent_artifacts.rs",
+        'matches!(gap, Some("errored" | "not-run" | "unattributed"))',
+        "false",
+        "quality", "ReadClauseFailure/broken",
+    ),
+    "a failure without a reason counts as a violation": (
+        f"{CLI}/intent_artifacts.rs",
+        "                _ => Self::Failed,",
+        "                _ => Self::Violated,",
+        "quality", "ReadClauseFailure/unexplained",
+    ),
+    "broken tests prove red": (
+        f"{CLI}/quality.rs",
+        "        violated: in_state(ClauseState::Violated),",
+        "        violated: [in_state(ClauseState::Violated), in_state(ClauseState::Broken)].concat(),",
+        "quality", "ProveRed/shown",
+    ),
+    "closed issues are taken for a finished topic": (
+        f"{CLI}/next.rs",
+        "        match look_at_topic(store, t)? {",
+        "        match look_at_topic(store, t)?.filter(|_| false) {",
+        "topic", "AnswerNothingLeft/nothing",
+    ),
+    "an acceptance of an older commit lets a topic go on": (
+        f"{CLI}/delivery.rs",
+        "Joint::Before { .. } | Joint::Failed { .. } => return Phase::Reverifying,",
+        "Joint::Before { .. } | Joint::Failed { .. } => {}",
+        "coordination", "PlaceDelivery/example[0]",
+    ),
+    "GitHub was not asked, so there is no pull request": (
+        f"{CLI}/delivery.rs",
+        "        if seen.pull.is_none() {",
+        "        if false {",
+        "coordination", "PlaceDelivery/not_asked",
+    ),
+    "a pass of an older commit is shown as holding": (
+        f"{CLI}/product_map.rs",
+        "        ClauseState::Passed if applies => Shown::Holds,",
+        "        ClauseState::Passed if applies || !applies => Shown::Holds,",
+        "map", "ShowClause/held_before",
+    ),
+    "evidence found with other tools applies": (
+        f"{CLI}/check_reuse.rs",
+        "            Ok(Some(true)) => {}",
+        "            Ok(Some(true | false)) => {}",
+        "map", "JudgeEvidence/all",
+    ),
     "an issue joins two open topics": (
         f"{CLI}/topics.rs",
         "open_of(all, issue).filter(|t| t.id != id)",
@@ -44,11 +142,17 @@ MUTANTS = {
         "    if false {",
         "topic", "StartInTopic/shared",
     ),
-    "a new member is not written down": (
+    "an issue that joins is not counted": (
+        f"{CLI}/topics.rs",
+        "            topic.members.push(Member {",
+        "            topic.members.clone().push(Member {",
+        "topic", "JoinTopic/counted",
+    ),
+    "a topic keeps only its first member": (
         f"{STORAGE}/sqlite.rs",
         "        for (n, m) in t.members.iter().enumerate() {",
         "        for (n, m) in t.members.iter().enumerate().take(1) {",
-        "topic", "JoinTopic/counted",
+        "topic", "VerifyTopic/complete",
     ),
     "an old answer of the host is used": (
         f"{STORAGE}/remote/held.rs",
@@ -213,9 +317,9 @@ MUTANTS = {
         "topic", "CompleteMember/all_hold",
     ),
     "an old joint result lets new work pass": (
-        f"{CLI}/topics.rs",
-        "                    && c.commit.as_deref() == Some(&*head)\n",
-        "",
+        f"{CLI}/check_reuse.rs",
+        "    if record.commit.is_none() || record.commit != head.commit {",
+        "    if record.commit.is_none() {",
         "topic", "CompleteMember/same_commit",
     ),
     "no evidence looks like a pass": (
@@ -225,10 +329,10 @@ MUTANTS = {
         "map", "ShowClause/none",
     ),
     "an old finding looks current": (
-        f"{CLI}/product_map.rs",
-        "    !dirty && !head.dirty && head.commit.as_deref() == Some(commit)",
-        "    let _ = (commit, dirty, head);\n    true",
-        "map", "ShowClause/current",
+        f"{CLI}/check_reuse.rs",
+        "    if record.commit.is_none() || record.commit != head.commit {",
+        "    if record.commit.is_none() {",
+        "map", "JudgeEvidence/all",
     ),
     "missing evidence is left out of the verdict": (
         f"{CLI}/product_map.rs",
@@ -425,9 +529,10 @@ def accept(tree: Path, only: str):
 
 def main() -> int:
     asked = sys.argv[1:]
-    chosen = {k: v for k, v in MUTANTS.items() if not asked or k in asked or v[3] in asked}
+    every = {**MUTANTS, **BROKEN_TESTS}
+    chosen = {k: v for k, v in every.items() if not asked or k in asked or v[3] in asked}
     if not chosen:
-        print("one of:", *MUTANTS, sep="\n  ")
+        print("one of:", *every, sep="\n  ")
         return 2
     files = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -461,6 +566,12 @@ def main() -> int:
             if clauses is None:
                 print(f"BROKEN    {name}:\n{log[-2000:]}")
                 missed += 1
+            elif name in BROKEN_TESTS:
+                if clauses.get(clause) in ("passed", "failed"):
+                    print(f"MISSED    {name}: {clause} is {clauses.get(clause)}")
+                    missed += 1
+                else:
+                    print(f"told      {name}: {clause} is {clauses.get(clause)}, not failed")
             elif clauses.get(clause) == "failed":
                 print(f"caught    {name}: {clause}")
             else:

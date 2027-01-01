@@ -5,6 +5,7 @@
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-25（feature-spec run 01MB48WWJFR44A3EA366TJ7YFZ）
 > **Partially-Supersedes**: ADR-043 Decision 1（红灯在规约流水线的 intent-check）
+> **Partially-Superseded-By**: PDR-033（Decision 3、4：只有观察到的违反才算红灯）
 > **Related**: PDR-018（按子句读验收报告）· PDR-015（红灯不沿用）· PDR-021（流水线随 run 锁定）
 
 ## Context

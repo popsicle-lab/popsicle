@@ -83,3 +83,50 @@ reject_signal = "err:accept::Rejected"
 [ops.ProveWithJobResult]
 call = "accept::queue::prove(&mut {p})"
 reject_signal = "err:accept::Rejected"
+
+[types.JobList]
+construct = "accept::queue::JobList { open: {open}, finished: {finished}, asked: {asked}, listed: {listed}, more: {more} }"
+
+[state."JobList.open"]
+read = "{self}.open"
+
+[state."JobList.finished"]
+read = "{self}.finished"
+
+[state."JobList.asked"]
+read = "{self}.asked"
+
+[state."JobList.listed"]
+read = "{self}.listed"
+
+[state."JobList.more"]
+read = "{self}.more"
+
+[types.LogRead]
+construct = "accept::queue::LogRead { known: {known}, written: {written}, size: {size}, limit: {limit}, given: {given}, cut: {cut} }"
+
+[state."LogRead.known"]
+read = "{self}.known"
+
+[state."LogRead.written"]
+read = "{self}.written"
+
+[state."LogRead.size"]
+read = "{self}.size"
+
+[state."LogRead.limit"]
+read = "{self}.limit"
+
+[state."LogRead.given"]
+read = "{self}.given"
+
+[state."LogRead.cut"]
+read = "{self}.cut"
+
+[ops.ListJobs]
+call = "accept::queue::list(&mut {l})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ReadLog]
+call = "accept::queue::read_log(&mut {r})"
+reject_signal = "err:accept::Rejected"

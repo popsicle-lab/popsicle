@@ -3,6 +3,8 @@ import { useLoad } from "../hooks/useLoad";
 import { lastAnswer } from "../lib/api";
 import { useT } from "../i18n/t";
 import { formatTime } from "../lib/time";
+import { Button } from "@/components/ui/button";
+import { Badge, type BadgeVariant } from "@/components/ui/badge";
 
 type State = "passed" | "failed" | "unknown";
 
@@ -41,10 +43,10 @@ interface MainlineView {
   open: Open[];
 }
 
-const LOOK: Record<State, [string, string, string]> = {
-  passed: ["通过", "passed", "badge badge-success"],
-  failed: ["失败", "failed", "badge badge-danger"],
-  unknown: ["还没有结果", "no result", "badge badge-neutral"],
+const LOOK: Record<State, [string, string, BadgeVariant]> = {
+  passed: ["通过", "passed", "success"],
+  failed: ["失败", "failed", "danger"],
+  unknown: ["还没有结果", "no result", "neutral"],
 };
 
 const short = (sha: string | null) => sha?.slice(0, 10) ?? "—";
@@ -59,7 +61,7 @@ export function Mainline({ navigate }: { navigate: (p: Page) => void }) {
   const m = data?.mainline;
   const link = (step: Step) => (
     <span>
-      <span className="font-mono text-[12px]">{short(step.commit)}</span>{" "}
+      <span className="font-mono text-xs">{short(step.commit)}</span>{" "}
       {step.pull_request && m ? (
         <a className="underline" href={`https://github.com/${m.repository}/pull/${step.pull_request}`} target="_blank" rel="noreferrer">
           #{step.pull_request}
@@ -74,37 +76,37 @@ export function Mainline({ navigate }: { navigate: (p: Page) => void }) {
         <div>
           <h1 className="page-title">{t("主干", "Mainline")}</h1>
           {m && (
-            <p className="text-[12px] text-[var(--text-muted)]">
+            <p className="text-xs text-muted-foreground">
               {m.repository} · {m.branch} · {t("问于 ", "asked ")}
               {formatTime(m.asked_at)}
             </p>
           )}
         </div>
-        <button type="button" className="btn btn-secondary" onClick={reload}>
+        <Button type="button" variant="outline" size="sm" onClick={reload}>
           {t("重新查询", "Ask again")}
-        </button>
+        </Button>
       </div>
       {error && <div className="error-box">{error}</div>}
       {!m && !error && <div className="card empty">{t("正在问 GitHub…", "Asking GitHub…")}</div>}
       {m && (
-        <section className="card divide-y divide-[var(--border)]">
+        <section className="card divide-y divide-border">
           {m.health.length === 0 && <div className="empty">{t("还没有检查跑过。", "Nothing has checked it.")}</div>}
           {m.health.map((h) => {
             const look = LOOK[h.state];
             return (
-              <div key={h.check} className="px-4 py-2.5 text-[13px]">
+              <div key={h.check} className="px-4 py-2.5 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={look[2]}>{t(look[0], look[1])}</span>
+                  <Badge variant={look[2]}>{t(look[0], look[1])}</Badge>
                   <span className="font-medium">{h.check}</span>
                   {h.as_of && (
-                    <span className="text-[12px] text-[var(--text-muted)]">
+                    <span className="text-xs text-muted-foreground">
                       {t("结论来自 ", "as of ")}
                       <span className="font-mono">{short(h.as_of)}</span>
                     </span>
                   )}
                 </div>
                 {h.state === "failed" && (
-                  <div className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
+                  <div className="mt-1 text-sm text-muted-foreground">
                     <p>
                       {h.last_good
                         ? t(`最后通过 ${short(h.last_good)}，从 ${short(h.first_bad)} 开始失败。`, `Good at ${short(h.last_good)}, failing since ${short(h.first_bad)}.`)
@@ -129,26 +131,26 @@ export function Mainline({ navigate }: { navigate: (p: Page) => void }) {
       )}
       {m && (
         <section className="space-y-2">
-          <h2 className="text-[17px] font-semibold">{t("打开的 PR，按建议的合并顺序", "Open pull requests, in the order to merge them")}</h2>
-          <p className="text-[12px] text-[var(--text-muted)]">{t("popsicle 只给建议，合并在 GitHub 上做。", "popsicle only advises; merge on GitHub.")}</p>
-          <div className="card divide-y divide-[var(--border)]">
+          <h2 className="text-lg font-semibold">{t("打开的 PR，按建议的合并顺序", "Open pull requests, in the order to merge them")}</h2>
+          <p className="text-xs text-muted-foreground">{t("popsicle 只给建议，合并在 GitHub 上做。", "popsicle only advises; merge on GitHub.")}</p>
+          <div className="card divide-y divide-border">
             {m.open.length === 0 && <div className="empty">{t("没有打开的 PR。", "No open pull requests.")}</div>}
             {m.open.map((pr) => (
-              <div key={pr.number} className="px-4 py-2.5 text-[13px]">
+              <div key={pr.number} className="px-4 py-2.5 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={pr.can_merge ? "badge badge-success" : "badge badge-warning"}>{pr.can_merge ? t("可以合并", "ready") : t("先等", "wait")}</span>
+                  <Badge variant={pr.can_merge ? "success" : "warning"}>{pr.can_merge ? t("可以合并", "ready") : t("先等", "wait")}</Badge>
                   <a className="underline" href={pr.url} target="_blank" rel="noreferrer">
                     #{pr.number}
                   </a>
                   <span className="min-w-0 flex-1 truncate">{pr.title}</span>
                   {pr.issues.map((i) => (
-                    <button key={i} type="button" className="font-mono text-[12px] underline" onClick={() => navigate({ kind: "issues", selectedKey: i })}>
+                    <button key={i} type="button" className="font-mono text-xs underline" onClick={() => navigate({ kind: "issues", selectedKey: i })}>
                       {i}
                     </button>
                   ))}
                 </div>
                 {pr.obstacles.map((o) => (
-                  <p key={o} className="text-[12.5px] text-[var(--text-secondary)]">
+                  <p key={o} className="text-sm text-muted-foreground">
                     {o}
                   </p>
                 ))}
@@ -159,12 +161,12 @@ export function Mainline({ navigate }: { navigate: (p: Page) => void }) {
       )}
       {m && (
         <section className="space-y-2">
-          <h2 className="text-[17px] font-semibold">{t("最近的合并", "Recent merges")}</h2>
-          <div className="card divide-y divide-[var(--border)]">
+          <h2 className="text-lg font-semibold">{t("最近的合并", "Recent merges")}</h2>
+          <div className="card divide-y divide-border">
             {m.steps.slice(0, 15).map((s) => (
-              <div key={s.commit} className="flex items-center gap-2 px-4 py-2 text-[12.5px]">
+              <div key={s.commit} className="flex items-center gap-2 px-4 py-2 text-sm">
                 <span className="min-w-0 flex-1 truncate">{link(s)}</span>
-                <span className="text-[var(--text-muted)]">{formatTime(s.at)}</span>
+                <span className="text-muted-foreground">{formatTime(s.at)}</span>
               </div>
             ))}
           </div>

@@ -116,6 +116,8 @@ impl Project {
 
     /// An acceptance that finds these clauses on a new commit.
     fn verify(&self, clauses: &[(&str, &str)]) {
+        // Records have whole seconds, and the last one counts.
+        std::thread::sleep(std::time::Duration::from_millis(1100));
         let clauses: Vec<Value> = clauses
             .iter()
             .map(|(id, status)| json!({"id": id, "status": status, "gap": null}))
@@ -175,7 +177,7 @@ fn evidence_is_told_apart_from_its_absence_and_from_older_evidence() {
     assert_eq!(m["capabilities"][1]["verdict"], Value::Null);
     let promise = &m["capabilities"][0]["promises"][0];
     assert_eq!(promise["name"], "客户能自己关单");
-    assert_eq!(promise["verdict"], "unproven");
+    assert_eq!(promise["verdict"], "no_evidence");
     assert_eq!(clause(&m, "Close/active")["shown"], "no_evidence");
     assert_eq!(clause(&m, "Close/active")["current"], false);
     let rule = &m["rules"][format!("{FILE}#Close")];
@@ -193,13 +195,35 @@ fn evidence_is_told_apart_from_its_absence_and_from_older_evidence() {
     // The work goes on: it held, on another commit.
     p.commit();
     let m = p.map("tickets");
-    assert_eq!(clause(&m, "Close/closed")["shown"], "holds");
-    assert_eq!(clause(&m, "Close/closed")["current"], false);
+    let c = clause(&m, "Close/closed");
+    assert_eq!(c["state"], "passed", "what was found stays");
+    assert_eq!(
+        (&c["shown"], &c["current"]),
+        (&json!("held_before"), &json!(false))
+    );
+    assert_eq!(
+        m["capabilities"][0]["promises"][0]["verdict"],
+        "held_before"
+    );
+    assert_eq!(m["counts"]["holds"], 0);
+    let acceptance = &m["evidence"][0]["acceptance"];
+    assert_eq!(acceptance["reasons"][0]["code"], "other_commit");
     let (text, _) = p.output(&["product", "map", "tickets"]);
-    assert!(text.contains("verified on another commit"), "{text}");
+    assert!(text.contains("held before"), "{text}");
+    assert!(text.contains("not about what is there now"), "{text}");
+    let last = p.ok(&["context"])["report"]["acceptance"].clone();
+    assert_eq!(last["status"], "passed");
+    assert_eq!(last["misfits"][0]["code"], "other_commit", "{last}");
     p.verify(&passed);
+    assert_eq!(
+        p.ok(&["context"])["report"]["acceptance"]["misfits"],
+        json!([])
+    );
     p.write("untracked", "x");
-    assert_eq!(clause(&p.map("tickets"), "Close/closed")["current"], false);
+    let m = p.map("tickets");
+    assert_eq!(clause(&m, "Close/closed")["shown"], "held_before");
+    let reasons = &m["evidence"][0]["acceptance"]["reasons"];
+    assert_eq!(reasons[0]["code"], "changed_now");
     std::fs::remove_file(p.root.join("untracked")).unwrap();
 
     // A failure is found from the clause up to the capability.
@@ -211,6 +235,22 @@ fn evidence_is_told_apart_from_its_absence_and_from_older_evidence() {
     assert_eq!(m["capabilities"][0]["promises"][0]["verdict"], "violated");
     assert_eq!(m["capabilities"][0]["verdict"], "violated");
     assert_eq!(m["verdict"], "violated");
+
+    // Let through by a lenient gate: not proven, and not without evidence.
+    let mut let_through = passed.clone();
+    let_through[0].1 = "unexercised";
+    let_through[1].1 = "manual-pending";
+    p.verify(&let_through);
+    let m = p.map("tickets");
+    assert_eq!(clause(&m, ALL[0])["shown"], "unproven");
+    assert_eq!(clause(&m, ALL[1])["shown"], "no_evidence");
+    assert_eq!(clause(&m, ALL[1])["state"], "no_evidence");
+    assert_eq!(m["verdict"], "unproven");
+    let last = p.ok(&["context"])["report"]["acceptance"].clone();
+    assert_eq!(
+        (&last["status"], &last["unproven"]),
+        (&json!("passed"), &json!(2))
+    );
 }
 
 /// Another worktree may verify an older commit later.

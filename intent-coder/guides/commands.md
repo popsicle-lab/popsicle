@@ -115,8 +115,9 @@ checks:
     preflight: "docker info"        # has to succeed first; else the machine is at fault, not the code
 ```
 
-- `popsicle queue list` — queued, running and recent jobs of all projects, and what queued ones wait for
-- `popsicle queue show <job>` — its attempts: machine, seconds queued and run, outcome, log
+- `popsicle queue list [--limit <n>]` — queued and running jobs of all projects with what they wait for, and the latest finished ones; `more` is how many finished ones it leaves out
+- `popsicle queue show <job>` — its attempts: machine, seconds queued and run, outcome, path of the log
+- `popsicle queue log <job> [--attempt <n>] [--bytes <n>]` — the end of what an attempt wrote (the last one, 64 KiB unless asked); `cut` says that there is more before it
 - `popsicle queue wait <job> [--timeout <seconds>]` — exits 0 only when it passed
 - `popsicle queue cancel <job>` / `popsicle queue retry <job>`
 
@@ -148,9 +149,11 @@ not. Ignored files your check needs, such as `.env`, are not there. Checks witho
 - `popsicle events [--since <n>] [--wait <seconds>] [--mainline]` — what became true since event `<n>`: `ready`, `decision_needed`, `decided`,
   `decision_due`, `check_finished`, `mainline_broken` (only with `--mainline`). Each fact comes once; `last` is the number to read on from. Numbers
   belong to this machine. popsicle starts and tells nobody
-- `popsicle wrapup <KEY|topic>` — is it really finished: stages, uncommitted and unpushed changes, the pull request as GitHub has it, permission to
-  merge, open questions, and with `workflow.independent_review: true` an approval of the last commit by a person who wrote none of it. Each answer
-  is `good`, `bad` or `unknown`; only all `good` is finished (else exit 1). It changes nothing
+- `popsicle wrapup <KEY|topic>` — is it really finished: stages, uncommitted and unpushed changes, for a topic whether its last commit was verified,
+  the pull request as GitHub has it, permission to merge, open questions, and with `workflow.independent_review: true` an approval of the last commit
+  by a person who wrote none of it. What is asked depends on `workflow.delivery`. Each answer is `good`, `bad` or `unknown`; only all `good` is
+  finished (else exit 1). `step` says where the delivery is and what comes next, as `next` does; asking here refreshes what `next` knows of GitHub.
+  It changes nothing outside this machine
 
 ### Metrics and problem reports（PDR-027）
 
@@ -158,8 +161,11 @@ not. Ignored files your check needs, such as `.env`, are not there. Checks witho
   results reused, the share that passed the first time, failures that then passed (another commit: rework; the same one: unstable), executions of
   what had passed on the same commit, machine time per issue (joint acceptance is split among the members), work that is merged while its issue is
   open, and later bugs about delivered tasks. Every share comes with its count and total; without data there is none
-- `popsicle metrics packs` — completed runs of the same pipeline and issue type by pack version. A difference needs 5 runs on each side. It says
-  nothing about which version is better: the work was different. A repository that uses its own `intent-coder/` has no fixed version to compare
+- `popsicle metrics packs` — completed runs of the same pipeline and issue type by what their pack contained (PDR-035): two contents under one
+  version are two groups, told apart by their digest. A difference needs 5 runs on each side and is given only between fixed contents. Runs with the
+  repository's own `intent-coder/` (`live`) and runs from before there were locks (`unrecorded`) are listed on their own and compared with nothing.
+  It says nothing about which one is better: the work was different. In JSON, `versions[].pack` is `name@version` or `null` and may occur twice;
+  which content it was is `versions[].content` (`source`, `digest`), and for a change `from_digest` and `to_digest`
 - `popsicle problem <run_id> --check <check> --out <dir>` — the last result of a check as material for the maintainers of a tool: versions,
   configuration, exit code, the end of the log. Secrets, paths, names and addresses are replaced; when something still looks private nothing is
   written. **It is sent nowhere**; read it before you pass it on
@@ -217,7 +223,10 @@ A topic delivers several issues from one worktree, branch (`topic/<id>`) and pul
 Topics and the order of issues are in the state db, a team's on its host (PDR-030).
 
 - `popsicle next [--topic <topic>] [--product <p>]` — answers at once: `do` (an issue or topic, why, and the command), `wait` (for whom and why),
-  or `none` (nothing is left). A run whose directory is on another machine is in `wait`. Work under way comes first, then a topic that can be verified, then new issues by priority and age
+  or `none` (no issue and no topic is open). A run whose directory is on another machine is in `wait`. Work under way comes first, then a topic that can be verified, then new issues by priority and age.
+  A topic whose issues are all done goes on here until it is closed (PDR-032): not committed, to be verified (again), to be pushed, without a pull request, waiting for checks, a review or
+  the merge, to be closed. `next` does not ask GitHub; it uses what `wrapup` or `topic show` heard last, says when that was, and forgets it once the branch moves. A step with
+  `"outward": true` (push, pull request) changes something outside this machine: **do it only when the user agreed**; the response's own `next` is then `popsicle wrapup <topic>`
 - `popsicle issue depend <KEY> --on A,B [--remove]` — `<KEY>` cannot start before A and B are closed, or, in the same topic, ready for joint
   acceptance. A circle is refused. Priority never overrides a dependency
 - `popsicle topic create <title> [--issues A,B] [--description <d>]` · `topic list` · `topic show <topic>` (members, directory, branch, last
@@ -228,6 +237,10 @@ Topics and the order of issues are in the state db, a team's on its host (PDR-03
 - `popsicle topic verify <topic> [--wait]` — once every member is ready and the directory is clean: runs the joint checks once per product on
   the current commit. When every clause holds, all waiting members complete their stage with this evidence; otherwise none does, and each failed
   clause sends the issue it belongs to back (`returned`), or is listed as `unattributed`. A new commit needs a new acceptance
+  (in another environment or with another configuration, too). `topic list` and `topic show` give `last_verification.applies`, whether the last result is about what is
+  there now, and `delivery`: `phase`, `why`, `command`, `outward`, `waits` (somebody else's turn)
+- What counts as delivered is `workflow.delivery` in `.popsicle/project.yaml`: `pull-request` (pushed and merged), `push` (on a remote), `local` (committed).
+  Without it: `local` when there is no remote repository, else `pull-request`. A project that does not use pull requests says `push`
 - `popsicle topic close <topic>` — after all issues are closed (and the pull request merged, with `workflow.close_after_merge: true`)
 - `popsicle worktree list` · `popsicle worktree take --run <run_id>` — who writes in the worktrees popsicle made, and taking one over
 
@@ -261,14 +274,18 @@ are verified on their own first. After the joint acceptance, one document per sk
   reruns the `spec` check before completing it.
 
 - `popsicle product map [<product>]` — what the product promises and what of it is verified (PDR-024): capability → promise → rule → clause, from
-  `intent symbols` and the acceptance records. A clause is `holds`, `violated`, `unproven` (not exercised, left to a person, …) or `no_evidence`;
-  `current: false` means the finding is of another commit or of a changed worktree. Rules no promise names are `unclassified`. What the installed
+  `intent symbols` and the acceptance records. A clause is `holds`, `held_before`, `violated`, `unproven` (not exercised, left to a person, …) or
+  `no_evidence`. What was found (`state`) and whether it is about what is there now (`current`) are two things (PDR-032): evidence applies on the
+  conditions a check result is reused on (same commit, clean then and now, same configuration, environment and report), and a pass that does not
+  apply is `held_before`, not `holds`; `evidence[].acceptance.reasons` says why. Rules no promise names are `unclassified`. Capabilities come in the
+  order the `product` declares them. `rules[].implementation` is what the acceptance bindings call for a rule, `null` when none has it. What the installed
   intent-lang cannot print (product name and summary, lifecycles) is listed in `missing`. Without a product: a summary of each one
 - `popsicle product traces <product>` — bounded searches and replays that checks reported (PDR-026): scope, limits, shortest counterexample, and what
   the implementation did on the same steps. Bind them as checks that write to `{evidence_dir}`, for example
   `intent --format json explore <file> > {evidence_dir}/explore.json` and `intent --format json replay <trace> --binding <b> > {evidence_dir}/replay.json`.
   The check fails on a counterexample (unless clauses were left out with `--without`), an unfinished search, or a trace the implementation
-  reproduces. None of it counts as acceptance of a clause. Needs intent-lang 0.6.0 or later
+  reproduces. Each check's latest replay is listed, so a
+  check on a deliberately broken implementation hides none on the real one (PDR-036). None of it counts as acceptance of a clause. Needs intent-lang 0.6.0 or later
 - `popsicle product changes <product> [--base <commit>] [--head <commit>] [--run <run_id>] [--lang en|zh-cn]` — what the
   product's requirements promise differently, as Markdown for a pull request: calls that may now be refused, promises that
   got weaker, changes whose direction could not be determined and why, then what is accepted or promised in addition.
@@ -367,9 +384,12 @@ conditions). A report version popsicle does not know fails the check.
 
 `accept-red` gates the first stage, `red`, of `feature-delivery`, `fix-regression` and `migration-slice-delivery` (PDR-022): bindings are written,
 the behaviour is not. The engine judges it by clause, not by exit code, `assert` or totals. The wanted intents are the `related_intents` of the issue's
-tasks (all reported ones when there are none). It is red when every wanted intent is in the reports and at least one of its clauses is violated, or all of
-them are left to a person. No report (it did not compile, a tool is missing), clauses that were never exercised or are blocked, and failures of other
-intents are not red. The record's `red` lists the violated clauses and those that hold already. When `accept` passes later in the run, each clause
+tasks (all reported ones when there are none). It is red when every wanted intent is in the reports and at least one of its clauses was seen to be
+violated, or all of them are left to a person. **Seen** means that the operation ran and its result is wrong: the report says `failure.origin: violation`
+(PDR-033). A test that broke in its set-up, its binding, the call or reading the state shows nothing, so what is not implemented yet has to do nothing and
+return, not throw. Reports of intent-lang 0.6.0 and before do not say why a clause failed; they are read, and are no proof of red: run the check again with
+0.7.0 or later. No report, clauses that were never exercised or are blocked, and failures of other intents are not red either. The record's `red` lists the
+violated clauses, those that hold already, and those nothing was shown about (`not_shown`). When `accept` passes later in the run, each clause
 that was red has to pass too. Projects without acceptance `skip` both checks.
 
 `accept` is also compared with what earlier runs verified: per requirement file, with the last passed result on an ancestor commit. `coverage` in the

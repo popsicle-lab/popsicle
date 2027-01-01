@@ -1,0 +1,280 @@
+{
+  "kind": "intent.acceptance_report",
+  "schema_version": 2,
+  "tool": {
+    "name": "intent",
+    "version": "0.6.0",
+    "commit": "95001a9"
+  },
+  "file": "origin/seats.intent",
+  "sources": [
+    {
+      "kind": "binding",
+      "name": "python",
+      "file": "origin/seats.intent.bind.toml",
+      "adapter": "python-pytest",
+      "tests_run": 7,
+      "machine_clauses": 6,
+      "manual_items": 0
+    }
+  ],
+  "clauses": [
+    {
+      "id": "Reserve/counted",
+      "status": "blocked",
+      "detail": "TimeoutError: the seat database did not answer",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "test_Reserve__example_0______",
+        "message": "TimeoutError: the seat database did not answer",
+        "location": "origin/seats_demo.py:51"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "python",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "test_Reserve__example_0______",
+            "message": "TimeoutError: the seat database did not answer",
+            "location": "origin/seats_demo.py:51"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "TimeoutError: the seat database did not answer",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/enough",
+      "status": "blocked",
+      "detail": "TimeoutError: the seat database did not answer",
+      "scenario": "violates Reserve/enough",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "test_Reserve__violates_Reserve_enough",
+        "message": "TimeoutError: the seat database did not answer",
+        "location": "origin/seats_demo.py:51"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "python",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "test_Reserve__violates_Reserve_enough",
+            "message": "TimeoutError: the seat database did not answer",
+            "location": "origin/seats_demo.py:51"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "TimeoutError: the seat database did not answer",
+          "scenario": "violates Reserve/enough",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/example[0]",
+      "status": "blocked",
+      "detail": "TimeoutError: the seat database did not answer",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "test_Reserve__example_0______",
+        "message": "TimeoutError: the seat database did not answer",
+        "location": "origin/seats_demo.py:51"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "python",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "test_Reserve__example_0______",
+            "message": "TimeoutError: the seat database did not answer",
+            "location": "origin/seats_demo.py:51"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "TimeoutError: the seat database did not answer",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/frame",
+      "status": "blocked",
+      "detail": "TimeoutError: the seat database did not answer",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "test_Reserve__example_0______",
+        "message": "TimeoutError: the seat database did not answer",
+        "location": "origin/seats_demo.py:51"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "python",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "test_Reserve__example_0______",
+            "message": "TimeoutError: the seat database did not answer",
+            "location": "origin/seats_demo.py:51"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "TimeoutError: the seat database did not answer",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/open",
+      "status": "blocked",
+      "detail": "TimeoutError: the seat database did not answer",
+      "scenario": "violates Reserve/open",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "test_Reserve__violates_Reserve_open",
+        "message": "TimeoutError: the seat database did not answer",
+        "location": "origin/seats_demo.py:51"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "python",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "test_Reserve__violates_Reserve_open",
+            "message": "TimeoutError: the seat database did not answer",
+            "location": "origin/seats_demo.py:51"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "TimeoutError: the seat database did not answer",
+          "scenario": "violates Reserve/open",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/taken",
+      "status": "blocked",
+      "detail": "TimeoutError: the seat database did not answer",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "test_Reserve__example_0______",
+        "message": "TimeoutError: the seat database did not answer",
+        "location": "origin/seats_demo.py:51"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "python",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "test_Reserve__example_0______",
+            "message": "TimeoutError: the seat database did not answer",
+            "location": "origin/seats_demo.py:51"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "TimeoutError: the seat database did not answer",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    }
+  ],
+  "goals": [],
+  "summary": {
+    "passed": 0,
+    "failed": 0,
+    "unexercised": 0,
+    "blocked": 6,
+    "skipped": 0,
+    "manual_pending": 0,
+    "tests_run": 7,
+    "tests_errored": 7,
+    "conditions": {
+      "clauses": 0,
+      "clauses_unexercised": 0,
+      "clauses_undetermined": 0,
+      "branches": 0,
+      "branches_exercised": 0,
+      "branches_unexercised": 0,
+      "branches_unreachable": 0,
+      "branches_contradictory": 0,
+      "branches_undetermined": 0,
+      "tests_added": 0
+    },
+    "gaps": {
+      "errored": 6
+    },
+    "intents_without_example": []
+  },
+  "gate": {
+    "mode": "strict",
+    "expect": "pass",
+    "verdict": "fail",
+    "errored_tests": [
+      "python:test_Reserve__example_0______",
+      "python:test_Reserve__happy",
+      "python:test_Reserve__violates_Reserve_open",
+      "python:test_Reserve__violates_Reserve_enough",
+      "python:test_Reserve__violates_Reserve_enough_case_2",
+      "python:test_Reserve__violates_Reserve_enough_case_3",
+      "python:test_Reserve__boundary_Reserve_enough"
+    ]
+  }
+}

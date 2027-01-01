@@ -77,7 +77,10 @@ impl Project {
     fn finds(&self, code: i32, clauses: &[(&str, &str, Option<&str>)]) {
         let clauses: Vec<Value> = clauses
             .iter()
-            .map(|(id, status, gap)| json!({"id": id, "status": status, "gap": gap}))
+            .map(|(id, status, gap)| {
+                let seen = (*gap == Some("violated")).then(|| json!({"origin": "violation"}));
+                json!({"id": id, "status": status, "gap": gap, "failure": seen})
+            })
             .collect();
         let report = json!({
             "kind": "intent.acceptance_report", "schema_version": 2,
@@ -176,7 +179,7 @@ fn red_is_a_violated_clause_and_green_is_the_same_one() {
         ],
     );
     let why = p.complete(&run, "red").unwrap_err();
-    assert!(why.contains("no wanted clause is violated"), "{why}");
+    assert!(why.contains("no wanted clause is seen"), "{why}");
     p.finds(0, &[("Ship/sent", "failed", Some("violated"))]);
     let why = p.complete(&run, "red").unwrap_err();
     assert!(why.contains("demo/orders#Pay"), "{why}");
@@ -205,6 +208,122 @@ fn red_is_a_violated_clause_and_green_is_the_same_one() {
         check["detail"].as_str().unwrap().contains("green"),
         "{check}"
     );
+}
+
+/// A report intent-lang wrote, as one on this project's requirement.
+fn really(p: &Project, name: &str) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/intent/origin")
+        .join(name);
+    let text = std::fs::read_to_string(path).unwrap();
+    let text = text.replace("Reserve/", "Pay/");
+    let mut report: Value = serde_json::from_str(&text).unwrap();
+    report["file"] = "products/demo/intents/orders.intent".into();
+    p.write("report.json", &report.to_string());
+    p.write("code", "1");
+    p.commit();
+}
+
+/// The same clauses, not fulfilled in each way there is (PDR-033): only what
+/// was seen to go wrong is red, and only the real pass afterwards is green.
+#[test]
+fn a_test_that_broke_is_not_red_and_the_same_clause_turns_green() {
+    let p = Project::new("origin", "");
+    let run = p.start();
+    for (name, says) in [
+        ("python/setup.json", "broken"),
+        ("python/construct.json", "broken"),
+        ("python/not-red.json", "broken"),
+        ("python/read.json", "broken"),
+        ("python/call.json", "broken"),
+        ("python/other.json", "broken"),
+        ("python/blind.json", "broken"),
+        ("python/teardown.json", "broken"),
+        ("go/construct.json", "broken"),
+        ("rust/construct.json", "broken"),
+        ("python/correct.json", "passed"),
+        ("no-result.json", "no acceptance report"),
+    ] {
+        really(&p, name);
+        let why = p.complete(&run, "red").unwrap_err();
+        assert!(
+            why.contains("not red") && why.contains(says),
+            "{name}: {why}"
+        );
+    }
+    // Nothing in it at all.
+    p.finds(1, &[]);
+    assert!(p.complete(&run, "red").is_err());
+
+    really(&p, "python/wrong.json");
+    let check = p.complete(&run, "red").unwrap();
+    let taken = "products/demo/intents/orders.intent#Pay/taken";
+    let violated = check["red"]["violated"].as_array().unwrap();
+    assert!(violated.contains(&json!(taken)), "{check}");
+
+    // Breaking later, or a pass nobody knows to be one, is no green.
+    really(&p, "python/construct.json");
+    assert!(p.complete(&run, "verify").is_err());
+    p.write("code", "0");
+    p.commit();
+    let why = p.complete(&run, "verify").unwrap_err();
+    assert!(why.contains("not green") && why.contains(taken), "{why}");
+    really(&p, "python/correct.json");
+    p.write("code", "0");
+    p.commit();
+    p.complete(&run, "verify").unwrap();
+}
+
+/// The red step of pull request 22 (`d77c782`), with each of its intents as
+/// the wanted one: what is violated or broken elsewhere stands for none of
+/// them. 23 clauses were "failed" as it was, 11 with the set-up corrected.
+#[test]
+fn each_intent_of_pull_request_22_is_red_by_its_own_violations_only() {
+    let judge = |report: &str, wanted: &str| {
+        let p = Project::new("pr22", "");
+        let run = p.start();
+        really(&p, report);
+        let text = std::fs::read_to_string(p.root.join("report.json")).unwrap();
+        p.write("report.json", &text.replace(&format!("{wanted}/"), "Pay/"));
+        p.commit();
+        p.complete(&run, "red")
+    };
+    let intents = [
+        "TallyChecks",
+        "RateFirstPass",
+        "ClassifyRetry",
+        "ComparePacks",
+        "PrepareProblem",
+    ];
+    for (report, violated) in [
+        ("pr22-red-step.candidate.json", [0, 0, 0, 0, 2]),
+        ("pr22-setup-corrected.candidate.json", [1, 1, 2, 2, 2]),
+    ] {
+        for (wanted, violated) in intents.into_iter().zip(violated) {
+            let found = judge(report, wanted);
+            if violated == 0 {
+                let why = found.unwrap_err();
+                assert!(why.contains("not red") && why.contains("broken"), "{why}");
+                continue;
+            }
+            let red = found.unwrap()["red"]["violated"].clone();
+            let red = red.as_array().unwrap();
+            assert_eq!(red.len(), violated, "{report} {wanted}: {red:?}");
+            let own = |id: &Value| id.as_str().unwrap().contains("#Pay/");
+            assert!(red.iter().all(own), "{red:?}");
+        }
+    }
+    // By intent-lang 0.6.0: it has to be run again, whatever was wrong.
+    for report in [
+        "pr22-red-step.intent-0.6.0.json",
+        "pr22-setup-corrected.intent-0.6.0.json",
+    ] {
+        for wanted in intents {
+            let why = judge(report, wanted).unwrap_err();
+            let says = why.contains("does not say why") && why.contains("run it again");
+            assert!(says, "{report} {wanted}: {why}");
+        }
+    }
 }
 
 /// Delivers once with everything green.

@@ -1,6 +1,6 @@
 // Product: cli-ux
 // Domain: topic（议题、依赖、工作目录单写与合验）
-// Source: PDR-023、PDR-030
+// Source: PDR-023、PDR-030、PDR-031、PDR-032
 
 type Dependency {
   wouldCycle: Bool       // 被依赖的 issue 已经直接或间接依赖它
@@ -192,4 +192,72 @@ intent CompleteMember(m: Member) {
 example CompleteMember "合验全部通过" {
   given:  { m.allClausesHold: true, m.sameCommit: true, m.completed: false, m.evidenceNamed: false }
   expect: { m.completed': true, m.evidenceNamed': true }
+}
+
+enum Column { Ready, UnderWay, Waiting, AwaitingJoint, NeedsPerson, Done }
+
+type IssueFacts {
+  closed: Bool
+  needsPerson: Bool      // 首页“待我处理”里有它
+  awaitingJoint: Bool    // 阶段都完成，等议题到齐后合验
+  unmet: Int             // 还没满足的先后
+  started: Bool          // 有没完成的 run
+  column: Column
+}
+
+@capability("项目总览")
+goal "每个 issue 在看板上只有一个位置，和引擎的判断一致" {
+  rationale: "页面自己猜状态会和首页、next 说的不一样；同一件事出现两次或不出现，就看不出还剩什么"
+  stakeholder: ["maintainer"]
+  measure: "首页要人处理的都在“要人处理”；等别的 issue 的不显示成可以开始；每个 issue 恰好一列"
+  realized_by: [PlaceIssue]
+}
+
+@source("PDR-031", section: "Decision 14")
+@tobe
+@doc("按事实把 issue 放进一列：已完成、要人处理、待合验、进行中、等别的 issue、可以开始，取先符合的")
+intent PlaceIssue(i: IssueFacts) {
+  modifies i.column
+  require counted: i.unmet >= 0 else reject
+  ensure done: i.closed ==> i.column' == Done
+  ensure person: (!i.closed && i.needsPerson) ==> i.column' == NeedsPerson
+  ensure joint: (!i.closed && !i.needsPerson && i.awaitingJoint) ==> i.column' == AwaitingJoint
+  ensure under_way: (!i.closed && !i.needsPerson && !i.awaitingJoint && i.started) ==> i.column' == UnderWay
+  ensure waiting: (!i.closed && !i.needsPerson && !i.awaitingJoint && !i.started && i.unmet > 0) ==> i.column' == Waiting
+  ensure ready: (!i.closed && !i.needsPerson && !i.awaitingJoint && !i.started && i.unmet == 0) ==> i.column' == Ready
+}
+example PlaceIssue "在做的 issue 有一个待审批的阶段" {
+  given:  { i.closed: false, i.needsPerson: true, i.awaitingJoint: false, i.unmet: 0, i.started: true, i.column: UnderWay }
+  expect: { i.column': NeedsPerson }
+}
+example PlaceIssue "要等另一个 issue" {
+  given:  { i.closed: false, i.needsPerson: false, i.awaitingJoint: false, i.unmet: 1, i.started: false, i.column: Ready }
+  expect: { i.column': Waiting }
+}
+
+type Remaining {
+  issues: Int            // 没关闭的 issue 数
+  deliveries: Int        // 没关闭、还有事可做或在等的议题数
+  saysNothing: Bool      // 回答“没有剩余工作”
+}
+
+@capability("议题交付")
+goal "说没有剩余工作时，真的没有" {
+  rationale: "成员都关闭之后，合验、推送、合并与收尾还可能没做；这时说没有剩余工作，交付就停在半路"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "还有没关闭的议题时，next 给出它的下一步或它在等什么"
+  realized_by: [AnswerNothingLeft]
+}
+
+@source("PDR-032", section: "Decision 3")
+@tobe
+@doc("没有没关闭的 issue，也没有没交付完的议题，才回答没有剩余工作")
+intent AnswerNothingLeft(r: Remaining) {
+  modifies r.saysNothing
+  require counted: r.issues >= 0 && r.deliveries >= 0 else reject
+  ensure nothing: r.saysNothing' == (r.issues == 0 && r.deliveries == 0)
+}
+example AnswerNothingLeft "成员都关闭，议题还没合并" {
+  given:  { r.issues: 0, r.deliveries: 1, r.saysNothing: true }
+  expect: { r.saysNothing': false }
 }

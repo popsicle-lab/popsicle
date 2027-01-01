@@ -1,24 +1,26 @@
 import { useLocale } from "../i18n/LocaleContext";
 import { issueStatusLabel } from "../lib/issueLabels";
+import { Badge, type BadgeVariant } from "@/components/ui/badge";
 
-const statusVariant: Record<string, string> = {
-  draft: "badge-neutral",
-  review: "badge-warning",
-  approved: "badge-success",
-  completed: "badge-success",
-  done: "badge-success",
-  ready: "badge-accent",
-  in_progress: "badge-accent",
-  blocked: "badge-danger",
-  error: "badge-danger",
-  backlog: "badge-neutral",
-  cancelled: "badge-danger",
+const TONE: Record<string, BadgeVariant> = {
+  review: "warning",
+  approved: "success",
+  completed: "success",
+  done: "success",
+  ready: "info",
+  in_progress: "info",
+  blocked: "danger",
+  error: "danger",
+  cancelled: "danger",
 };
 
 export function StatusBadge({ status }: { status: string }) {
   const { m } = useLocale();
-  const variant = statusVariant[status] ?? "badge-neutral";
-  return (
-    <span className={`badge ${variant}`}>{issueStatusLabel(status, m)}</span>
-  );
+  return <Badge variant={TONE[status] ?? "neutral"}>{issueStatusLabel(status, m)}</Badge>;
+}
+
+/** Hollow: not started; filled: under way; green: done. Always next to words that say the same. */
+export function StatusDot({ status }: { status: "open" | "active" | "done" }) {
+  const look = { open: "border-muted-foreground", active: "border-primary bg-primary", done: "border-success bg-success" }[status];
+  return <span aria-hidden className={`size-2 shrink-0 rounded-full border-[1.5px] ${look}`} />;
 }

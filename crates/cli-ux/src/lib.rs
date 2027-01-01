@@ -1,10 +1,12 @@
 //! Thin IO shell for the `cli-ux` slice (ADR-007 / ADR-009 Phase 1).
 
+pub mod board;
 pub mod cache;
 pub mod check_cli;
 pub mod check_reuse;
 pub mod coordination_cli;
 pub mod decisions;
+pub mod delivery;
 pub mod events;
 pub mod exec;
 pub mod external;
@@ -38,6 +40,7 @@ pub mod reason;
 mod records;
 pub mod serve;
 pub mod spec_changes;
+pub mod specs;
 pub mod team;
 mod telemetry_bridge;
 #[doc(hidden)]
@@ -152,7 +155,7 @@ pub enum Command {
     Machine(crate::machine::MachineAction),
     /// `cache` and `cache clean` (PDR-029).
     Cache(crate::cache::CacheAction),
-    /// `queue list|show|wait|cancel|retry` (PDR-020).
+    /// `queue list|show|log|wait|cancel|retry` (PDR-020).
     Queue(crate::queue::QueueAction),
     SessionList,
     SessionEnd {
@@ -1942,7 +1945,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "issue depend <KEY> --on A,B [--remove]",
     "next [--topic <topic>] [--product <p>]",
     "worktree list | take --run <run_id>",
-    "queue list [--limit <n>] | show <job> | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>",
+    "queue list [--limit <n>] | show <job> | log <job> [--attempt <n>] [--bytes <n>] | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>",
     "cache | cache clean [--dry-run]",
     "run note --run <run_id> <text>",
     "pipeline release --run <run_id> --stage <stage>",

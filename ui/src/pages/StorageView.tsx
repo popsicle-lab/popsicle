@@ -4,6 +4,7 @@ import { useLoad } from "../hooks/useLoad";
 import { useT } from "../i18n/t";
 import { CopyCommand } from "../components/CopyCommand";
 import { Loading } from "../components/Loading";
+import { Button } from "@/components/ui/button";
 
 interface Item {
   kind: "copies" | "empty_workspace" | "pack" | "checkout" | "records" | "worktree";
@@ -74,41 +75,41 @@ export function StorageView() {
     <section className="card space-y-3 p-5">
       <div className="flex items-start gap-3">
         <div className="flex-1">
-          <h2 className="text-[14px] font-semibold">{t("本机存储", "Storage on this machine")}</h2>
-          <p className="text-[12.5px] text-[var(--text-muted)]">
+          <h2 className="text-base font-semibold">{t("本机存储", "Storage on this machine")}</h2>
+          <p className="text-sm text-muted-foreground">
             {t("只清能重新生成且没有人在用的；状态、文档与证据从不删除。", "Only what can be made again and nobody uses is removed; never state, documents or evidence.")}
           </p>
         </div>
         {!asked && (
-          <button type="button" className="btn btn-secondary" onClick={() => setAsked(true)}>
+          <Button type="button" variant="outline" size="sm" onClick={() => setAsked(true)}>
             {t("查看占用", "Show")}
-          </button>
+          </Button>
         )}
         {cleanable.length > 0 && (
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void clean()}>
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void clean()}>
             {t(`清理 ${size(Number(data?.cleanable_bytes))}`, `Remove ${size(Number(data?.cleanable_bytes))}`)}
-          </button>
+          </Button>
         )}
       </div>
       {(error || failure) && <div className="error-box">{error ?? failure}</div>}
-      {note && <p className="text-[12.5px] text-[var(--accent-green)]">{note}</p>}
+      {note && <p className="text-sm text-success">{note}</p>}
       {asked && !data && !error && <Loading />}
       {data && (
-        <div className="divide-y divide-[var(--border)]">
+        <div className="divide-y divide-border">
           {[...data.items]
             .sort((a, b) => Number(b.cleanable) - Number(a.cleanable) || b.bytes - a.bytes)
             .map((i) => (
-              <div key={`${i.kind}-${i.path}`} className="flex items-center gap-3 py-1.5 text-[12.5px]">
+              <div key={`${i.kind}-${i.path}`} className="flex items-center gap-3 py-1.5 text-sm">
                 <span className="w-16 shrink-0 text-right tabular-nums">{size(i.bytes)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">
                     {t(...KIND[i.kind])} · {i.what}
                   </span>
-                  <span className="block truncate font-mono text-[11px] text-[var(--text-muted)]" title={i.path}>
+                  <span className="block truncate font-mono text-xs text-muted-foreground" title={i.path}>
                     {i.path}
                   </span>
                 </span>
-                <span className={`shrink-0 text-[12px] ${i.cleanable ? "text-[var(--accent-green)]" : "text-[var(--text-muted)]"}`}>{kept(i)}</span>
+                <span className={`shrink-0 text-xs ${i.cleanable ? "text-success" : "text-muted-foreground"}`}>{kept(i)}</span>
                 {i.kept?.code === "by_hand" && i.kept.by && <CopyCommand short command={i.kept.by} />}
               </div>
             ))}

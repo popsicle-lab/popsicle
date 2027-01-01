@@ -78,6 +78,9 @@ pub struct CheckRecord {
     /// Configuration and product the result holds for (PDR-015).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<String>,
+    /// The run's base commit, when the configuration uses it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_sha: Option<String>,
     /// Units the check's `scope` command printed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scope: Vec<String>,
@@ -391,6 +394,7 @@ pub(crate) fn new_record(ctx: &GateContext, name: &str) -> CheckRecord {
         traces: None,
         external: None,
         fingerprint: None,
+        base_sha: None,
         scope: Vec::new(),
         environment: None,
         machine: ctx.machine.clone(),
@@ -409,7 +413,12 @@ pub(crate) fn identify(
     record: &mut CheckRecord,
 ) -> Option<String> {
     record.fingerprint = Some(check_reuse::fingerprint(ctx, name, binding));
+    record.base_sha = check_reuse::uses_base(binding).then(|| ctx.base_sha.to_string());
     if !check_reuse::enabled(name, binding) {
+        // Not for reuse, but whoever looks at it later has to know (PDR-032).
+        if binding.environment.is_some() {
+            record.environment = check_reuse::environment(ctx, binding).ok().flatten();
+        }
         return None;
     }
     let mut problem = None;

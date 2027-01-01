@@ -1,0 +1,195 @@
+{
+  "kind": "intent.acceptance_report",
+  "schema_version": 2,
+  "tool": {
+    "name": "intent",
+    "version": "0.6.0",
+    "commit": "95001a9"
+  },
+  "file": "origin/seats.intent",
+  "sources": [
+    {
+      "kind": "binding",
+      "name": "python",
+      "file": "origin/seats.intent.bind.toml",
+      "adapter": "python-pytest",
+      "tests_run": 7,
+      "machine_clauses": 6,
+      "manual_items": 0
+    }
+  ],
+  "clauses": [
+    {
+      "id": "Reserve/counted",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 3,
+          "exercised": 3
+        }
+      ]
+    },
+    {
+      "id": "Reserve/enough",
+      "status": "failed",
+      "detail": "clause Reserve/enough violated: rejected operation must leave state unchanged",
+      "scenario": "violates Reserve/enough",
+      "gap": "violated",
+      "failure": {
+        "origin": "violation",
+        "stage": "check",
+        "test": "test_Reserve__violates_Reserve_enough",
+        "message": "clause Reserve/enough violated: rejected operation must leave state unchanged",
+        "location": null
+      },
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "python",
+          "status": "failed",
+          "gap": "violated",
+          "failure": {
+            "origin": "violation",
+            "stage": "check",
+            "test": "test_Reserve__violates_Reserve_enough",
+            "message": "clause Reserve/enough violated: rejected operation must leave state unchanged",
+            "location": null
+          },
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "clause Reserve/enough violated: rejected operation must leave state unchanged",
+          "scenario": "violates Reserve/enough"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/example[0]",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 1,
+          "exercised": 1
+        }
+      ]
+    },
+    {
+      "id": "Reserve/frame",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 3,
+          "exercised": 3
+        }
+      ]
+    },
+    {
+      "id": "Reserve/open",
+      "status": "failed",
+      "detail": "clause Reserve/open violated: rejected operation must leave state unchanged",
+      "scenario": "violates Reserve/open",
+      "gap": "violated",
+      "failure": {
+        "origin": "violation",
+        "stage": "check",
+        "test": "test_Reserve__violates_Reserve_open",
+        "message": "clause Reserve/open violated: rejected operation must leave state unchanged",
+        "location": null
+      },
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "python",
+          "status": "failed",
+          "gap": "violated",
+          "failure": {
+            "origin": "violation",
+            "stage": "check",
+            "test": "test_Reserve__violates_Reserve_open",
+            "message": "clause Reserve/open violated: rejected operation must leave state unchanged",
+            "location": null
+          },
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "clause Reserve/open violated: rejected operation must leave state unchanged",
+          "scenario": "violates Reserve/open"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/taken",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 3,
+          "exercised": 3
+        }
+      ]
+    }
+  ],
+  "goals": [],
+  "summary": {
+    "passed": 4,
+    "failed": 2,
+    "unexercised": 0,
+    "blocked": 0,
+    "skipped": 0,
+    "manual_pending": 0,
+    "tests_run": 7,
+    "tests_errored": 0,
+    "conditions": {
+      "clauses": 0,
+      "clauses_unexercised": 0,
+      "clauses_undetermined": 0,
+      "branches": 0,
+      "branches_exercised": 0,
+      "branches_unexercised": 0,
+      "branches_unreachable": 0,
+      "branches_contradictory": 0,
+      "branches_undetermined": 0,
+      "tests_added": 0
+    },
+    "gaps": {
+      "violated": 2
+    },
+    "intents_without_example": []
+  },
+  "gate": {
+    "mode": "strict",
+    "expect": "pass",
+    "verdict": "fail"
+  }
+}

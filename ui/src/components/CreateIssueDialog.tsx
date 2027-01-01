@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
 import {
   createIssue,
   getCreateIssueFormOptions,
@@ -11,8 +10,13 @@ import {
 import { useLoad } from "../hooks/useLoad";
 import { useLocale } from "../i18n/LocaleContext";
 import { useT } from "../i18n/t";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { problem } from "../lib/api";
 import { issueTypeLabel, workflowProfileLabel } from "../lib/issueLabels";
+import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 function defaultPipelineForType(
   issueType: string,
@@ -118,54 +122,41 @@ export function CreateIssueDialog({
   const issueTypes = ["product", "technical", "bug", "idea"] as const;
 
   return (
-    <div className="overlay" onMouseDown={onClose}>
-    <div
-      className="palette max-h-[84vh] overflow-y-auto p-5"
-      role="dialog"
-      aria-label={m.issues.createTitle}
-      onMouseDown={(e) => e.stopPropagation()}
-      onKeyDown={(e) => e.key === "Escape" && onClose()}
-    >
-      <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-[13px] font-semibold">{m.issues.createTitle}</h3>
-        <button
-          type="button"
-          onClick={onClose}
-          className="btn btn-ghost text-[var(--text-muted)]"
-        >
-          <X size={16} />
-        </button>
-      </div>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[84vh] overflow-y-auto sm:max-w-xl">
+      <DialogHeader>
+        <DialogTitle>{m.issues.createTitle}</DialogTitle>
+      </DialogHeader>
       {formOptions?.workflow_profile && (
-        <p className="mb-2 text-[11px] text-[var(--text-muted)]">
+        <p className="mb-2 text-xs text-muted-foreground">
           {m.issues.workflowProfile}:{" "}
-          <span className="text-[var(--text-secondary)]">
+          <span className="text-muted-foreground">
             {workflowProfileLabel(formOptions.workflow_profile, m)}
           </span>
         </p>
       )}
-      <form onSubmit={submit} className="grid gap-2.5">
+      <form onSubmit={submit} className="grid gap-3">
         <div className="grid grid-cols-2 gap-2">
-          <label className="text-[12px] text-[var(--text-secondary)]">
+          <label className="grid gap-1 text-xs text-muted-foreground">
             {m.issues.createType}
-            <select
+            <NativeSelect
+              className="w-full"
               value={issueType}
               onChange={(e) => handleTypeChange(e.target.value)}
-              className="input mt-1"
             >
               {issueTypes.map((t) => (
                 <option key={t} value={t}>
                   {issueTypeLabel(t, m)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
-          <label className="text-[12px] text-[var(--text-secondary)]">
+          <label className="grid gap-1 text-xs text-muted-foreground">
             {m.issues.createPipeline}
-            <select
+            <NativeSelect
+              className="w-full"
               value={pipeline}
               onChange={(e) => setPipeline(e.target.value)}
-              className="input mt-1"
             >
               <option value="">{m.issues.createPipelineNone}</option>
               {(formOptions?.pipeline_options ?? []).map((p) => (
@@ -173,25 +164,25 @@ export function CreateIssueDialog({
                   {p}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         </div>
-        <label className="text-[12px] text-[var(--text-secondary)]">
+        <label className="grid gap-1 text-xs text-muted-foreground">
           {m.issues.createTitleLabel}
-          <input
+          <Input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             autoFocus
             required
-            className="input mt-1"
+            className="mt-1"
           />
         </label>
-        <label className="text-[12px] text-[var(--text-secondary)]">
+        <label className="grid gap-1 text-xs text-muted-foreground">
           {m.issues.createProduct}
-          <select
+          <NativeSelect
+              className="w-full"
             value={productId}
             onChange={(e) => setProductId(e.target.value)}
-            className="input mt-1"
             required
           >
             {(formOptions?.product_options ?? [productId].filter(Boolean)).map(
@@ -201,15 +192,15 @@ export function CreateIssueDialog({
                 </option>
               )
             )}
-          </select>
-          <span className="mt-1 block text-[11px] text-[var(--text-muted)]">
+          </NativeSelect>
+          <span className="mt-1 block text-xs text-muted-foreground">
             {m.issues.createProductHint}
           </span>
         </label>
         <div className="grid grid-cols-2 gap-2">
-          <label className="text-[12px] text-[var(--text-secondary)]">
+          <label className="grid gap-1 text-xs text-muted-foreground">
             {t("并入议题", "Topic")}
-            <select value={topic} onChange={(e) => setTopic(e.target.value)} className="input mt-1">
+            <NativeSelect className="w-full" value={topic} onChange={(e) => setTopic(e.target.value)}>
               <option value="">{t("不并入", "None")}</option>
               {topics.data?.topics
                 .filter((x) => !x.closed)
@@ -218,11 +209,11 @@ export function CreateIssueDialog({
                     {x.title}
                   </option>
                 ))}
-            </select>
+            </NativeSelect>
           </label>
-          <label className="text-[12px] text-[var(--text-secondary)]">
+          <label className="grid gap-1 text-xs text-muted-foreground">
             {t("要等哪个 issue 完成", "Waits for")}
-            <select value={after} onChange={(e) => setAfter(e.target.value)} className="input mt-1">
+            <NativeSelect className="w-full" value={after} onChange={(e) => setAfter(e.target.value)}>
               <option value="">{t("不用等", "None")}</option>
               {issues.data?.issues
                 .filter((i) => i.status !== "done")
@@ -231,34 +222,34 @@ export function CreateIssueDialog({
                     {i.key} {i.title}
                   </option>
                 ))}
-            </select>
+            </NativeSelect>
           </label>
         </div>
-        <div className="text-[12px] text-[var(--text-secondary)]">
+        <div className="text-xs text-muted-foreground">
           <span>{m.issues.createTasks}</span>
-          <span className="mt-1 block text-[11px] text-[var(--text-muted)]">
+          <span className="mt-1 block text-xs text-muted-foreground">
             {m.issues.createTasksHint}
           </span>
-          <div className="mt-1 max-h-32 space-y-1 overflow-y-auto rounded-[var(--radius-sm)] border border-[var(--border)] p-2">
+          <div className="mt-1 max-h-32 space-y-1 overflow-y-auto rounded-md border p-2">
             {taskOptions.length === 0 ? (
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-xs text-muted-foreground">
                 {m.issues.createEpicNone}
               </p>
             ) : (
               taskOptions.map((t) => (
                 <label
                   key={t.task_id}
-                  className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-[var(--bg-hover)]"
+                  className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-muted"
                 >
                   <input
                     type="checkbox"
                     checked={linkedTaskIds.includes(t.task_id)}
                     onChange={() => toggleLinkedTask(t.task_id)}
                   />
-                  <span className="font-mono text-[11px] text-[#93c5fd]">
+                  <span className="font-mono text-xs text-primary">
                     {t.task_id}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[12px]">
+                  <span className="min-w-0 flex-1 truncate text-xs">
                     {t.title}
                   </span>
                 </label>
@@ -266,27 +257,27 @@ export function CreateIssueDialog({
             )}
           </div>
         </div>
-        <label className="text-[12px] text-[var(--text-secondary)]">
+        <label className="grid gap-1 text-xs text-muted-foreground">
           {m.issues.createDescription}
-          <textarea
+          <Textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
-            className="input mt-1 resize-y"
+            className="mt-1 resize-y"
           />
         </label>
         {error && (
-          <p className="text-[13px] text-[var(--accent-red)]">{error}</p>
+          <div role="alert" className="error-box">{error}</div>
         )}
-        <button
+        <Button
           type="submit"
           disabled={loading || !title.trim() || !productId.trim()}
-          className="btn btn-primary w-fit"
+          size="sm" className="w-fit"
         >
           {loading ? m.issues.creating : m.issues.createSubmit}
-        </button>
+        </Button>
       </form>
-    </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

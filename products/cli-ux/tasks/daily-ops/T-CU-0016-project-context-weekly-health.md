@@ -63,6 +63,6 @@ popsicle issue close <KEY>
 ## 验证
 
 ```bash
-tests/golden/cli-ux-weekly-health/run-all.sh
+tests/regression/run-all.sh pack project
 make check
 ```

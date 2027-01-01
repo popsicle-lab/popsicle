@@ -47,6 +47,10 @@ pub struct RedProof {
     /// anything new.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holding: Vec<String>,
+    /// Target clauses nothing was shown about: the test broke, or the report
+    /// does not say why it failed. No proof of red.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_shown: Vec<String>,
     /// Every target clause is left to a person.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub manual_only: bool,
@@ -244,8 +248,12 @@ pub fn prove_red(targets: &[IntentRef], clauses: Option<&Clauses>) -> Result<Red
             .collect()
     };
     let proof = RedProof {
-        violated: in_state(ClauseState::Failed),
+        violated: in_state(ClauseState::Violated),
         holding: in_state(ClauseState::Passed),
+        not_shown: [ClauseState::Broken, ClauseState::Failed]
+            .into_iter()
+            .flat_map(in_state)
+            .collect(),
         manual_only: !mine.is_empty() && mine.iter().all(|(_, s)| *s == ClauseState::Manual),
     };
     if proof.violated.is_empty() && !proof.manual_only {
@@ -254,9 +262,21 @@ pub fn prove_red(targets: &[IntentRef], clauses: Option<&Clauses>) -> Result<Red
             *counts.entry(s.name()).or_default() += 1;
         }
         let counts: Vec<String> = counts.iter().map(|(s, n)| format!("{n} {s}")).collect();
+        let has = |state| mine.iter().any(|(_, s)| *s == state);
+        let hint = if has(ClauseState::Broken) {
+            "a test that breaks in its set-up, its binding or the call shows nothing about the behaviour: repair it, and let what is not implemented yet do nothing and return"
+        } else if has(ClauseState::Failed) {
+            "the report does not say why they failed, as that of intent-lang 0.6.0 and before; run it again with 0.7.0 or later"
+        } else {
+            "either the behaviour exists already, or its clauses are never put to the test"
+        };
         return Err(format!(
-            "not red: no wanted clause is violated ({}); either the behaviour exists already, or its clauses are never put to the test",
-            if counts.is_empty() { "no clause at all".into() } else { counts.join(", ") }
+            "not red: no wanted clause is seen to be violated ({}); {hint}",
+            if counts.is_empty() {
+                "no clause at all".into()
+            } else {
+                counts.join(", ")
+            }
         ));
     }
     Ok(proof)
@@ -280,6 +300,13 @@ fn describe_red(proof: &RedProof) -> String {
         proof.violated.len(),
         listed(&proof.violated)
     );
+    if !proof.not_shown.is_empty() {
+        text.push_str(&format!(
+            "; nothing is shown about {}, whose test broke or failed without a reason: {}",
+            proof.not_shown.len(),
+            listed(&proof.not_shown)
+        ));
+    }
     if !proof.holding.is_empty() {
         text.push_str(&format!(
             "; {} hold already: {}",
@@ -451,19 +478,26 @@ pub(crate) struct Recorded {
     pub dirty: bool,
     pub at: u64,
     pub file: FileClauses,
+    /// Why it says nothing about what is there now (PDR-032).
+    pub misfits: Vec<crate::reason::Reason>,
 }
 
 /// Per requirement file, the latest acceptance on HEAD or an ancestor,
 /// whatever it came to.
 pub(crate) fn recorded(root: &Path, state: &Path) -> BTreeMap<String, Recorded> {
     let mut out = BTreeMap::new();
+    let judge = crate::check_reuse::Judge::open(root, state);
     for (run_id, record) in history(root, state, |c| c.clauses.is_some())
         .into_iter()
         .take(HISTORY)
     {
+        let mut misfits = None;
         let found = clauses_at(root, state, &run_id, &record).map(|c| c.files);
         for (file, clauses) in found.unwrap_or_default() {
             out.entry(file).or_insert_with(|| Recorded {
+                misfits: misfits
+                    .get_or_insert_with(|| judge.misfits(&run_id, &record))
+                    .clone(),
                 run_id: run_id.clone(),
                 check: record.check.clone(),
                 commit: record.commit.clone().unwrap_or_default(),
@@ -640,7 +674,7 @@ mod tests {
             .contains("no acceptance report"));
 
         let proof = red(&[
-            ("Pay/paid", Failed),
+            ("Pay/paid", Violated),
             ("Pay/frame", Passed),
             ("Ship/sent", Passed),
         ]);
@@ -649,10 +683,21 @@ mod tests {
         assert_eq!(proof.holding, [format!("{FILE}#Pay/frame")]);
 
         // Another intent's failure is not this one's.
-        let why = red(&[("Pay/paid", Passed), ("Ship/sent", Failed)]).unwrap_err();
-        assert!(why.contains("no wanted clause is violated"), "{why}");
-        let why = red(&[("Ship/sent", Failed)]).unwrap_err();
+        let why = red(&[("Pay/paid", Passed), ("Ship/sent", Violated)]).unwrap_err();
+        assert!(
+            why.contains("no wanted clause is seen to be violated"),
+            "{why}"
+        );
+        let why = red(&[("Ship/sent", Violated)]).unwrap_err();
         assert!(why.contains("do not have shop/orders#Pay"), "{why}");
+        let why = red(&[("Pay/paid", Broken), ("Pay/frame", Broken)]).unwrap_err();
+        assert!(why.contains("2 broken"), "{why}");
+        let why = red(&[("Pay/paid", Failed)]).unwrap_err();
+        assert!(why.contains("does not say why"), "{why}");
+        // One that was seen counts; the other is named, and is no proof.
+        let proof = red(&[("Pay/paid", Violated), ("Pay/frame", Broken)]).unwrap();
+        assert_eq!(proof.violated.len(), 1);
+        assert_eq!(proof.not_shown, [format!("{FILE}#Pay/frame")]);
         for state in [Unexercised, Blocked, NoEvidence, Unknown, Skipped] {
             assert!(red(&[("Pay/paid", state)]).is_err(), "{state:?}");
         }
@@ -665,16 +710,16 @@ mod tests {
 
         // A clause named by the task is the only one that counts.
         let one = [target("shop/orders#Pay/paid")];
-        let states = [("Pay/paid", Passed), ("Pay/other", Failed)];
+        let states = [("Pay/paid", Passed), ("Pay/other", Violated)];
         assert!(prove_red(&one, Some(&clauses(FILE, &states))).is_err());
         // Another product's file of the same name is another file.
         let elsewhere = clauses(
             "products/workshop/intents/orders.intent",
-            &[("Pay/paid", Failed)],
+            &[("Pay/paid", Violated)],
         );
         assert!(prove_red(&pay, Some(&elsewhere)).is_err());
         // Without linked tasks everything reported counts.
-        let any = clauses(FILE, &[("Ship/sent", Failed)]);
+        let any = clauses(FILE, &[("Ship/sent", Violated)]);
         assert!(prove_red(&[], Some(&any)).is_ok());
         assert!(prove_red(&[], Some(&clauses(FILE, &[]))).is_err());
     }
@@ -688,7 +733,7 @@ mod tests {
         };
         let green = clauses(FILE, &[("Pay/paid", Passed), ("Pay/once", Passed)]);
         assert!(not_green(&red, &green).is_empty());
-        for state in [Failed, Unexercised, Manual, NoEvidence, Blocked] {
+        for state in [Violated, Broken, Failed, Unexercised, Manual, Blocked] {
             let now = clauses(FILE, &[("Pay/paid", Passed), ("Pay/once", state)]);
             assert_eq!(
                 not_green(&red, &now),

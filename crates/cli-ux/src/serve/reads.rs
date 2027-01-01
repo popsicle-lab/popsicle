@@ -215,6 +215,15 @@ pub fn handle(read: Read, project: Option<&str>) -> Result<Value, CliError> {
         Read::IntentFile { product, file } => {
             to_value(read_intent_file(&root, &product, &file).map_err(err)?)?
         }
+        Read::SpecSearch { query, limit } => {
+            to_value(crate::specs::find(&root, &query, limit).map_err(crate::workspace::ws_err)?)?
+        }
+        Read::Records { product } => json!({
+            "records": to_value(crate::specs::records(&root, &product).map_err(crate::workspace::ws_err)?)?,
+        }),
+        Read::RecordFiles { product, id } => json!({
+            "records": to_value(crate::specs::open_source(&root, &product, &id).map_err(crate::workspace::ws_err)?)?,
+        }),
         Read::TelemetryRun { run_id } => json!({
             "report": to_value(telemetry::report_run(&root, &run_id))?,
             "spans": to_value(telemetry::read_wal_lines(&root, &run_id))?,

@@ -4,7 +4,7 @@
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
 > **Last-Updated**: 2027-01-01
-> **Last-Decision-Ref**: PDR-030（PROJ-43 议题进状态库、随时追加 issue、一个议题一个 worktree）
+> **Last-Decision-Ref**: ADR-055（固定 intent-lang 0.7.0）
 
 ## 一行用途
 
@@ -15,10 +15,10 @@
 - `popsicle init` / `doctor`：准备 workspace 并校验二进制/工作区来源。
 - `popsicle issue` / `pipeline`：完整生命周期（create/list/show/start/**close** · status/next/stage complete）；issue 类型默认管线全部 bundled（含最小 `fix-regression` 模板，ADR-012）；`--tasks` 关联 task、`--scope` 声明写入范围（ADR-036）；`stage complete` 还核对技能声明的落盘产物（`lands_at`，PDR 写进 `decisions/pdr/`、RFC 写进 `proposals/`、ADR 写进 `decisions/adr/`，须由本 run 写入，PDR-014）；检查声明 `reuse: same-commit` 时沿用同一提交、等价环境里已通过的结果并写明来源，`--no-reuse` 强制重跑（PDR-015、PDR-017）。
 - **工作流画像**（`workflow.profile` in `project.yaml`）：`daily-dev` / `migration` / `pm-spec-only` / `opc-full` 切换默认 pipeline 与审批模式（ADR-022）。
-- **网页 UI**（`popsicle ui`，PDR-009 / ADR-041 / PDR-029）：首页是 agent 控制台（接下来做什么；待我处理：待审批、门禁失败、需要 rebase、认领过期；各会话实时动态）；Runs 阶段时间线；Issues 列表与侧边预览；规约（task / intent / 决策）；⌘K 命令面板；workspace 切换器自动列出本机全部 workspace。网页里监控与审批，审批与 CLI `--confirm` 同一命令。
+- **网页 UI**（`popsicle ui`，PDR-009 / ADR-041 / PDR-029 / PDR-031）：首页是项目总览（待我处理、进行中与阶段、接下来做什么；构建机、主干、最近一次验收、会话与动态）；Issues 分组列表与看板；Runs 阶段进度；规格按目录阅读，可搜索、可打开来源决策；机器与队列用表格比较，直接读日志；⌘K 跳转与搜索；浅色与深色；workspace 切换器自动列出本机全部 workspace。网页里监控与审批，审批与 CLI `--confirm` 同一命令。
 - `popsicle machine`：登记本机，让多个项目关联同一台机器；查看资源、管理状态与能否接单的全部原因；暂停 / 恢复 / 停用（PDR-016）。
 - `popsicle product changes`：把规格改了什么写成可放进 PR 的文字；门禁记录写明验收子句通过、未触发、待人工、没有证据各多少（PDR-018）。
-- `popsicle queue`：检查在后台按固定提交执行，断开会话不停；查看等待原因、取消、重试（PDR-020）。
+- `popsicle queue`：检查在后台按固定提交执行，断开会话不停；查看等待原因、取消、重试（PDR-020）；清单写明没列出多少，`queue log` 读日志（PDR-031）。
 - `popsicle pack` / `pipeline read` / `issue edit`：技能包统一安装与选择、run 锁定版本；工作单直接给当前步骤正文；更正 issue（PDR-021）。
 - `popsicle next` / `topic` / `issue depend` / `worktree`：现在做什么、几个 issue 一次交付与合验、先后、目录写入权（PDR-023）；议题存在状态库里，没关闭就能追加 issue，只有一个 worktree（PDR-030）。
 - `popsicle product map`：产品承诺了什么、哪些验过；网页同一份数据，另有议题、机器与队列、技能包、规格变更页面（PDR-024）。
@@ -41,29 +41,30 @@
 > 5 个旅程阶段的入口（v0.2 任务图）。具体 task 文件由 prd-writer 写到 `tasks/<stage>/` 下。
 
 - [Onboarding](tasks/onboarding/) — 初始化、从 Release 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（6 task）
-- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**（31 task）
+- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**、**搜索规则并读来源**、**看板与总览**、**交付状态与证据适用性**、**从能力看到实现**（36 task）
 - [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（5 task）
-- [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**、**查看与清理本机缓存**（8 task）
+- [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**、**查看与清理本机缓存**、**看机器负载与检查日志**（9 task）
 - [Lifecycle](tasks/lifecycle/) — 旧命令裁剪与迁出确认、自举 provenance、大增量 pipeline（3 task）
 
 详见 [`tasks/README.md`](tasks/README.md)。
 
 ## Intents Catalog
 
+- [`intents/product.intent`](intents/product.intent) — 产品名、摘要、能力的次序与说明（PDR-034）
 - [`intents/acceptance.intent`](intents/acceptance.intent) — 命令树 + 多项目/UI/模块验收（12 block，PDR-001/002/003）
 - [`intents/invariants.intent`](intents/invariants.intent) — CLI shell 自然律（`RenderTopLevelHelp` verified）
 - [`intents/contracts.intent`](intents/contracts.intent) — CLI shell 对 runtime/artifact/storage 的端口契约（ADR-007 Accepted）
 - [`intents/collaboration.intent`](intents/collaboration.intent) — 协作与多会话不变量 I1–I11（PDR-008 / ADR-033–039）
 - [`intents/machine.intent`](intents/machine.intent) — 机器登记、管理状态与项目使用（PDR-016 / ADR-044）
 - [`intents/artifacts.intent`](intents/artifacts.intent) — 读取 intent-lang 工件：验收结论与规格变更（PDR-018）
-- [`intents/queue.intent`](intents/queue.intent) — 后台检查任务、尝试与结果（PDR-020）
+- [`intents/queue.intent`](intents/queue.intent) — 后台检查任务、尝试与结果，队列清单与日志（PDR-020、PDR-031）
 - [`intents/pack.intent`](intents/pack.intent) — 技能包锁定、工作单下发、issue 更正（PDR-021）
-- [`intents/quality.intent`](intents/quality.intent) — 红灯、转绿与覆盖变化（PDR-022）
-- [`intents/topic.intent`](intents/topic.intent) — 议题、依赖、工作目录单写与合验（PDR-023）
-- [`intents/map.intent`](intents/map.intent) — 产品地图与规格变更的展示（PDR-024）
+- [`intents/quality.intent`](intents/quality.intent) — 红灯、转绿与覆盖变化，失败的来源（PDR-022、PDR-033）
+- [`intents/topic.intent`](intents/topic.intent) — 议题、依赖、工作目录单写与合验，看板的列，没有剩余工作的含义（PDR-023、PDR-031、PDR-032）
+- [`intents/map.intent`](intents/map.intent) — 产品地图、规格变更的展示，搜索与来源，证据是否适用，能力的次序与实现（PDR-024、PDR-031、PDR-032、PDR-034）
 - [`intents/external.intent`](intents/external.intent) — 主干观测、外部证据与合并建议（PDR-025）
-- [`intents/coordination.intent`](intents/coordination.intent) — 决定、事件、收尾与反例回放（PDR-026）
-- [`intents/metrics.intent`](intents/metrics.intent) — 研发度量、技能包对照与问题材料（PDR-027）
+- [`intents/coordination.intent`](intents/coordination.intent) — 决定、事件、交付状态、收尾与反例回放（PDR-026、PDR-032、PDR-036）
+- [`intents/metrics.intent`](intents/metrics.intent) — 研发度量、技能包对照与问题材料（PDR-027、PDR-035）
 - [`intents/team.intent`](intents/team.intent) — 团队模式的本地副本、共享记录合并、本机缓存（PDR-029）
 
 ## Committed Roadmap
@@ -100,8 +101,16 @@
 - PDR-026：协作与收尾——待答问题独立记录并挡住关联的 issue；`popsicle events` 按序号续读；`popsicle wrapup` 核对真实 PR、未提交改动、权限与复查；推演、回放与验收是三种分开的证据（PROJ-33）。
 - PDR-027：研发度量——`popsicle metrics` 汇总执行、排队、首次通过、返工、不稳定、重复、沿用、分摊时间、合并未收尾与可能漏检，每个比率带分母；`metrics packs` 只比同类且样本够的；`popsicle problem` 写出脱敏材料，不发送（PROJ-35）。
 - PDR-028：升级前开的、没有锁的 run 按开始时记下的阶段继续，新增的阶段不加进去；找不到同名阶段时报错（PROJ-38）。
+- PDR-032：交付状态与证据适用性——`next`、`wrapup`、议题与首页共用一个判断，合验之后有新提交就是待重新合验；远端事实取上次问到的，问不到不算好；`workflow.delivery` 声明项目怎样算交付；结论与证据是否适用分开，旧提交上通过的显示为“曾经成立”。
+- PDR-033：红灯只认观察到的行为违反——子句的失败分违反、没跑成、来源不明三种；准备或绑定出错、旧报告的 `failed` 都不算红灯，要重跑；需要写得出失败来源的 intent-lang（尚未发布）。
+- PDR-034：产品地图默认是能力卡片——次序照产品声明，能力、承诺、规则一路看到实现与证据；推演另有入口；看板空列收窄；每个标签页记自己的项目。
+- PDR-035：技能包按内容摘要对照——同名同版本、内容不同分成两组；仓库里的内容与历史未知各自单列，不参与对照。
+- PDR-036：同一份反例的回放按检查各自列出；推演与回放不用绿色，去掉规则后的反例不算现行需求的缺陷。
 - ADR-045：0.13 版本线——团队存储协议与 0.12 相同，固定 intent-lang 0.6.0，技能包 0.9.0（PROJ-37）。
 - ADR-046：0.14 版本线——存储契约改变，团队服务端与客户端一起升级；技能包 0.10.0（PROJ-45；0.14.1 修复 `issue show` 的文字输出，PROJ-46）。
+- ADR-053：0.15 版本线——红灯要有失败来源，需要比 0.6.0 新的 intent-lang；存储契约不变，但团队的客户端要一起升级；技能包 0.11.0。
+- ADR-054：`make regression` 取代 `make golden`——重写期的对照脚本去掉重复与空转的，`make check` 之外的检查并成 6 个脚本。
+- ADR-055：固定 intent-lang 0.7.0，它的报告写明子句为什么没过，`red` 阶段要用它；随包技能同步。
 
 ## Open Questions
 - `sync` 不进 IDD 主路径；是否 hibernate 或独立 product 另开 PDR。

@@ -502,6 +502,18 @@ impl Registry {
         )
     }
 
+    /// How many jobs have finished.
+    pub fn finished_count(&self) -> Result<usize, WorkspaceError> {
+        self.conn
+            .query_row(
+                "SELECT count(*) FROM jobs WHERE state IN ('done', 'canceled')",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map(|n| n as usize)
+            .map_err(db_err)
+    }
+
     /// Reserve slots for a queued job and begin its next attempt; `Err` with
     /// the machines' reasons when none can take it now.
     pub fn begin_attempt(

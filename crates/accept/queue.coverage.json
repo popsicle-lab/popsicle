@@ -1,0 +1,12 @@
+{
+  "queue::tests::a_list_says_how_many_finished_jobs_it_leaves_out": [
+    "ListJobs/all",
+    "ListJobs/latest",
+    "ListJobs/more"
+  ],
+  "queue::tests::a_log_is_given_from_its_end": [
+    "ReadLog/cut",
+    "ReadLog/tail",
+    "ReadLog/whole"
+  ]
+}

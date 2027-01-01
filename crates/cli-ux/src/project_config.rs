@@ -219,6 +219,29 @@ pub fn stage_needs_explicit_confirm(
     }
 }
 
+/// What makes work delivered.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DeliveryPolicy {
+    /// Pushed, and its pull request merged.
+    #[default]
+    PullRequest,
+    /// Every commit is on a remote.
+    Push,
+    /// Committed.
+    Local,
+}
+
+impl DeliveryPolicy {
+    pub fn asks_push(self) -> bool {
+        self != Self::Local
+    }
+
+    pub fn asks_pull(self) -> bool {
+        self == Self::PullRequest
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkflowConfig {
     #[serde(default)]
@@ -247,6 +270,10 @@ pub struct WorkflowConfig {
     /// topic is: protocols, database schemas, security decisions (PDR-023).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub verify_alone: Vec<String>,
+    /// How work leaves this project (PDR-032); without it a project with a
+    /// remote repository delivers by pull request, one without by commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<DeliveryPolicy>,
     /// `topic close` only after the pull request is merged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub close_after_merge: bool,
@@ -459,6 +486,7 @@ impl Default for WorkflowConfig {
             claim_ttl_minutes: default_claim_ttl_minutes(),
             scope_conflict: default_scope_conflict(),
             verify_alone: Vec::new(),
+            delivery: None,
             close_after_merge: false,
             independent_review: false,
         }

@@ -13,7 +13,7 @@ function bootstrapFromFragment() {
   const token = params.get("token");
   if (token) sessionStorage.setItem(TOKEN_KEY, token);
   const project = params.get("project");
-  if (project) localStorage.setItem(PROJECT_KEY, project);
+  if (project) setCurrentProject(project);
   if (token || project) {
     history.replaceState(null, "", window.location.pathname + window.location.search);
   }
@@ -24,13 +24,21 @@ export function apiToken(): string | null {
   return sessionStorage.getItem(TOKEN_KEY);
 }
 
+/** The project of this tab: another tab may show another one (PDR-034). A new
+ * tab begins with the one that was chosen last, wherever that was. */
 export function currentProject(): string | null {
-  return localStorage.getItem(PROJECT_KEY);
+  const mine = sessionStorage.getItem(PROJECT_KEY);
+  if (mine) return mine;
+  const last = localStorage.getItem(PROJECT_KEY);
+  if (last) sessionStorage.setItem(PROJECT_KEY, last);
+  return last;
 }
 
 export function setCurrentProject(path: string | null) {
-  if (path) localStorage.setItem(PROJECT_KEY, path);
-  else localStorage.removeItem(PROJECT_KEY);
+  for (const store of [sessionStorage, localStorage]) {
+    if (path) store.setItem(PROJECT_KEY, path);
+    else store.removeItem(PROJECT_KEY);
+  }
 }
 
 export class ApiError extends Error {
@@ -205,8 +213,6 @@ export async function invoke<T = any>(cmd: string, a: any = {}): Promise<T> {
         return call("GET", "/v1/views/workspace");
       case "list_issues":
         return (await call<{ issues: unknown[] }>("GET", "/v1/views/issues")).issues;
-      case "get_issue":
-        return call("GET", `/v1/views/issues/${seg(a.key)}`);
       case "create_issue": {
         const created = await call<Json>("POST", "/v1/issues", {
           type: a.issueType,
@@ -228,12 +234,6 @@ export async function invoke<T = any>(cmd: string, a: any = {}): Promise<T> {
         return (await call<Json>("POST", `/v1/issues/${seg(a.key)}/start`, {})).run_id;
       case "list_docs_for_run":
         return (await call<{ docs: unknown[] }>("GET", `/v1/views/runs/${seg(a.runId)}/docs`)).docs;
-      case "read_doc":
-        return call("GET", `/v1/docs/${seg(a.docId)}/content`);
-      case "get_pipeline_status":
-        return call("GET", `/v1/views/runs/${seg(a.runId)}`);
-      case "get_telemetry_run_detail":
-        return call("GET", `/v1/telemetry/runs/${seg(a.runId)}`);
       case "complete_stage": {
         const res = await call<Json>(
           "POST",
@@ -248,10 +248,6 @@ export async function invoke<T = any>(cmd: string, a: any = {}): Promise<T> {
         return (await call<{ products: string[] }>("GET", "/v1/products")).products;
       case "scan_product_task_graph":
         return call("GET", `/v1/graph/tasks${q({ product: a.product })}`);
-      case "read_task_content":
-        return call("GET", `/v1/files/task${q({ id: a.taskId, product: a.product })}`);
-      case "read_intent_file_cmd":
-        return call("GET", `/v1/files/intent${q({ product: a.product, file: a.file })}`);
       case "get_issue_guidance":
         return call("GET", `/v1/issues/${seg(a.issueKey)}/guidance`);
       case "get_create_issue_form_options":

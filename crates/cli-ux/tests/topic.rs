@@ -275,12 +275,14 @@ fn three_issues_are_delivered_with_one_acceptance() {
         p.ok(&dir, &[&docs[..], &[run]].concat());
         p.ok(&p.root, &["issue", "close", key]);
     }
-    assert_eq!(p.next()["answer"], "none");
+    // The issues are done and the topic is not: no remote here, so closing it is left.
+    assert_eq!(command(&p.next()), format!("popsicle topic close {topic}"));
     let shown = p.ok(&p.root, &["topic", "show", &topic])["topic"].clone();
-    // Nobody can be asked about a pull request here; it is not guessed.
-    assert_eq!(shown["pull_request"]["state"], "unknown");
+    assert_eq!(shown["pull_request"]["state"], "not_used");
     assert_eq!(shown["last_verification"]["status"], "passed");
+    assert_eq!(shown["last_verification"]["applies"], true);
     p.ok(&p.root, &["topic", "close", &topic]);
+    assert_eq!(p.next()["answer"], "none");
 }
 
 #[test]

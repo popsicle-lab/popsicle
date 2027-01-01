@@ -1,7 +1,6 @@
-# DevOps entry points (migrated from legacy/popsicle Makefile, ADR-014).
-# golden / intent targets run the IDD verification chain; build-ui embeds the web UI.
+# DevOps entry points (ADR-014). `check` is what CI runs; regression, intent and accept run locally.
 
-.PHONY: check fmt fmt-fix clippy test build build-ui ui-dev install-intent golden intent accept accept-mutants install install-hooks
+.PHONY: check fmt fmt-fix clippy test build build-ui ui-dev install-intent regression intent accept accept-mutants install install-hooks
 
 check: fmt clippy test
 
@@ -33,9 +32,9 @@ ui-dev:
 install-intent:
 	bash scripts/install.sh --intent-only
 
-# Full golden-baseline chain (self-host regression; ADR-031).
-golden:
-	bash tests/golden/cli-ux-sqlite-phase2/run-all.sh
+# What `check` does not cover: the built binary, a new project, install, web pages, our requirements (ADR-054).
+regression:
+	tests/regression/run-all.sh
 
 # Intent validation over product specs (requires intent >= 0.3 on PATH or INTENT_BIN).
 intent:

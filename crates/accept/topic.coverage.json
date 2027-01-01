@@ -10,5 +10,16 @@
   ],
   "topic::tests::an_issue_that_joined_is_still_shown_as_itself": [
     "JoinTopic/frame"
+  ],
+  "topic::tests::an_issue_is_in_the_first_column_that_fits": [
+    "PlaceIssue/done",
+    "PlaceIssue/joint",
+    "PlaceIssue/person",
+    "PlaceIssue/ready",
+    "PlaceIssue/under_way",
+    "PlaceIssue/waiting"
+  ],
+  "topic::tests::nothing_is_left_only_when_issues_and_topics_are_closed": [
+    "AnswerNothingLeft/nothing"
   ]
 }

@@ -4,6 +4,7 @@
 > **Date**: 2026-12-31
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-33（feature-spec run 01MB4FGRJQ2CFZ2PKFT1KM3T7M）
+> **Partially-Superseded-By**: PDR-032（Decision 10：要不要 PR 由项目的交付方式决定）
 > **Related**: PDR-018（工件版本）· PDR-022（子句证据）· PDR-023（议题与下一步）· PDR-024（产品地图）· PDR-025（主干与 PR）
 
 ## Context

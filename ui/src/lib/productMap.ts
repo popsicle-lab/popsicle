@@ -1,5 +1,7 @@
+import type { Reason } from "./reason";
+
 /** `GET /v1/products/{id}/map` and `/v1/views/products` (PDR-024). */
-export type Shown = "holds" | "violated" | "unproven" | "no_evidence";
+export type Shown = "holds" | "held_before" | "violated" | "unproven" | "no_evidence";
 
 export type Counts = Record<Shown, number>;
 
@@ -25,6 +27,8 @@ export interface Rule {
   clauses: Clause[];
   examples: { title: string | null; given?: Pair[]; expect?: Pair[] }[];
   tasks: { id: string; title: string }[];
+  /** What the acceptance bindings call for it; `null`: none has it. */
+  implementation: { binding: string; adapter: string; call: string }[] | null;
   verdict: Shown | null;
   counts: Counts;
 }
@@ -80,7 +84,9 @@ export interface Acceptance {
   commit: string;
   dirty: boolean;
   at: string;
+  /** Whether it is about what is there now, and why not. */
   current: boolean;
+  reasons: Reason[];
 }
 
 export interface ProductMap {
@@ -106,7 +112,7 @@ export interface ProductSummary {
   why?: string;
   name: string | null;
   summary: string | null;
-  capabilities: { name: string; verdict: Shown | null; promises: number }[];
+  capabilities: { name: string; description: string | null; verdict: Shown | null; promises: number }[];
   promises: number;
   rules: number;
   unclassified: number;
