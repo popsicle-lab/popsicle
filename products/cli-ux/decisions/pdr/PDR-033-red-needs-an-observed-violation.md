@@ -3,7 +3,7 @@
 > **Status**: Accepted
 > **Date**: 2027-01-01
 > **Product**: cli-ux
-> **Source-Issue**: 本地开发工作单 PROJ-56（隔离状态库，feature-spec run ��
+> **Source-Issue**: 本地开发工作单 PROJ-56（隔离状态库，feature-spec run 01MB86NWWTV2J20C398H4A9MQW）
 > **Partially-Supersedes**: PDR-022 Decision 3、Decision 4 里“被违反”的判断依据
 > **Related**: PDR-018（按版本读工件）· PDR-022（红灯与转绿）· PR 22 的评审说明 · intent-lang 95001a9（未发布）
 
