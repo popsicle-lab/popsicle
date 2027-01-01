@@ -1,6 +1,7 @@
 # ADR-045 · 0.13 版本线：团队存储协议不变，固定 intent-lang 0.6.0
 
 > **Status**: Accepted
+> **Partially-Superseded-By**: ADR-046（Decision 1、2）
 > **Date**: 2026-12-31
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-37（platform-refactor run 01MB4XG9BBST3XTR4Q85QBT0M8）
