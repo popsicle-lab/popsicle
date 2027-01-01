@@ -97,6 +97,9 @@ export interface IssueInfo {
   pipeline: string | null;
   description: string;
   task_links: IssueTaskLink[];
+  /** The open topic it belongs to. */
+  topic: { id: string; title: string } | null;
+  depends_on: string[];
   active_run_id: string | null;
   run_ids: string[];
 }
@@ -415,6 +418,8 @@ export async function createIssue(params: {
   description?: string;
   linkedTaskIds?: string[];
   proposedTasks?: [string, string | null][];
+  topic?: string;
+  after?: string[];
 }): Promise<IssueInfo> {
   return invoke("create_issue", {
     issueType: params.issueType,
@@ -425,6 +430,8 @@ export async function createIssue(params: {
     description: params.description,
     linkedTaskIds: params.linkedTaskIds ?? null,
     proposedTasks: params.proposedTasks ?? null,
+    topic: params.topic,
+    after: params.after,
   });
 }
 

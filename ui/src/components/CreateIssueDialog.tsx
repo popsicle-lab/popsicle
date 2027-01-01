@@ -8,7 +8,10 @@ import {
   type IssueInfo,
   type TaskNode,
 } from "../hooks/useApi";
+import { useLoad } from "../hooks/useLoad";
 import { useLocale } from "../i18n/LocaleContext";
+import { useT } from "../i18n/t";
+import { problem } from "../lib/api";
 import { issueTypeLabel, workflowProfileLabel } from "../lib/issueLabels";
 
 function defaultPipelineForType(
@@ -27,6 +30,11 @@ export function CreateIssueDialog({
   onCreated: (issue: IssueInfo) => void;
 }) {
   const { m } = useLocale();
+  const t = useT();
+  const topics = useLoad<{ topics: { id: string; title: string; closed: boolean }[] }>("/v1/topics");
+  const issues = useLoad<{ issues: IssueInfo[] }>("/v1/views/issues");
+  const [topic, setTopic] = useState("");
+  const [after, setAfter] = useState("");
   const [formOptions, setFormOptions] = useState<CreateIssueFormOptions | null>(
     null
   );
@@ -96,10 +104,12 @@ export function CreateIssueDialog({
         pipeline: pipeline || undefined,
         description,
         linkedTaskIds: linkedTaskIds.length > 0 ? linkedTaskIds : undefined,
+        topic: topic || undefined,
+        after: after ? [after] : undefined,
       });
       onCreated(issue);
     } catch (err: unknown) {
-      setError(String(err));
+      setError(problem(err));
     } finally {
       setLoading(false);
     }
@@ -108,7 +118,14 @@ export function CreateIssueDialog({
   const issueTypes = ["product", "technical", "bug", "idea"] as const;
 
   return (
-    <div className="card mt-2 p-3">
+    <div className="overlay" onMouseDown={onClose}>
+    <div
+      className="palette max-h-[84vh] overflow-y-auto p-5"
+      role="dialog"
+      aria-label={m.issues.createTitle}
+      onMouseDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.key === "Escape" && onClose()}
+    >
       <div className="mb-3 flex items-center justify-between">
         <h3 className="text-[13px] font-semibold">{m.issues.createTitle}</h3>
         <button
@@ -164,6 +181,7 @@ export function CreateIssueDialog({
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            autoFocus
             required
             className="input mt-1"
           />
@@ -188,6 +206,34 @@ export function CreateIssueDialog({
             {m.issues.createProductHint}
           </span>
         </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-[12px] text-[var(--text-secondary)]">
+            {t("并入议题", "Topic")}
+            <select value={topic} onChange={(e) => setTopic(e.target.value)} className="input mt-1">
+              <option value="">{t("不并入", "None")}</option>
+              {topics.data?.topics
+                .filter((x) => !x.closed)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.title}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className="text-[12px] text-[var(--text-secondary)]">
+            {t("要等哪个 issue 完成", "Waits for")}
+            <select value={after} onChange={(e) => setAfter(e.target.value)} className="input mt-1">
+              <option value="">{t("不用等", "None")}</option>
+              {issues.data?.issues
+                .filter((i) => i.status !== "done")
+                .map((i) => (
+                  <option key={i.key} value={i.key}>
+                    {i.key} {i.title}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
         <div className="text-[12px] text-[var(--text-secondary)]">
           <span>{m.issues.createTasks}</span>
           <span className="mt-1 block text-[11px] text-[var(--text-muted)]">
@@ -240,6 +286,7 @@ export function CreateIssueDialog({
           {loading ? m.issues.creating : m.issues.createSubmit}
         </button>
       </form>
+    </div>
     </div>
   );
 }

@@ -69,7 +69,10 @@ pub fn merge_record(r: &mut SharedRecord) -> Outcome {
     let base = question("old", "", &["PROJ-1"]);
     let side = |changed: bool, own: Value| if changed { own } else { base.clone() };
     let text = |own: &'static str| if r.clash { own } else { "old" };
-    let mine = side(r.mine_changed, question(text("mine"), "why", &["PROJ-1"]));
+    let mine = side(
+        r.mine_changed,
+        question(text("mine"), "why", &["PROJ-1", "PROJ-3"]),
+    );
     let theirs = side(
         r.theirs_changed,
         question(text("theirs"), "", &["PROJ-1", "PROJ-2"]),
@@ -81,7 +84,7 @@ pub fn merge_record(r: &mut SharedRecord) -> Outcome {
     };
     let merged = merge(path, &bytes(&base), &bytes(&mine), &bytes(&theirs)).map_err(refused)?;
     let merged: cli_ux::decisions::Decision = serde_json::from_slice(&merged)?;
-    r.mine_kept = merged.context == "why";
+    r.mine_kept = merged.context == "why" && merged.issues.contains(&"PROJ-3".to_string());
     r.theirs_kept = merged.issues.contains(&"PROJ-2".to_string());
     Ok(())
 }

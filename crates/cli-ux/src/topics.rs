@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use serde_json::json;
 use storage::machines::Registry;
 use storage::time::{rfc3339, unix_now};
 pub use storage::topics::{Awaiting, IssueDependencies, Member, Place, Topic};
@@ -19,6 +20,7 @@ use storage::{RunStartRow, StateWrite, WorkspaceError, WorkspaceStore};
 
 use crate::gate::{CheckRecord, GateContext};
 use crate::quality::{self, RedProof};
+use crate::reason::Reason;
 use crate::workspace::{load_evidence, LocalWorkspace, Workspace, WorktreeSpec};
 
 /// A clause that keeps an issue from being delivered.
@@ -48,6 +50,7 @@ pub struct Verification {
 pub struct Unmet {
     pub issue: String,
     pub why: String,
+    pub reason: Reason,
 }
 
 fn refuse<T>(why: impl std::fmt::Display) -> Result<T, WorkspaceError> {
@@ -411,10 +414,13 @@ pub fn unmet(store: &LocalWorkspace, key: &str) -> Result<Vec<Unmet>, WorkspaceE
     let topic = of_issue(store, key)?;
     let mut out = Vec::new();
     for issue in dependencies(store, key)? {
-        let why = match store.get_issue(&issue) {
+        let reason = match store.get_issue(&issue) {
             Ok(i) if i.status == "done" => continue,
-            Ok(i) => format!("{} ({})", i.title, i.status.replace('_', " ")),
-            Err(_) => "it does not exist".into(),
+            Ok(i) => {
+                let text = format!("{} ({})", i.title, i.status.replace('_', " "));
+                Reason::new("open", json!({ "title": i.title }), text)
+            }
+            Err(_) => Reason::new("unknown_issue", json!({}), "it does not exist"),
         };
         let member = topic.as_ref().and_then(|t| t.member(&issue));
         if let Some(m) = member {
@@ -422,7 +428,11 @@ pub fn unmet(store: &LocalWorkspace, key: &str) -> Result<Vec<Unmet>, WorkspaceE
                 continue;
             }
         }
-        out.push(Unmet { issue, why });
+        out.push(Unmet {
+            issue,
+            why: reason.text.clone(),
+            reason,
+        });
     }
     Ok(out)
 }
@@ -666,14 +676,21 @@ pub fn missing(store: &LocalWorkspace, topic: &Topic) -> Result<Vec<Unmet>, Work
         if arrived(store, m)? {
             continue;
         }
-        let why = match store.active_run_id(&m.issue)? {
-            None => "not started".to_string(),
-            Some(_) if !m.returned.is_empty() => "sent back".into(),
-            Some(run) => format!("under way in `{}`", store.current_stage(&run)?),
+        let reason = match store.active_run_id(&m.issue)? {
+            None => Reason::new("not_started", json!({}), "not started"),
+            Some(_) if !m.returned.is_empty() => {
+                Reason::new("sent_back", json!({ "clauses": m.returned }), "sent back")
+            }
+            Some(run) => {
+                let stage = store.current_stage(&run)?;
+                let text = format!("under way in `{stage}`");
+                Reason::new("under_way", json!({ "stage": stage }), text)
+            }
         };
         out.push(Unmet {
             issue: m.issue.clone(),
-            why,
+            why: reason.text.clone(),
+            reason,
         });
     }
     Ok(out)

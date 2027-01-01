@@ -216,6 +216,8 @@ export async function invoke<T = any>(cmd: string, a: any = {}): Promise<T> {
           priority: a.priority || undefined,
           description: a.description || undefined,
           tasks: a.linkedTaskIds ?? [],
+          topic: a.topic || undefined,
+          after: a.after ?? [],
           proposed_tasks: (a.proposedTasks ?? []).map(([title, journey]: [string, string | null]) => ({ title, journey })),
         });
         return call("GET", `/v1/views/issues/${seg(String(created.key))}`);

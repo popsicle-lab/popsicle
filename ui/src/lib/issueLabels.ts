@@ -14,6 +14,7 @@ export function issueTypeLabel(type: string, m: Messages): string {
 export function issueStatusLabel(status: string, m: Messages): string {
   const map: Record<string, string> = {
     backlog: m.issues.statusBacklog,
+    open: m.issues.statusOpen,
     ready: m.issues.statusReady,
     in_progress: m.issues.statusInProgress,
     done: m.issues.statusDone,

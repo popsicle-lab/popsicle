@@ -20,6 +20,36 @@ CLI, STORAGE = "crates/cli-ux/src", "crates/storage/src"
 
 # name: (file, right, wrong, bindings, clause)
 MUTANTS = {
+    "an issue joins two open topics": (
+        f"{CLI}/topics.rs",
+        "open_of(all, issue).filter(|t| t.id != id)",
+        "open_of(all, issue).filter(|_| false)",
+        "topic", "JoinTopic/free",
+    ),
+    "a closed topic takes more issues": (
+        f"{CLI}/topics.rs",
+        "    if topic.closed {",
+        "    if false {",
+        "topic", "JoinTopic/topic_open",
+    ),
+    "an issue under way elsewhere joins": (
+        f"{CLI}/topics.rs",
+        "            if crate::workspace::active_run(tx, issue)?.is_some() {",
+        "            if false {",
+        "topic", "JoinTopic/not_started",
+    ),
+    "a member gets a worktree of its own": (
+        f"{CLI}/topics.rs",
+        "    if worktree.is_some() {",
+        "    if false {",
+        "topic", "StartInTopic/shared",
+    ),
+    "a new member is not written down": (
+        f"{STORAGE}/sqlite.rs",
+        "        for (n, m) in t.members.iter().enumerate() {",
+        "        for (n, m) in t.members.iter().enumerate().take(1) {",
+        "topic", "JoinTopic/counted",
+    ),
     "an old answer of the host is used": (
         f"{STORAGE}/remote/held.rs",
         "let file = self.of(version).join",

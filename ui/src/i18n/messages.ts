@@ -152,6 +152,7 @@ export type Messages = {
     statusAll: string;
     statusBacklog: string;
     statusReady: string;
+    statusOpen: string;
     statusInProgress: string;
     statusDone: string;
     groupFlat: string;
@@ -393,6 +394,7 @@ const zhCN: Messages = {
     statusAll: "全部状态",
     statusBacklog: "待办",
     statusReady: "就绪",
+    statusOpen: "待开始",
     statusInProgress: "进行中",
     statusDone: "已完成",
     groupFlat: "平铺列表",
@@ -642,6 +644,7 @@ const en: Messages = {
     statusAll: "All statuses",
     statusBacklog: "Backlog",
     statusReady: "Ready",
+    statusOpen: "Not started",
     statusInProgress: "In progress",
     statusDone: "Done",
     groupFlat: "Flat list",
