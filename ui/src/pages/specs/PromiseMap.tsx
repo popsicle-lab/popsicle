@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronRight, Search } from "lucide-react";
 import type { Navigate, Page } from "../../app/router";
 import { DataTable } from "../../components/DataTable";
 import { Segmented } from "../../components/Segmented";
-import { CountsBar, stateText, VerdictBadge, VerdictIcon, verdictWords } from "../../components/Verdict";
+import { CountsBar, Misfits, stateText, VerdictBadge, VerdictIcon, verdictWords } from "../../components/Verdict";
 import { useT } from "../../i18n/t";
 import type { Capability, Clause, Pair, ProductMap, Promise_, Rule, Shown } from "../../lib/productMap";
 import { recordsIn } from "../../lib/specs";
@@ -15,7 +15,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 type At = Extract<Page, { kind: "products" }>;
 
 /** What needs a look comes first. */
-const WORST: (Shown | null)[] = ["violated", "unproven", "no_evidence", "holds", null];
+const WORST: (Shown | null)[] = ["violated", "unproven", "no_evidence", "held_before", "holds", null];
 const worst = <T extends { verdict: Shown | null }>(list: T[]) => [...list].sort((a, b) => WORST.indexOf(a.verdict) - WORST.indexOf(b.verdict));
 
 /** A promise may name a rule twice. */
@@ -57,7 +57,7 @@ export function PromiseMap({ map, at, navigate }: { map: ProductMap; at: At; nav
         </div>
         <NativeSelect value={at.verdict ?? ""} onChange={(e) => go({ verdict: e.target.value || undefined }, true)} aria-label={t("按结论筛选", "Filter by verdict")}>
           <option value="">{t("全部结论", "Any verdict")}</option>
-          {(["violated", "unproven", "no_evidence", "holds"] as const).map((v) => (
+          {(["violated", "unproven", "no_evidence", "held_before", "holds"] as const).map((v) => (
             <option key={v} value={v}>
               {verdictWords(v, t)}
             </option>
@@ -321,7 +321,7 @@ function RuleTable({ map, fits, onOpen }: { map: ProductMap; fits: (r: Rule) => 
             ),
           },
           { id: "verdict", header: t("结论", "Verdict"), sort: (r) => WORST.indexOf(r.verdict), cell: (r) => <VerdictBadge shown={r.verdict} current={!mark(r.clauses)} /> },
-          { id: "clauses", header: t("成立的子句", "Clauses that hold"), sort: (r) => r.counts.holds / Math.max(1, r.clauses.length), cell: (r) => <span className="tabular-nums">{`${r.counts.holds} / ${r.clauses.length}`}</span> },
+          { id: "clauses", header: t("成立的子句", "Clauses that hold"), sort: (r) => r.counts.holds / Math.max(1, r.clauses.length), cell: (r) => <span className="tabular-nums">{`${r.counts.holds} / ${r.clauses.length}`}{r.counts.held_before > 0 && <span className="text-muted-foreground">{t(`，${r.counts.held_before} 条曾经成立`, `, ${r.counts.held_before} held before`)}</span>}</span> },
           { id: "capability", header: t("能力", "Capability"), sort: (r) => under.get(r.id)?.capability ?? "", cell: (r) => under.get(r.id)?.capability ?? "—" },
           { id: "source", header: t("来源", "Source"), sort: (r) => r.source ?? "", cell: (r) => <span className="text-muted-foreground">{r.source ?? "—"}</span> },
         ]}
@@ -367,7 +367,7 @@ export function ClauseList({ clauses, mark = false }: { clauses: Clause[]; mark?
               </p>
             )}
           </div>
-          {mark && !c.current && c.shown !== "no_evidence" && <span className="text-xs text-warning">{t("别的提交", "other commit")}</span>}
+          {mark && !c.current && (c.shown === "violated" || c.shown === "unproven") && <span className="text-xs text-warning">{t("旧证据", "old evidence")}</span>}
         </li>
       ))}
     </ul>
@@ -437,6 +437,12 @@ function RuleView({ rule, map, at, navigate }: { rule: Rule; map: ProductMap; at
                 <span className="font-mono text-xs">{acceptance.commit.slice(0, 10)}</span>
                 {acceptance.dirty && t("（工作区有改动）", " (with changes)")}
               </p>
+              {acceptance.reasons.length > 0 && (
+                <div className="text-muted-foreground">
+                  <p>{t("不适用于现在：", "Not about what is there now:")}</p>
+                  <Misfits reasons={acceptance.reasons} />
+                </div>
+              )}
               {!acceptance.run_id.startsWith("t-") && (
                 <button type="button" className={`${link} font-mono text-xs break-all`} onClick={() => navigate({ kind: "pipeline", runId: acceptance.run_id })}>
                   {acceptance.run_id}

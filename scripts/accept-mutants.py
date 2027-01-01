@@ -20,6 +20,36 @@ CLI, STORAGE = "crates/cli-ux/src", "crates/storage/src"
 
 # name: (file, right, wrong, bindings, clause)
 MUTANTS = {
+    "closed issues are taken for a finished topic": (
+        f"{CLI}/next.rs",
+        "        match look_at_topic(store, t)? {",
+        "        match look_at_topic(store, t)?.filter(|_| false) {",
+        "topic", "AnswerNothingLeft/nothing",
+    ),
+    "an acceptance of an older commit lets a topic go on": (
+        f"{CLI}/delivery.rs",
+        "Joint::Before { .. } | Joint::Failed { .. } => return Phase::Reverifying,",
+        "Joint::Before { .. } | Joint::Failed { .. } => {}",
+        "coordination", "PlaceDelivery/example[0]",
+    ),
+    "GitHub was not asked, so there is no pull request": (
+        f"{CLI}/delivery.rs",
+        "        if seen.pull.is_none() {",
+        "        if false {",
+        "coordination", "PlaceDelivery/not_asked",
+    ),
+    "a pass of an older commit is shown as holding": (
+        f"{CLI}/product_map.rs",
+        "        ClauseState::Passed if applies => Shown::Holds,",
+        "        ClauseState::Passed if applies || !applies => Shown::Holds,",
+        "map", "ShowClause/held_before",
+    ),
+    "evidence found with other tools applies": (
+        f"{CLI}/check_reuse.rs",
+        "            Ok(Some(true)) => {}",
+        "            Ok(Some(true | false)) => {}",
+        "map", "JudgeEvidence/all",
+    ),
     "an issue joins two open topics": (
         f"{CLI}/topics.rs",
         "open_of(all, issue).filter(|t| t.id != id)",
@@ -213,9 +243,9 @@ MUTANTS = {
         "topic", "CompleteMember/all_hold",
     ),
     "an old joint result lets new work pass": (
-        f"{CLI}/topics.rs",
-        "                    && c.commit.as_deref() == Some(&*head)\n",
-        "",
+        f"{CLI}/check_reuse.rs",
+        "    if record.commit.is_none() || record.commit != head.commit {",
+        "    if record.commit.is_none() {",
         "topic", "CompleteMember/same_commit",
     ),
     "no evidence looks like a pass": (
@@ -225,10 +255,10 @@ MUTANTS = {
         "map", "ShowClause/none",
     ),
     "an old finding looks current": (
-        f"{CLI}/product_map.rs",
-        "    !dirty && !head.dirty && head.commit.as_deref() == Some(commit)",
-        "    let _ = (commit, dirty, head);\n    true",
-        "map", "ShowClause/current",
+        f"{CLI}/check_reuse.rs",
+        "    if record.commit.is_none() || record.commit != head.commit {",
+        "    if record.commit.is_none() {",
+        "map", "JudgeEvidence/all",
     ),
     "missing evidence is left out of the verdict": (
         f"{CLI}/product_map.rs",

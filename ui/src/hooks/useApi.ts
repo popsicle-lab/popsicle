@@ -152,7 +152,13 @@ export interface CheckRecord {
   /** The workflow run that executed it (PDR-025). */
   external?: { url: string; run_id: number; queued_secs: number; run_secs: number };
   detail?: string;
+  /** What its acceptance reports came to (PDR-018). */
+  acceptance?: Partial<Record<"unexercised" | "no_evidence" | "unknown" | "manual" | "blocked" | "skipped", number | null>> | null;
 }
+
+/** Clauses a passed check has no proof of: the project's policy let it through. */
+export const unprovenOf = (c: CheckRecord): number =>
+  (["unexercised", "no_evidence", "unknown", "manual", "blocked", "skipped"] as const).reduce((n, k) => n + (c.acceptance?.[k] ?? 0), 0);
 
 export interface StageStatusInfo {
   name: string;

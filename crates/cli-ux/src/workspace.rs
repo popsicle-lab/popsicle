@@ -2094,6 +2094,33 @@ impl LocalWorkspace {
         let mut closed: Vec<(String, ClosedIssue)> = Vec::new();
         let mut open_items = Vec::new();
         let mut accept: Option<(u64, Acceptance)> = None;
+        let judge = crate::check_reuse::Judge::open(&self.workspace.root, &self.workspace.state);
+        // `of`: an issue, or a topic that was verified after its issues closed.
+        let mut accepted = |of: &str, run_id: &str| {
+            for c in load_evidence(&self.workspace, run_id).checks {
+                if c.check == "accept" && accept.as_ref().is_none_or(|(t, _)| c.finished_at > *t) {
+                    accept = Some((
+                        c.finished_at,
+                        Acceptance {
+                            issue_key: of.to_string(),
+                            run_id: run_id.to_string(),
+                            status: c.status.clone(),
+                            detail: c.detail.clone(),
+                            evidence: c.evidence.as_ref().map(|e| e.path.clone()),
+                            misfits: judge.misfits(run_id, &c),
+                            unproven: c.acceptance.as_ref().map(|a| a.unproven()),
+                            commit: c.commit,
+                        },
+                    ));
+                }
+            }
+        };
+        for topic in crate::topics::list(self)? {
+            let of_product = |m: &storage::topics::Member| issues.iter().any(|i| i.key == m.issue);
+            if topic.members.iter().any(of_product) {
+                accepted(&topic.id, &topic.id);
+            }
+        }
         for issue in &issues {
             let runs = self.read(|db| db.runs_for_issue(&issue.key))?;
             let Some(latest) = runs.iter().max_by(|a, b| a.created_at.cmp(&b.created_at)) else {
@@ -2116,20 +2143,7 @@ impl LocalWorkspace {
                     }
                 }
             }
-            for c in load_evidence(&self.workspace, &latest.run_id).checks {
-                if c.check == "accept" && accept.as_ref().is_none_or(|(t, _)| c.finished_at > *t) {
-                    accept = Some((
-                        c.finished_at,
-                        Acceptance {
-                            issue_key: issue.key.clone(),
-                            run_id: latest.run_id.clone(),
-                            status: c.status.clone(),
-                            detail: c.detail.clone(),
-                            evidence: c.evidence.as_ref().map(|e| e.path.clone()),
-                        },
-                    ));
-                }
-            }
+            accepted(&issue.key, &latest.run_id);
             if is_active {
                 let session = self.session(&latest.run_id)?;
                 let snap = session.snapshot();

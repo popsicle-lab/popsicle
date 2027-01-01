@@ -1,6 +1,7 @@
 import { Loading } from "../../components/Loading";
 import type { Page } from "../../app/router";
 import { useLoad } from "../../hooks/useLoad";
+import { reasonText, type Reason } from "../../lib/reason";
 import { useT } from "../../i18n/t";
 import { formatTime } from "../../lib/time";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
@@ -11,6 +12,7 @@ interface Source {
   commit: string;
   at: string;
   current: boolean;
+  reasons: Reason[];
 }
 
 interface Step {
@@ -90,7 +92,7 @@ export function TracesView({ product, setPage }: { product: string; setPage: (p:
         {s.check}
       </button>{" "}
       · <span className="font-mono">{s.commit.slice(0, 10)}</span> · {formatTime(s.at)}
-      {!s.current && t(" · 不是当前提交", " · another commit")}
+      {!s.current && ` · ${t("旧证据：", "old evidence: ")}${s.reasons.map((r) => reasonText(t, r, r.code)).join(t("；", "; "))}`}
     </span>
   );
   const facts = (title: string, list: string[]) =>

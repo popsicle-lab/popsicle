@@ -271,8 +271,10 @@ are verified on their own first. After the joint acceptance, one document per sk
   reruns the `spec` check before completing it.
 
 - `popsicle product map [<product>]` — what the product promises and what of it is verified (PDR-024): capability → promise → rule → clause, from
-  `intent symbols` and the acceptance records. A clause is `holds`, `violated`, `unproven` (not exercised, left to a person, …) or `no_evidence`;
-  `current: false` means the finding is of another commit or of a changed worktree. Rules no promise names are `unclassified`. What the installed
+  `intent symbols` and the acceptance records. A clause is `holds`, `held_before`, `violated`, `unproven` (not exercised, left to a person, …) or
+  `no_evidence`. What was found (`state`) and whether it is about what is there now (`current`) are two things (PDR-032): evidence applies on the
+  conditions a check result is reused on (same commit, clean then and now, same configuration, environment and report), and a pass that does not
+  apply is `held_before`, not `holds`; `evidence[].acceptance.reasons` says why. Rules no promise names are `unclassified`. What the installed
   intent-lang cannot print (product name and summary, lifecycles) is listed in `missing`. Without a product: a summary of each one
 - `popsicle product traces <product>` — bounded searches and replays that checks reported (PDR-026): scope, limits, shortest counterexample, and what
   the implementation did on the same steps. Bind them as checks that write to `{evidence_dir}`, for example

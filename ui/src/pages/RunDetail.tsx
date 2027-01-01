@@ -12,6 +12,7 @@ import {
   type InboxItem,
   type PipelineStatusFull,
   type StageStatusInfo,
+  unprovenOf,
 } from "../hooks/useApi";
 import { formatTime } from "../lib/time";
 import { MarkdownWithMermaid } from "../components/MarkdownWithMermaid";
@@ -110,6 +111,7 @@ export function RunDetail({ runId, docId, navigate, onApprove }: Props) {
                   <span className="truncate font-mono">{c.command ?? c.detail ?? c.status}</span>
                   <span className="ml-auto shrink-0 tabular-nums">
                     {c.status}
+                    {c.status === "passed" && unprovenOf(c) > 0 && <span className="text-warning">{t(` · 按策略放行，${unprovenOf(c)} 条没证明`, ` · by policy, ${unprovenOf(c)} not proven`)}</span>}
                     {c.reused_from?.length ? ` · ${t("沿用", "reused")}` : ""}
                     {c.external && (
                       <a className="underline" href={c.external.url} target="_blank" rel="noreferrer">

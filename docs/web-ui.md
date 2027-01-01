@@ -62,12 +62,15 @@ tested it. You can search the rules or show only one verdict.
 
 | Verdict | Meaning |
 |---|---|
-| holds | An acceptance run tested it, and it passed |
+| holds | An acceptance run tested what you have checked out, and it passed |
+| held before | It passed, but the evidence is not about what you have checked out |
 | violated | An acceptance run tested it, and it failed |
 | unproven | At least one rule or clause has no result yet, or was left to a person |
-| no evidence | No acceptance run has reported on it |
+| no evidence | No acceptance run has anything on it |
 
-When results are not from the commit you have checked out, the top of the page says for how many requirement files.
+Evidence counts only on the terms a check result is reused on: the same commit, no uncommitted changes, the same check
+configuration, the same tools, and a report that is still there. When something differs, the top of the page says what, and
+so does the evidence next to a rule.
 
 CLI: `popsicle product map orders`
 
@@ -121,7 +124,8 @@ CLI: `popsicle product changes orders`, as Markdown you can paste into a pull re
 
 **Next** lists what can be done now, with the command to run. Everything else says what it waits for: another
 issue, a session that has claimed the stage, a directory in use, an open question, or a run whose directory is on
-another machine.
+another machine. A topic whose issues are all closed is not finished: it goes on here until it is verified, pushed, merged and
+closed. A step that leaves your machine, such as a push, is marked: agree to it first.
 
 A **topic** below it groups issues that are delivered together. They share one worktree and a branch, and the
 acceptance runs once for all of them.
@@ -132,6 +136,9 @@ is verified again. An issue belongs to at most one open topic; its page on **Iss
 
 Topics and the order of issues are stored in the state database. For a team that is the database of the team host, so
 every machine sees the same topics.
+
+Open a topic to see where its delivery is and what comes next. What GitHub says is as old as the time shown next to it;
+**Is it finished?** asks again. If your project does not use pull requests, set `workflow.delivery` to `push` or `local`.
 
 CLI: `popsicle next`, `popsicle topic list`, `popsicle topic add <topic> --issue <KEY>`
 

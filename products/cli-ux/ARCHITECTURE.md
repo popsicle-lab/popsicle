@@ -64,11 +64,12 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/quality.rs` | 按子句判红、判绿、与祖先提交上的结果对比覆盖 | implemented（PDR-022）|
 | `crates/accept/` | popsicle 自己的验收：绑定与装配代码；`scripts/accept.sh` 执行，`scripts/accept-mutants.py` 植入错误 | implemented（PDR-022）|
 | `crates/cli-ux/src/topics.rs` | 议题与依赖（状态库，检查与写入在一个事务里）、唯一的 worktree、合验、按子句退回；旧文件导入一次 | implemented（PDR-023、PDR-030）|
-| `crates/cli-ux/src/next.rs` | `popsicle next`：做这个、等谁、没有剩余工作 | implemented（PDR-023）|
+| `crates/cli-ux/src/next.rs` | `popsicle next`：做这个、等谁、没有剩余工作；成员都完成的议题接着给交付的下一步，不问托管服务 | implemented（PDR-023、PDR-032）|
+| `crates/cli-ux/src/delivery.rs` | 交付走到哪一步、原因与下一步（`next`、`wrapup`、议题共用）；托管服务上次的回答存本机 `deliveries.json` | implemented（PDR-032）|
 | `crates/cli-ux/src/topic_cli.rs` | `topic`、`issue depend`、`next`、`worktree` 命令与 `/v1/topics` 等端点的共同实现 | implemented（PDR-023）|
 | `crates/storage/src/worktrees.rs` | popsicle 建的 worktree 与唯一写入者（登记库格式 4） | implemented（PDR-023）|
 | `crates/storage/src/topics.rs` | 议题、成员与 issue 先后的行类型；表在 `sqlite.rs`，操作在 `ops.rs` | implemented（PDR-030）|
-| `crates/cli-ux/src/product_map.rs` | 产品地图：`intent symbols` 与验收记录合成能力、承诺、规则、子句证据与生命周期 | implemented（PDR-024）|
+| `crates/cli-ux/src/product_map.rs` | 产品地图：`intent symbols` 与验收记录合成能力、承诺、规则、子句证据与生命周期；结论与证据是否适用分开 | implemented（PDR-024、PDR-032）|
 | `crates/cli-ux/src/spec_changes.rs` `groups` | 规格变更按影响分组，文字与网页共用 | implemented（PDR-024）|
 | `ui/src/pages/specs/` | 规格：产品表与搜索、目录与证据、决策记录、任务、源码、状态、推演、规格变更 | implemented（PDR-024、PDR-026、PDR-031）|
 | `ui/src/pages/{Topics,Packs}.tsx` | 议题与下一步、技能包 | implemented（PDR-024）|
@@ -85,7 +86,7 @@ cli-ux (bin: popsicle)
 | `.github/workflows/delegate.yml` | 本仓库的委托工作流 | implemented（PDR-025）|
 | `crates/cli-ux/src/decisions.rs` | 待答问题与决定（状态目录文件，随团队同步）；未决定时挡住关联的 issue | implemented（PDR-026）|
 | `crates/cli-ux/src/events.rs` | `popsicle events`：事实第一次被看到，本机递增序号 | implemented（PDR-026）|
-| `crates/cli-ux/src/wrapup.rs` | `popsicle wrapup`：收尾核对与独立复查 | implemented（PDR-026）|
+| `crates/cli-ux/src/wrapup.rs` | `popsicle wrapup`：收尾核对与独立复查；`gather` 收集一次交付的全部事实 | implemented（PDR-026、PDR-032）|
 | `crates/cli-ux/src/traces.rs` | 推演与回放工件：判定、按产品汇总，不并入子句证据 | implemented（PDR-026）|
 | `crates/cli-ux/src/coordination_cli.rs` | `decision`、`events`、`wrapup` 命令 | implemented（PDR-026）|
 | `ui/src/pages/Decisions.tsx` | 决定 | implemented（PDR-026）|
@@ -97,7 +98,7 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/cache.rs` | `popsicle cache`：本机存储与清理 | implemented（PDR-029）|
 | `crates/cli-ux/src/reason.rs` | 等待原因的代码与参数，网页按语言显示 | implemented（PDR-029）|
 | `ui/src/pages/Metrics.tsx` | 度量与技能包对照 | implemented（PDR-027）|
-| `crates/cli-ux/src/check_reuse.rs` · `crates/cli-ux/src/gate.rs` `eval_check` | 门禁结果按提交复用：检查指纹、`scope` 单位、在全部 `runs/*.evidence.json` 里找可沿用的结果、按状态目录定位证据；执行前后核对 `HEAD` 与工作区；`environment` 输出或执行机器相同才沿用 | implemented（PDR-015、PDR-017）|
+| `crates/cli-ux/src/check_reuse.rs` · `crates/cli-ux/src/gate.rs` `eval_check` | 门禁结果按提交复用：检查指纹、`scope` 单位、在全部 `runs/*.evidence.json` 里找可沿用的结果、按状态目录定位证据；执行前后核对 `HEAD` 与工作区；`environment` 输出或执行机器相同才沿用；`misfits` / `Judge` 用同样的条件判断一份旧证据适不适用于现在 | implemented（PDR-015、PDR-017、PDR-032）|
 | `crates/storage/src/machines.rs` | 机器登记库 `$POPSICLE_HOME/machines.db`：身份、资源观察、管理状态、项目关联；`refusals` 是唯一的可用判定 | implemented（ADR-044）|
 | `crates/cli-ux/src/machine.rs` | `popsicle machine …` 与 `/v1/machines` 的共同实现、JSON 与文字展示 | implemented（ADR-044）|
 | `intent-coder/pipelines/*.pipeline.yaml` | 域前缀 canonical pipeline 定义 | cutover-done（ADR-029）|

@@ -1,18 +1,20 @@
 import type { Counts, Shown } from "../lib/productMap";
 import { useT } from "../i18n/t";
-import { Check, CircleDashed, CircleHelp, X } from "lucide-react";
+import { reasonText, type Reason } from "../lib/reason";
+import { Check, CircleDashed, CircleHelp, History, X } from "lucide-react";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 
 const LOOK: Record<Shown, { zh: string; en: string; tone: BadgeVariant; color: string }> = {
   holds: { zh: "成立", en: "holds", tone: "success", color: "var(--success-fill)" },
+  held_before: { zh: "曾经成立", en: "held before", tone: "neutral", color: "var(--muted-foreground)" },
   violated: { zh: "违反", en: "violated", tone: "danger", color: "var(--destructive)" },
   unproven: { zh: "未证明", en: "unproven", tone: "warning", color: "var(--warning-fill)" },
   no_evidence: { zh: "没有证据", en: "no evidence", tone: "neutral", color: "var(--input)" },
 };
-const ORDER: Shown[] = ["violated", "holds", "unproven", "no_evidence"];
+const ORDER: Shown[] = ["violated", "holds", "held_before", "unproven", "no_evidence"];
 
-const ICON = { holds: Check, violated: X, unproven: CircleHelp, no_evidence: CircleDashed };
-const ICON_LOOK: Record<Shown, string> = { holds: "text-success", violated: "text-destructive", unproven: "text-warning", no_evidence: "text-muted-foreground" };
+const ICON = { holds: Check, held_before: History, violated: X, unproven: CircleHelp, no_evidence: CircleDashed };
+const ICON_LOOK: Record<Shown, string> = { holds: "text-success", held_before: "text-muted-foreground", violated: "text-destructive", unproven: "text-warning", no_evidence: "text-muted-foreground" };
 
 export function verdictWords(shown: Shown, t: (zh: string, en: string) => string) {
   return t(LOOK[shown].zh, LOOK[shown].en);
@@ -40,12 +42,25 @@ export function VerdictBadge({ shown, current = true }: { shown: Shown | null; c
   const t = useT();
   if (!shown) return <Badge variant="neutral">{t("没有规则", "no rules")}</Badge>;
   const look = LOOK[shown];
-  const old = shown !== "no_evidence" && !current;
+  // "Held before" says it already.
+  const old = (shown === "violated" || shown === "unproven") && !current;
   return (
-    <Badge variant={look.tone} className={old ? "border-dashed border-current/40" : undefined} title={old ? t("结论来自别的提交", "found on another commit") : undefined}>
+    <Badge variant={look.tone} className={old ? "border-dashed border-current/40" : undefined} title={old || shown === "held_before" ? t("证据不适用于现在的提交", "the evidence is not about what is there now") : undefined}>
       {t(look.zh, look.en)}
-      {old && t(" · 非当前提交", " · other commit")}
+      {old && t(" · 旧证据", " · old evidence")}
     </Badge>
+  );
+}
+
+/** Why evidence is not about what is there now. */
+export function Misfits({ reasons }: { reasons: Reason[] }) {
+  const t = useT();
+  return (
+    <ul className="list-disc pl-4 text-xs">
+      {reasons.map((r) => (
+        <li key={r.code}>{reasonText(t, r, r.code)}</li>
+      ))}
+    </ul>
   );
 }
 

@@ -1,5 +1,7 @@
+import type { Reason } from "./reason";
+
 /** `GET /v1/products/{id}/map` and `/v1/views/products` (PDR-024). */
-export type Shown = "holds" | "violated" | "unproven" | "no_evidence";
+export type Shown = "holds" | "held_before" | "violated" | "unproven" | "no_evidence";
 
 export type Counts = Record<Shown, number>;
 
@@ -80,7 +82,9 @@ export interface Acceptance {
   commit: string;
   dirty: boolean;
   at: string;
+  /** Whether it is about what is there now, and why not. */
   current: boolean;
+  reasons: Reason[];
 }
 
 export interface ProductMap {

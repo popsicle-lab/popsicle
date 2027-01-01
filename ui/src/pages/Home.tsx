@@ -13,7 +13,8 @@ import { lastAnswer } from "../lib/api";
 import { needsSomebody, standingWords, type Job, type Machine } from "../lib/machines";
 import { formatTime, minutesSince } from "../lib/time";
 import { useWork, who, type SessionView, type WorkView } from "../lib/work";
-import { Badge } from "@/components/ui/badge";
+import { reasonText } from "../lib/reason";
+import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 interface Props {
@@ -258,15 +259,23 @@ function LastAcceptance({ work, navigate }: { work: WorkView; navigate: Navigate
   const t = useT();
   const a = work.acceptance;
   if (!a) return null;
-  const good = a.status === "passed";
+  const passed = a.status === "passed";
+  const old = a.misfits.length > 0;
+  const [look, words] = ((): [BadgeVariant, string] => {
+    if (!passed) return ["danger", old ? t("上次没过", "did not pass then") : t("没过", "not passed")];
+    if (old) return ["neutral", t("曾经通过", "passed before")];
+    return a.unproven ? ["warning", t("按策略放行", "let through by policy")] : ["success", t("通过", "passed")];
+  })();
   return (
     <section>
       <h2 className="section-title">{t("最近一次验收", "Last acceptance")}</h2>
-      <button type="button" className="card row-interactive block w-full space-y-1 p-3.5 text-left text-sm" onClick={() => navigate({ kind: "pipeline", runId: a.run_id })}>
+      <button type="button" className="card row-interactive block w-full space-y-1 p-3.5 text-left text-sm" onClick={() => navigate(a.run_id === a.issue_key ? { kind: "topics", topic: a.run_id } : { kind: "pipeline", runId: a.run_id })}>
         <span className="flex items-center gap-2">
           <span className="flex-1 font-mono text-xs">{a.issue_key}</span>
-          <Badge variant={good ? "success" : "danger"}>{good ? t("通过", "passed") : t("没过", "not passed")}</Badge>
+          <Badge variant={look}>{words}</Badge>
         </span>
+        {old && <span className="block text-xs text-muted-foreground">{t("不适用于现在：", "Not about what is there now: ")}{a.misfits.map((m) => reasonText(t, m, m.code)).join(t("；", "; "))}</span>}
+        {passed && !!a.unproven && <span className="block text-xs text-warning">{t(`${a.unproven} 条子句没有证明`, `${a.unproven} clause(s) not proven`)}</span>}
         <span className="line-clamp-3 text-xs text-muted-foreground">{a.detail}</span>
       </button>
     </section>

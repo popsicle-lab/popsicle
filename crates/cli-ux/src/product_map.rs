@@ -21,11 +21,12 @@ use crate::workspace_readers::{scan_product_tasks, TaskNode};
 
 const SYMBOLS: &str = "intent.symbols";
 
-/// How a clause, a rule or a promise is shown.
+/// How a clause, a rule or a promise is shown. What was found and whether it
+/// is about what is there now are two things: a clause keeps its `state`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Shown {
-    /// No acceptance ever reported it: neither passed nor failed.
+    /// No acceptance has anything on it: neither passed nor failed.
     NoEvidence,
     Holds,
     /// Passed, but the evidence is not about what is there now.
@@ -50,12 +51,16 @@ pub fn show(found: Option<&Found>) -> (Shown, bool) {
     let Some(found) = found else {
         return (Shown::NoEvidence, false);
     };
+    let applies = found.misfits.is_empty();
     let shown = match found.state {
-        ClauseState::Passed => Shown::Holds,
+        // The report names it only to say that it has nothing on it.
+        ClauseState::NoEvidence => return (Shown::NoEvidence, false),
+        ClauseState::Passed if applies => Shown::Holds,
+        ClauseState::Passed => Shown::HeldBefore,
         ClauseState::Failed => Shown::Violated,
         _ => Shown::Unproven,
     };
-    (shown, found.misfits.is_empty())
+    (shown, applies)
 }
 
 /// `cli-ux/map#SummarizeRules`: the verdict over several clauses; `None` over
@@ -67,6 +72,8 @@ pub fn summarize(counts: &BTreeMap<Shown, u32>) -> Option<Shown> {
         0 => None,
         _ if of(Shown::Violated) > 0 => Some(Shown::Violated),
         n if of(Shown::Holds) == n => Some(Shown::Holds),
+        n if of(Shown::Holds) + of(Shown::HeldBefore) == n => Some(Shown::HeldBefore),
+        n if of(Shown::NoEvidence) == n => Some(Shown::NoEvidence),
         _ => Some(Shown::Unproven),
     }
 }
@@ -643,12 +650,16 @@ fn map_text(m: &Value) -> String {
     let old: Vec<String> = items(m, "evidence")
         .filter(|e| e["acceptance"].is_object() && e["acceptance"]["current"] != true)
         .map(|e| {
-            let commit = text(&e["acceptance"]["commit"]);
-            format!("{} ({})", text(&e["file"]), &commit[..commit.len().min(10)])
+            let why: Vec<String> = items(&e["acceptance"], "why").map(text).collect();
+            format!("  {}: {}", text(&e["file"]), why.join("; "))
         })
         .collect();
     if !old.is_empty() {
-        let _ = writeln!(out, "\nverified on another commit: {}", old.join(", "));
+        let _ = writeln!(
+            out,
+            "\nevidence that is not about what is there now:\n{}",
+            old.join("\n")
+        );
     }
     out
 }

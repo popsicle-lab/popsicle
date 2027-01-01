@@ -11,6 +11,7 @@ import { CountsBar, VerdictBadge } from "../../components/Verdict";
 import type { ProductHealthReport, TaskNode } from "../../hooks/useApi";
 import { useLoad } from "../../hooks/useLoad";
 import { useT } from "../../i18n/t";
+import { reasonText } from "../../lib/reason";
 import type { ProductMap, ProductSummary } from "../../lib/productMap";
 import { useDark } from "../../lib/theme";
 import { LifecycleView } from "./LifecycleView";
@@ -91,7 +92,7 @@ export function Products({ page, navigate }: { page: At; navigate: Navigate }) {
 function All({ at, navigate }: { at: At; navigate: Navigate }) {
   const t = useT();
   const { data, error } = useLoad<{ products: ProductSummary[] }>("/v1/views/products");
-  const order = ["violated", "unproven", "no_evidence", "holds"];
+  const order = ["violated", "unproven", "no_evidence", "held_before", "holds"];
   return (
     <div className="page space-y-5">
       <h1 className="page-title">{t("产品与规格", "Products and specs")}</h1>
@@ -164,7 +165,10 @@ function Product({ at, product, navigate }: { at: At; product: string; navigate:
     { id: "traces", label: t("推演", "Traces") },
     { id: "changes", label: t("规格变更", "Changes") },
   ];
-  const old = map?.evidence.filter((e) => e.acceptance && !e.acceptance.current).length ?? 0;
+  const stale = map?.evidence.flatMap((e) => (e.acceptance && !e.acceptance.current ? [e.acceptance] : [])) ?? [];
+  const old = stale.length;
+  // The same few reasons for most files: each once.
+  const why = [...new Set(stale.flatMap((a) => a.reasons).map((r) => reasonText(t, r, r.code)))];
   const never = map?.evidence.filter((e) => !e.acceptance).length ?? 0;
   const mapped = tab === "map" || tab === "states";
   return (
@@ -185,7 +189,7 @@ function Product({ at, product, navigate }: { at: At; product: string; navigate:
         {map?.summary && <p className="max-w-[78ch] text-sm text-muted-foreground">{map.summary}</p>}
         {map && (old > 0 || never > 0 || map.head.dirty) && (
           <p className="text-xs text-muted-foreground">
-            {old > 0 && t(`${old} 个需求文件的结论来自别的提交，不代表当前的 ${map.head.commit?.slice(0, 7)}。`, `${old} file(s) were verified on another commit than the current ${map.head.commit?.slice(0, 7)}. `)}
+            {old > 0 && t(`${old} 个需求文件的证据不适用于现在的 ${map.head.commit?.slice(0, 7)}：${why.slice(0, 3).join("；")}。通过的显示为“曾经成立”，重新验收后才算成立。`, `The evidence of ${old} file(s) is not about the current ${map.head.commit?.slice(0, 7)}: ${why.slice(0, 3).join("; ")}. What passed is shown as “held before” until it is verified again. `)}
             {never > 0 && t(`${never} 个从未验收。`, `${never} were never verified. `)}
             {map.head.dirty && t("工作区有没提交的改动。", "The checkout has changes that are not committed.")}
           </p>

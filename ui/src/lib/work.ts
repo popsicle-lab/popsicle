@@ -1,5 +1,6 @@
 import type { BoardColumn, IssueInfo } from "../hooks/useApi";
 import { useLoad } from "../hooks/useLoad";
+import type { Reason } from "./reason";
 
 /** `GET /v1/views/sessions`. */
 export interface ActiveRun {
@@ -30,7 +31,17 @@ export interface WorkView {
   sessions: SessionView[];
   active_runs: ActiveRun[];
   recently_closed: { key: string; title: string; conclusion?: string | null }[];
-  acceptance: { issue_key: string; run_id: string; status: string; detail: string } | null;
+  acceptance: {
+    issue_key: string;
+    run_id: string;
+    status: string;
+    detail: string;
+    commit: string | null;
+    /** Why it is not about what is there now. */
+    misfits: Reason[];
+    /** Let through by the project's policy, not proven. */
+    unproven: number | null;
+  } | null;
 }
 
 export const useWork = () => useLoad<WorkView>("/v1/views/sessions");
