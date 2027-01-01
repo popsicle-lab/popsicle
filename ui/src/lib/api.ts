@@ -205,8 +205,6 @@ export async function invoke<T = any>(cmd: string, a: any = {}): Promise<T> {
         return call("GET", "/v1/views/workspace");
       case "list_issues":
         return (await call<{ issues: unknown[] }>("GET", "/v1/views/issues")).issues;
-      case "get_issue":
-        return call("GET", `/v1/views/issues/${seg(a.key)}`);
       case "create_issue": {
         const created = await call<Json>("POST", "/v1/issues", {
           type: a.issueType,
@@ -232,8 +230,6 @@ export async function invoke<T = any>(cmd: string, a: any = {}): Promise<T> {
         return call("GET", `/v1/docs/${seg(a.docId)}/content`);
       case "get_pipeline_status":
         return call("GET", `/v1/views/runs/${seg(a.runId)}`);
-      case "get_telemetry_run_detail":
-        return call("GET", `/v1/telemetry/runs/${seg(a.runId)}`);
       case "complete_stage": {
         const res = await call<Json>(
           "POST",
@@ -248,10 +244,6 @@ export async function invoke<T = any>(cmd: string, a: any = {}): Promise<T> {
         return (await call<{ products: string[] }>("GET", "/v1/products")).products;
       case "scan_product_task_graph":
         return call("GET", `/v1/graph/tasks${q({ product: a.product })}`);
-      case "read_task_content":
-        return call("GET", `/v1/files/task${q({ id: a.taskId, product: a.product })}`);
-      case "read_intent_file_cmd":
-        return call("GET", `/v1/files/intent${q({ product: a.product, file: a.file })}`);
       case "get_issue_guidance":
         return call("GET", `/v1/issues/${seg(a.issueKey)}/guidance`);
       case "get_create_issue_form_options":

@@ -87,6 +87,8 @@ export interface IssueTaskLink {
   source: string;
 }
 
+export type BoardColumn = "ready" | "waiting" | "under_way" | "awaiting_joint" | "needs_person" | "done";
+
 export interface IssueInfo {
   key: string;
   title: string;
@@ -100,6 +102,9 @@ export interface IssueInfo {
   /** The open topic it belongs to. */
   topic: { id: string; title: string } | null;
   depends_on: string[];
+  /** Where it is on the board; only in the list of all. */
+  column?: BoardColumn;
+  waits_for?: string[];
   active_run_id: string | null;
   run_ids: string[];
 }
@@ -405,10 +410,6 @@ export async function listIssues(): Promise<IssueInfo[]> {
   return invoke("list_issues");
 }
 
-export async function getIssue(key: string): Promise<IssueInfo> {
-  return invoke("get_issue", { key });
-}
-
 export async function createIssue(params: {
   issueType: string;
   title: string;
@@ -457,12 +458,6 @@ export async function getPipelineStatus(
   runId: string
 ): Promise<PipelineStatusFull> {
   return invoke("get_pipeline_status", { runId });
-}
-
-export async function getTelemetryRunDetail(
-  runId: string
-): Promise<TelemetryRunDetail> {
-  return invoke("get_telemetry_run_detail", { runId });
 }
 
 export async function completeStage(
@@ -524,20 +519,6 @@ export async function scanProductTaskGraph(
   product: string
 ): Promise<TaskGraph> {
   return invoke("scan_product_task_graph", { product });
-}
-
-export async function readTaskContent(
-  taskId: string,
-  product?: string
-): Promise<TaskFull> {
-  return invoke("read_task_content", { taskId, product });
-}
-
-export async function readIntentFile(
-  product: string,
-  file: string
-): Promise<IntentFileFull> {
-  return invoke("read_intent_file_cmd", { product, file });
 }
 
 export async function getIssueGuidance(

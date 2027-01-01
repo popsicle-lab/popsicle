@@ -481,7 +481,7 @@ pub fn place(i: &mut IssueFacts) -> Outcome {
     let (w, key) = with_facts(i)?;
     let placed = cli_ux::board::place(&w.store)?;
     assert_eq!(placed.len(), w.store.list_issues()?.len());
-    i.column = placed[&key];
+    i.column = placed[&key].column;
     Ok(())
 }
 
@@ -595,8 +595,12 @@ mod tests {
         let (w, key) = with_facts(&facts).expect("world");
         let placed = cli_ux::board::place(&w.store).expect("placed");
         for item in w.store.inbox().expect("inbox") {
-            assert_eq!(placed[&item.issue_key], Column::NeedsPerson, "{item:?}");
+            assert_eq!(
+                placed[&item.issue_key].column,
+                Column::NeedsPerson,
+                "{item:?}"
+            );
         }
-        assert_eq!(placed[&key], Column::NeedsPerson);
+        assert_eq!(placed[&key].column, Column::NeedsPerson);
     }
 }

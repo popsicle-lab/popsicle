@@ -186,7 +186,6 @@
   .card {
     @apply rounded-lg border bg-card;
   }
-  .card-interactive,
   .row-interactive {
     @apply transition-colors hover:bg-muted;
   }

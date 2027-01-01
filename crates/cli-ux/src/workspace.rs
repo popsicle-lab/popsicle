@@ -2938,7 +2938,8 @@ impl LocalWorkspace {
                 }
             }
             let live = self.read(|db| db.live_claim(&run_id, &def.name, &now))?;
-            if live.is_none() {
+            // One that waits for the joint acceptance has nothing to claim it for.
+            if live.is_none() && self.waiting_topic(&run_id)?.is_none() {
                 if let Some(expired) = self.read(|db| db.expired_claim(&run_id, &def.name, &now))? {
                     out.push(item(
                         "claim_expired",

@@ -8,7 +8,17 @@ export type Page =
   | { kind: "home" }
   | { kind: "runs" }
   | { kind: "pipeline"; runId: string; docId?: string }
-  | { kind: "issues"; selectedKey?: string }
+  | {
+      kind: "issues";
+      selectedKey?: string;
+      view?: "board";
+      group?: string;
+      sort?: string;
+      state?: string;
+      find?: string;
+      type?: string;
+      product?: string;
+    }
   | { kind: "issue"; issueKey: string }
   | { kind: "document"; docId: string }
   | {
@@ -52,7 +62,7 @@ export function pathFor(p: Page): string {
     case "pipeline":
       return `/runs/${enc(p.runId)}${p.docId ? `?doc=${enc(p.docId)}` : ""}`;
     case "issues":
-      return p.selectedKey ? `/issues/${enc(p.selectedKey)}` : "/issues";
+      return `/issues${p.selectedKey ? `/${enc(p.selectedKey)}` : ""}${query({ view: p.view, group: p.group, sort: p.sort, state: p.state, find: p.find, type: p.type, product: p.product })}`;
     case "issue":
       return `/issues/${enc(p.issueKey)}`;
     case "document":
@@ -93,7 +103,17 @@ export function parsePath(pathname: string, search: string): Page {
     case "runs":
       return b ? { kind: "pipeline", runId: b, docId: q.get("doc") ?? undefined } : { kind: "runs" };
     case "issues":
-      return b ? { kind: "issues", selectedKey: b } : { kind: "issues" };
+      return {
+        kind: "issues",
+        selectedKey: b,
+        view: q.get("view") === "board" ? "board" : undefined,
+        group: said("group"),
+        sort: said("sort"),
+        state: said("state"),
+        find: said("find"),
+        type: said("type"),
+        product: said("product"),
+      };
     case "docs":
       return b ? { kind: "document", docId: b } : { kind: "home" };
     case "specs":

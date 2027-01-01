@@ -11,7 +11,7 @@ import { ThemeMenu } from "./app/ThemeMenu";
 import { Kbd } from "@/components/ui/kbd";
 import { Home } from "./pages/Home";
 import { Runs } from "./pages/Runs";
-import { Issues } from "./pages/Issues";
+import { Issues } from "./pages/issues/Issues";
 import { Topics } from "./pages/Topics";
 import { Broken } from "./components/Broken";
 import { Loading, Updating } from "./components/Loading";
@@ -254,9 +254,9 @@ function PageView({
     case "pipeline":
       return <RunDetail runId={page.runId} docId={page.docId} navigate={navigate} onApprove={onApprove} />;
     case "issues":
-      return <Issues selectedKey={page.selectedKey} navigate={navigate} onCreateIssue={onCreateIssue} />;
+      return <Issues page={page} navigate={navigate} onCreateIssue={onCreateIssue} />;
     case "issue":
-      return <Issues selectedKey={page.issueKey} navigate={navigate} onCreateIssue={onCreateIssue} />;
+      return <Issues page={{ kind: "issues", selectedKey: page.issueKey }} navigate={navigate} onCreateIssue={onCreateIssue} />;
     case "document":
       return <DocumentView docId={page.docId} />;
     case "products":
