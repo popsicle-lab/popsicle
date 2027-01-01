@@ -149,8 +149,8 @@ checks:
   accept-red: {skip: "还没有验收绑定"}
 ```
 
-`accept-red` 用在第一个阶段 `red`：先证明新测试在修复之前确实会失败。它要读 intent-lang 的验收报告，
-项目还没有这类报告时，先写明理由跳过。
+`accept-red` 用在第一个阶段 `red`：先证明新测试在修复之前确实会失败。它读 intent-lang 的验收报告，需要 intent-lang 0.7.0 或更新版本：
+新版能分清是真的看到行为不对，还是测试自己没跑成，只有前者才算。项目还没有这类报告时，先写明理由跳过。
 
 `pipeline next` 列出当前阶段的指南、模板和检查项，`pipeline stage complete` 实际运行检查。用到的检查项如果没绑定，阶段就无法完成。
 规约校验、验收报告和显式注明跳过原因的写法见[检查项配置](intent-coder/guides/commands.md#named-checks-gates)。
@@ -163,7 +163,7 @@ checks:
 ### 跨会话协作
 
 - **先看下一步做什么。** `popsicle next` 给出现在能做的工单；做不了的，会写明在等什么。
-- **几张工单一起交付。** 建一个[议题](intent-coder/guides/commands.md#topic-dependencies-and-nextpdr-023)，它们共用一个 worktree、一条分支，最后只验收一次。议题没关闭之前，随时可以用 `popsicle topic add` 追加工单。
+- **几张工单一起交付。** 建一个[议题](intent-coder/guides/commands.md#topic-dependencies-and-nextpdr-023)，它们共用一个 worktree、一条分支，最后只验收一次。议题没关闭之前，随时可以用 `popsicle topic add` 追加工单。`popsicle next` 会一直跟到议题验收、推送并合并为止。
 - **该人定的留给人。** 编程助手用 `popsicle decision ask` 提问，受影响的工单会一直等到有人回答。
 - **确认真的做完了。** `popsicle wrapup <key>` 核对有没有没推送的提交、没回答的问题，以及 PR 是否已合并。
 - **接手别人的工作。** 用 `popsicle run note` 留下进展，下一位用 `popsicle context` 查看正在做什么、最近的结论和遗留问题。
