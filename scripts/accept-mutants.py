@@ -142,11 +142,17 @@ MUTANTS = {
         "    if false {",
         "topic", "StartInTopic/shared",
     ),
-    "a new member is not written down": (
+    "an issue that joins is not counted": (
+        f"{CLI}/topics.rs",
+        "            topic.members.push(Member {",
+        "            topic.members.clone().push(Member {",
+        "topic", "JoinTopic/counted",
+    ),
+    "a topic keeps only its first member": (
         f"{STORAGE}/sqlite.rs",
         "        for (n, m) in t.members.iter().enumerate() {",
         "        for (n, m) in t.members.iter().enumerate().take(1) {",
-        "topic", "JoinTopic/counted",
+        "topic", "VerifyTopic/complete",
     ),
     "an old answer of the host is used": (
         f"{STORAGE}/remote/held.rs",

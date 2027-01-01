@@ -5,7 +5,7 @@ use cli_ux::metrics::{self, Pack, RunFacts};
 use cli_ux::problem::{self, Private};
 use serde_json::json;
 
-use crate::{some_of, Dir, Outcome, Rejected};
+use crate::{served, some_of, Dir, Outcome, Rejected};
 
 #[derive(Debug, Clone)]
 pub struct Tally {
@@ -88,7 +88,7 @@ pub fn group(p: &mut RunPair) -> Outcome {
     let kinds = metrics::packs(&runs);
     let groups = kinds[0]["versions"].as_array().expect("versions");
     let counted: u64 = groups.iter().filter_map(|g| g["runs"].as_u64()).sum();
-    assert_eq!(counted, 2, "no run is left out: {groups:?}");
+    served(counted == 2, format!("a run is left out: {groups:?}"))?;
     p.together = groups.len() == 1;
     Ok(())
 }
@@ -251,12 +251,12 @@ pub fn prepare(p: &mut Problem) -> Outcome {
     let out = dir.0.join("out");
     problem::write(&private, &[("log.txt", log)], &out)?;
     let written = std::fs::read_to_string(out.join("log.txt")).expect("written");
-    assert!(written.contains("the check failed"));
     let left = |text: &String| written.contains(text.as_str());
     let leaked = (0..secrets).map(secret).filter(left).count()
         + (0..personal).map(person).filter(left).count();
     p.leaked = leaked as i64;
-    p.written = true;
+    // With what it is about.
+    p.written = written.contains("the check failed");
     Ok(())
 }
 

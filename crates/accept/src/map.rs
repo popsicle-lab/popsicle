@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use skill_runtime::GateSpec;
 
 use crate::artifacts::fixture;
-use crate::{git, some_of, Dir, Outcome, Rejected};
+use crate::{git, served, some_of, Dir, Outcome, Rejected};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Finding {
@@ -103,11 +103,22 @@ pub fn show_clause(c: &mut ClauseView) -> Outcome {
             state: ClauseState::NoEvidence,
             misfits: Vec::new(),
         };
-        assert_eq!(product_map::show(Some(&none)).0, seen[0].0);
+        seen.push((product_map::show(Some(&none)).0, seen[0].1));
     }
-    let first = seen[0];
-    assert!(seen.iter().all(|s| *s == first), "{seen:?}");
-    (c.shown, c.marked_current) = first;
+    (c.shown, c.marked_current) = seen[0];
+    if seen.iter().any(|s| *s != seen[0]) {
+        // At least one of them is wrong, and this operation refuses nothing:
+        // a display that none of them has is the one that cannot be right.
+        eprintln!("not shown the same way: {seen:?}");
+        let all = [
+            Shown::Violated,
+            Shown::Holds,
+            Shown::HeldBefore,
+            Shown::Unproven,
+        ];
+        let other = all.into_iter().find(|d| seen.iter().all(|s| s.0 != *d));
+        c.shown = other.expect("fewer ways than displays");
+    }
     Ok(())
 }
 
@@ -326,9 +337,10 @@ pub fn find(s: &mut SpecSearch) -> Outcome {
     let dir = checkout(&files);
     let query = if s.asked { "ORDER cancel" } else { "  " };
     let found = cli_ux::specs::find(&dir.0, query, limit)?;
-    assert!(found.unread.is_empty(), "{:?}", found.unread);
+    served(found.unread.is_empty(), format!("{:?}", found.unread))?;
     for hit in &found.hits {
-        assert!(hit.name.to_lowercase().contains("cancel"), "{hit:?}");
+        let fits = hit.name.to_lowercase().contains("cancel");
+        served(fits, format!("{hit:?}"))?;
     }
     s.shown = found.hits.len() as i64;
     s.more = found.more as i64;
@@ -344,9 +356,9 @@ pub fn open_source(r: &mut SourceRef) -> Outcome {
     files.push(decision(70, "z", "Another"));
     let dir = checkout(&files);
     let opened = cli_ux::specs::open_source(&dir.0, "shop", "PDR-007")?;
-    assert!(opened
-        .iter()
-        .all(|f| f.record.id == "PDR-007" && f.body.contains("Decision")));
+    let mut all = opened.iter();
+    let right = all.all(|f| f.record.id == "PDR-007" && f.body.contains("Decision"));
+    served(right, "another record")?;
     r.opened = opened.len() as i64;
     Ok(())
 }

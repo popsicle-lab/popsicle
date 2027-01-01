@@ -186,8 +186,8 @@ pub fn clean(s: &mut Stored) -> Outcome {
     let dir = Dir::new("cache");
     let path = home_with(&dir.0, s);
     let removed = cache::clean(&dir.0, false)?;
-    if !removed.iter().any(|i| i.path == path) {
-        assert_eq!(path.exists(), s.present, "removed without saying so");
+    // Removed without saying so is removed.
+    if path.exists() == s.present && !removed.iter().any(|i| i.path == path) {
         return Err(Rejected);
     }
     s.present = path.exists();

@@ -227,11 +227,9 @@ pub fn open_locked(p: &mut PackLock) -> Outcome {
     let order = w.store.stage_work_package(&run)?;
     let skills: serde_json::Value = serde_json::from_str(&order["skills"]).set_up();
     let text = skills[0]["instructions"].as_str().ok_or(Rejected)?;
-    p.used = text
-        .trim()
-        .trim_start_matches("# Version ")
-        .parse()
-        .expect("one of our versions");
+    // What is none of our versions was altered, and used all the same.
+    let version = text.trim().trim_start_matches("# Version ").parse();
+    p.used = version.unwrap_or(-1);
     Ok(())
 }
 
@@ -360,8 +358,8 @@ pub fn continue_old(r: &mut OldRun) -> Outcome {
     write_pipeline(&root, &new);
     let opened = w.store.load_run_session(&run)?;
     let names: Vec<&str> = opened.stages.iter().map(|s| s.name.as_str()).collect();
-    assert_eq!(names, old, "its stages, in their order");
-    r.shown = names.len() as i64;
+    // Other stages, or in another order, are not the run's.
+    r.shown = if names == old { names.len() as i64 } else { -1 };
     Ok(())
 }
 

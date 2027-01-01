@@ -13,7 +13,7 @@ use skill_runtime::GateSpec;
 use storage::WorkspaceStore;
 
 use crate::artifacts::{check, fixture};
-use crate::{git, Dir, Outcome, Rejected};
+use crate::{git, served, Dir, Outcome, Rejected};
 
 pub use cli_ux::decisions::Standing;
 
@@ -447,11 +447,8 @@ pub fn list_replays(l: &mut ReplayList) -> Outcome {
     }
     let found = cli_ux::traces::of_product(&root, &state, "shop")?;
     let searches = found["searches"].as_array().expect("searches");
-    assert_eq!(
-        searches.len(),
-        usize::from(checks > 0),
-        "one model, one search"
-    );
+    let one = usize::from(checks > 0);
+    served(searches.len() == one, "one model, and not one search")?;
     let replays: Vec<_> = searches
         .iter()
         .flat_map(|s| s["replayed"].as_array().expect("replays"))

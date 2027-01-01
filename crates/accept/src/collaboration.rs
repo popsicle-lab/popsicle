@@ -173,17 +173,19 @@ fn command(c: &mut TeamCommand, reachable: bool, same_schema: bool) -> Outcome {
     let made = LocalWorkspace::open_at(root)
         .and_then(|mut store| store.create_issue("bug", "t", "demo", None, "low", "", &[], &[]));
     c.wrote_local_state = ws.db_path().exists();
-    assert!(!c.wrote_local_state, "wrote past the host");
     if let Err(e) = &made {
-        // Failing over something else later on is not a refusal.
+        // Failing over something else later on is not a refusal: it went on.
         let why = if reachable {
             "team-schema:"
         } else {
             "team-unreachable:"
         };
-        assert!(e.to_string().contains(why), "{e}");
+        let refused = e.to_string().contains(why);
+        if refused || (reachable && same_schema) {
+            eprintln!("{e}");
+            return Err(Rejected);
+        }
     }
-    made?;
     c.ran = true;
     Ok(())
 }
@@ -271,8 +273,10 @@ pub fn sync(f: &mut SyncedFile) -> Outcome {
             (_, true) => "edited there, longest",
             _ => "at first",
         };
-        assert_eq!(text(&there), expected);
-        return Err(Rejected);
+        // Anything else there, and it went on where it has to stop.
+        if text(&there) == expected {
+            return Err(Rejected);
+        }
     }
     let theirs = PathBuf::from(format!("{}.theirs", there.display()));
     f.overwritten =

@@ -62,7 +62,7 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/packs.rs` | 技能包仓库 `$POPSICLE_HOME/packs/`：安装、选择、run 锁、内容核对、团队同步、按节读取 | implemented（PDR-021）|
 | `crates/cli-ux/src/work_order.rs` | `pipeline next` 的文字形式；列表的逐行输出 | implemented（PDR-021）|
 | `crates/cli-ux/src/quality.rs` | 按子句判红、判绿、与祖先提交上的结果对比覆盖；红灯只认报告写明的行为违反 | implemented（PDR-022、PDR-033）|
-| `crates/accept/` | popsicle 自己的验收：绑定与装配代码；`scripts/accept.sh` 执行，`scripts/accept-mutants.py` 植入错误 | implemented（PDR-022）|
+| `crates/accept/` | popsicle 自己的验收：绑定与装配代码；`scripts/accept.sh` 执行，`scripts/accept-mutants.py` 植入错误；操作之后看到的错误行为落在子句上 | implemented（PDR-022、ADR-048）|
 | `crates/cli-ux/src/topics.rs` | 议题与依赖（状态库，检查与写入在一个事务里）、唯一的 worktree、合验、按子句退回；旧文件导入一次 | implemented（PDR-023、PDR-030）|
 | `crates/cli-ux/src/next.rs` | `popsicle next`：做这个、等谁、没有剩余工作；成员都完成的议题接着给交付的下一步，不问托管服务 | implemented（PDR-023、PDR-032）|
 | `crates/cli-ux/src/delivery.rs` | 交付走到哪一步、原因与下一步（`next`、`wrapup`、议题共用）；托管服务上次的回答存本机 `deliveries.json` | implemented（PDR-032）|

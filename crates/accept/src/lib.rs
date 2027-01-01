@@ -62,6 +62,18 @@ impl<T, E: std::fmt::Debug> SetUp<T> for Result<T, E> {
     }
 }
 
+/// What a request that has to be served came back with, where no field of the
+/// state can show that it is wrong. It was not served then: a panic would say
+/// that the test broke, and the clause would not count as violated (ADR-048).
+/// An operation that refuses nothing shows it in its state where it can.
+pub(crate) fn served(well: bool, what: impl std::fmt::Display) -> Outcome {
+    if well {
+        return Ok(());
+    }
+    eprintln!("not what was asked for: {what}");
+    Err(Rejected)
+}
+
 /// A count of some of `whole` things. The solver also picks more than there
 /// are; no such state exists, so it is refused before the implementation is
 /// asked. That alone would prove nothing about the clause: the cases that

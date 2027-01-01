@@ -7,7 +7,7 @@ use storage::resources::Needs;
 use storage::time::unix_now;
 
 use crate::machine::host;
-use crate::{Dir, Outcome, Rejected, SetUp};
+use crate::{served, Dir, Outcome, Rejected, SetUp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -377,11 +377,11 @@ pub fn list(l: &mut JobList) -> Outcome {
     let listing = cli_ux::queue::listing(&w.registry, asked)?;
     let shown: Vec<&str> = listing.jobs.iter().map(|j| j.id.as_str()).collect();
     let waiting = (finished..finished + open).all(|i| shown.contains(&format!("J{i}").as_str()));
-    assert!(waiting, "an open job is missing: {shown:?}");
+    served(waiting, format!("an open job is missing: {shown:?}"))?;
     // The latest of the finished ones, not any.
     let latest = (0..finished).rev().take(asked);
     let latest: Vec<String> = latest.map(|i| format!("J{i}")).collect();
-    assert_eq!(shown[open as usize..], latest[..]);
+    served(shown[open as usize..] == latest[..], format!("{shown:?}"))?;
     l.listed = shown.len() as i64;
     l.more = listing.more as i64;
     Ok(())
@@ -412,11 +412,11 @@ pub fn read_log(r: &mut LogRead) -> Outcome {
     }
     let attempt = if r.known { None } else { Some(7) };
     let part = cli_ux::queue::read_log(&w.registry, &home, JOB, attempt, limit)?;
-    assert_eq!(part.text.len() as u64, part.given);
+    served(part.text.len() as u64 == part.given, "another length")?;
     // It is the end of the log that is given.
     if size > 0 {
         let last = char::from(b"0123456789"[((size - 1) % 10) as usize]);
-        assert!(part.text.ends_with(last), "{part:?}");
+        served(part.text.ends_with(last), format!("{part:?}"))?;
     }
     r.given = part.given as i64;
     r.cut = part.cut;

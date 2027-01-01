@@ -6,7 +6,7 @@ use cli_ux::next::{next, Next};
 use cli_ux::{topics, LocalWorkspace, Workspace};
 use storage::WorkspaceStore;
 
-use crate::{git, some_of, Dir, Outcome, Rejected, SetUp};
+use crate::{git, served, some_of, Dir, Outcome, Rejected, SetUp};
 
 #[derive(Debug, Clone)]
 pub struct Dependency {
@@ -485,7 +485,8 @@ fn with_facts(i: &IssueFacts) -> Result<(World, String), Rejected> {
 pub fn place(i: &mut IssueFacts) -> Outcome {
     let (w, key) = with_facts(i)?;
     let placed = cli_ux::board::place(&w.store)?;
-    assert_eq!(placed.len(), w.store.list_issues()?.len());
+    let all = w.store.list_issues().set_up().len();
+    served(placed.len() == all, "an issue has no place, or two")?;
     i.column = placed[&key].column;
     Ok(())
 }
