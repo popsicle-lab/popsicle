@@ -439,7 +439,8 @@ pub fn text(response: &CommandResponse) -> Option<String> {
             let _ = writeln!(out, "  pull request: {} {url}", s(&pr["state"]));
         }
     };
-    if let Some(t) = field("topic").filter(Value::is_object) {
+    // `issue show` names the topic of an issue, too: that is not about a topic.
+    if let Some(t) = field("topic").filter(|t| t["members"].is_array()) {
         topic_text(&mut out, &t);
         return Some(out);
     }

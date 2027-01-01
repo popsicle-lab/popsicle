@@ -128,8 +128,16 @@ pub fn text(response: &CommandResponse) -> Option<String> {
     Some(out)
 }
 
-/// A list of records in a response, one line each.
+/// Records in a response: a list with one line each, or the topic of an issue.
 pub fn rows(key: &str, value: &str) -> Option<String> {
+    if key == "topic" {
+        let topic: Value = serde_json::from_str(value).ok()?;
+        return Some(format!(
+            "{} {}",
+            topic["id"].as_str()?,
+            topic["title"].as_str()?
+        ));
+    }
     if !matches!(key, "issues" | "tasks" | "runs" | "docs" | "projects") {
         return None;
     }

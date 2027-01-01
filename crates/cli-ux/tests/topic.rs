@@ -349,6 +349,25 @@ fn an_open_topic_takes_more_issues() {
     let listed = list.as_array().unwrap().iter().find(|i| i["key"] == c);
     assert_eq!(listed.unwrap()["topic"], topic.as_str());
 
+    // The terminal form has the issue, not only its topic.
+    let out = Command::new(env!("CARGO_BIN_EXE_popsicle"))
+        .args(["issue", "show", c])
+        .current_dir(&p.root)
+        .env("POPSICLE_HOME", p.base.join("home"))
+        .env_remove("POPSICLE_PROJECT")
+        .env_remove("POPSICLE_SESSION")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    for line in [
+        format!("key: {c}"),
+        "title: C".into(),
+        "status: open".into(),
+        format!("topic: {topic} T"),
+    ] {
+        assert!(text.lines().any(|l| l == line), "{line}: {text}");
+    }
+
     // Refused as a whole: no issue that lost its relation is left behind.
     let count = || p.ok(&p.root, &["issue", "list"])["count"].clone();
     let before = count();
