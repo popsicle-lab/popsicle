@@ -351,6 +351,106 @@ pub fn open_source(r: &mut SourceRef) -> Outcome {
     Ok(())
 }
 
+#[derive(Debug, Clone)]
+pub struct CapabilityList {
+    pub readable: bool,
+    pub declared: i64,
+    pub undeclared: i64,
+    pub ungrouped: bool,
+    pub listed: i64,
+    pub in_order: bool,
+}
+
+const RULE: &str = "type Order {\n  paid: Bool\n}\n\nintent Pay(o: Order) {\n  modifies o.paid\n  ensure paid: o.paid' == true\n}\n";
+
+/// A promise that `Pay` keeps, of this capability or of none.
+fn promise(capability: Option<&str>, name: &str) -> String {
+    let of = capability.map_or(String::new(), |c| format!("@capability(\"{c}\")\n"));
+    format!("\n{of}goal \"{name}\" {{\n  rationale: \"r\"\n  realized_by: [Pay]\n}}\n")
+}
+
+/// The map of requirements `intent` really reads. Declared capabilities are
+/// used in the other order than they are declared in, and the first of them
+/// not at all.
+pub fn capabilities(l: &mut CapabilityList) -> Outcome {
+    let (declared, undeclared) = (
+        u32::try_from(l.declared)?.min(5),
+        u32::try_from(l.undeclared)?.min(5),
+    );
+    let name = |kind: &str, i: u32| format!("{kind} {i}");
+    let mut text = String::from(RULE);
+    if l.ungrouped {
+        text.push_str(&promise(None, "loose"));
+    }
+    for i in 0..undeclared {
+        let group = name("other", i);
+        text.push_str(&promise(Some(&group), &format!("of {group}")));
+    }
+    for i in (1..declared).rev() {
+        let group = name("said", i);
+        text.push_str(&promise(Some(&group), &format!("of {group}")));
+    }
+    let said: String = (0..declared)
+        .map(|i| format!("  capability \"{}\": \"d\"\n", name("said", i)))
+        .collect();
+    let product = format!("product \"Shop\" {{\n  summary: \"s\"\n{said}}}\n");
+    let orders = if l.readable {
+        text
+    } else {
+        "intent Pay(".into()
+    };
+    let dir = checkout(&[
+        ("products/shop/intents/orders.intent".into(), orders),
+        ("products/shop/intents/product.intent".into(), product),
+    ]);
+    git(&dir.0, &["init", "-q"]);
+    let map = product_map::map(&dir.0, &dir.0.join("state"), "shop")?;
+    let groups = map["capabilities"].as_array().expect("capabilities");
+    let found: Vec<Option<&str>> = groups.iter().map(|g| g["name"].as_str()).collect();
+    let mut wanted: Vec<Option<String>> = (0..declared).map(|i| Some(name("said", i))).collect();
+    wanted.extend((0..undeclared).map(|i| Some(name("other", i))));
+    wanted.extend(l.ungrouped.then_some(None));
+    l.in_order = found == wanted.iter().map(Option::as_deref).collect::<Vec<_>>();
+    // More than five are as five.
+    l.listed = groups.len() as i64
+        + (l.declared - i64::from(declared))
+        + (l.undeclared - i64::from(undeclared));
+    Ok(())
+}
+
+#[derive(Debug, Clone)]
+pub struct RuleEntry {
+    pub bound: bool,
+    pub named: bool,
+}
+
+pub fn implementation(r: &mut RuleEntry) -> Outcome {
+    let call = if r.bound { "Pay" } else { "Ship" };
+    let dir = checkout(&[
+        ("products/shop/intents/orders.intent".into(), RULE.into()),
+        (
+            "accept/orders.intent.bind.toml".into(),
+            format!("[meta]\nintent_file = \"../products/shop/intents/orders.intent\"\nadapter = \"python-pytest\"\n\n[ops.{call}]\ncall = \"shop.pay({{o}})\"\n"),
+        ),
+        // Of another requirement file with a rule of the same name.
+        (
+            "accept/other.intent.bind.toml".into(),
+            "[meta]\nintent_file = \"other.intent\"\nadapter = \"go-test\"\n\n[ops.Pay]\ncall = \"Other()\"\n".into(),
+        ),
+    ]);
+    git(&dir.0, &["init", "-q"]);
+    let map = product_map::map(&dir.0, &dir.0.join("state"), "shop")?;
+    let rule = &map["rules"]["products/shop/intents/orders.intent#Pay"];
+    r.named = match rule["implementation"].as_array().map(Vec::as_slice) {
+        Some([only]) => {
+            only["call"] == "shop.pay({o})" && only["binding"] == "accept/orders.intent.bind.toml"
+        }
+        Some([]) | None => false,
+        Some(more) => panic!("{more:?}"),
+    };
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -440,6 +540,45 @@ mod tests {
             };
             show_clause(&mut c).expect("shown");
             claim_eq!((c.shown, c.marked_current), (shown, applies), "{c:?}");
+        }
+    }
+
+    #[test]
+    fn capabilities_come_as_declared_and_none_is_left_out() {
+        for (declared, undeclared, ungrouped) in [
+            (3, 0, true),
+            (3, 2, true),
+            (4, 1, false),
+            (0, 2, true),
+            (0, 0, true),
+        ] {
+            let mut l = CapabilityList {
+                readable: true,
+                declared,
+                undeclared,
+                ungrouped,
+                listed: -1,
+                in_order: false,
+            };
+            capabilities(&mut l).expect("read");
+            claim_eq!(
+                l.listed,
+                declared + undeclared + i64::from(ungrouped),
+                "{l:?}"
+            );
+            claim!(l.in_order, "{l:?}");
+        }
+    }
+
+    #[test]
+    fn an_entry_is_named_only_when_a_binding_has_one() {
+        for bound in [true, false] {
+            let mut r = RuleEntry {
+                bound,
+                named: !bound,
+            };
+            implementation(&mut r).expect("read");
+            claim_eq!(r.named, bound);
         }
     }
 

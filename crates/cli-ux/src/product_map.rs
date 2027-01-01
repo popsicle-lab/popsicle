@@ -191,6 +191,7 @@ struct Map<'a> {
     head: Head,
     recorded: BTreeMap<String, Recorded>,
     tasks: Vec<TaskNode>,
+    implementations: BTreeMap<(String, String), Vec<Implementation>>,
 }
 
 type Counts = BTreeMap<Shown, u32>;
@@ -293,6 +294,7 @@ impl Map<'_> {
             "doc": note("doc"),
             "source": note("source"),
             "stage": rule["lifecycle"],
+            "implementation": self.implementations.get(&(file.to_string(), name.clone())),
             "clauses": clauses,
             "examples": examples,
             "tasks": tasks,
@@ -467,6 +469,20 @@ impl Map<'_> {
     }
 }
 
+/// Where a rule meets the implementation: what its acceptance binding calls.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Implementation {
+    pub binding: String,
+    pub adapter: String,
+    pub call: String,
+}
+
+/// `cli-ux/map#NameImplementation`: the operations the bindings of this
+/// checkout have for each requirement file, by file and rule.
+pub fn implementations(_root: &Path) -> BTreeMap<(String, String), Vec<Implementation>> {
+    BTreeMap::new()
+}
+
 /// Whether the reference a task writes names this rule.
 pub(crate) fn refers_to(reference: &str, file: &str, rule: &str) -> bool {
     let (path, target) = reference.split_once('#').unwrap_or((reference, ""));
@@ -496,6 +512,7 @@ pub fn map(root: &Path, state: &Path, product: &str) -> Result<Value, WorkspaceE
         head: Head { commit, dirty },
         recorded: crate::quality::recorded(root, state),
         tasks: scan_product_tasks(root, product)?.nodes,
+        implementations: implementations(root),
     };
     map.build(product)
 }
@@ -516,6 +533,7 @@ pub fn overview(root: &Path, state: &Path) -> Result<Vec<Value>, WorkspaceError>
                 },
                 recorded: recorded.clone(),
                 tasks: Vec::new(),
+                implementations: BTreeMap::new(),
             };
             map.build(&product)
         };

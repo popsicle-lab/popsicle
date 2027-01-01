@@ -33,5 +33,13 @@
     "ShowClause/holds",
     "ShowClause/unproven",
     "ShowClause/violated"
+  ],
+  "map::tests::capabilities_come_as_declared_and_none_is_left_out": [
+    "ListCapabilities/all",
+    "ListCapabilities/all_with_loose",
+    "ListCapabilities/ordered"
+  ],
+  "map::tests::an_entry_is_named_only_when_a_binding_has_one": [
+    "NameImplementation/named"
   ]
 }

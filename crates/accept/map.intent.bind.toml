@@ -174,3 +174,41 @@ reject_signal = "err:accept::Rejected"
 [ops.OpenSource]
 call = "accept::map::open_source(&mut {r})"
 reject_signal = "err:accept::Rejected"
+
+[types.CapabilityList]
+construct = "accept::map::CapabilityList { readable: {readable}, declared: {declared}, undeclared: {undeclared}, ungrouped: {ungrouped}, listed: {listed}, in_order: {inOrder} }"
+
+[state."CapabilityList.readable"]
+read = "{self}.readable"
+
+[state."CapabilityList.declared"]
+read = "{self}.declared"
+
+[state."CapabilityList.undeclared"]
+read = "{self}.undeclared"
+
+[state."CapabilityList.ungrouped"]
+read = "{self}.ungrouped"
+
+[state."CapabilityList.listed"]
+read = "{self}.listed"
+
+[state."CapabilityList.inOrder"]
+read = "{self}.in_order"
+
+[types.RuleEntry]
+construct = "accept::map::RuleEntry { bound: {bound}, named: {named} }"
+
+[state."RuleEntry.bound"]
+read = "{self}.bound"
+
+[state."RuleEntry.named"]
+read = "{self}.named"
+
+[ops.ListCapabilities]
+call = "accept::map::capabilities(&mut {l})"
+reject_signal = "err:accept::Rejected"
+
+[ops.NameImplementation]
+call = "accept::map::implementation(&mut {r})"
+reject_signal = "err:accept::Rejected"
