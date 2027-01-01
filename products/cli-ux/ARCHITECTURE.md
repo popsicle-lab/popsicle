@@ -69,9 +69,9 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/topic_cli.rs` | `topic`、`issue depend`、`next`、`worktree` 命令与 `/v1/topics` 等端点的共同实现 | implemented（PDR-023）|
 | `crates/storage/src/worktrees.rs` | popsicle 建的 worktree 与唯一写入者（登记库格式 4） | implemented（PDR-023）|
 | `crates/storage/src/topics.rs` | 议题、成员与 issue 先后的行类型；表在 `sqlite.rs`，操作在 `ops.rs` | implemented（PDR-030）|
-| `crates/cli-ux/src/product_map.rs` | 产品地图：`intent symbols` 与验收记录合成能力、承诺、规则、子句证据与生命周期；结论与证据是否适用分开 | implemented（PDR-024、PDR-032）|
+| `crates/cli-ux/src/product_map.rs` | 产品地图：`intent symbols` 与验收记录合成能力、承诺、规则、子句证据与生命周期；结论与证据是否适用分开；能力的次序照产品声明；从 `*.intent.bind.toml` 读规则调用的实现入口 | implemented（PDR-024、PDR-032、PDR-034）|
 | `crates/cli-ux/src/spec_changes.rs` `groups` | 规格变更按影响分组，文字与网页共用 | implemented（PDR-024）|
-| `ui/src/pages/specs/` | 规格：产品表与搜索、目录与证据、决策记录、任务、源码、状态、推演、规格变更 | implemented（PDR-024、PDR-026、PDR-031）|
+| `ui/src/pages/specs/` | 产品：产品与能力卡片（默认）、表格与搜索、目录与证据、决策记录、任务、源码、状态、推演、规格变更 | implemented（PDR-024、PDR-026、PDR-031）|
 | `ui/src/pages/{Topics,Packs}.tsx` | 议题与下一步、技能包 | implemented（PDR-024）|
 | `ui/src/pages/machines/` | 机器表与队列表，侧栏看详情、操作与日志 | implemented（PDR-031）|
 | `ui/src/pages/{Home,Runs}.tsx` · `ui/src/pages/issues/` | 首页总览、Runs 阶段进度、Issues 分组列表与看板 | implemented（PDR-031）|
@@ -90,7 +90,7 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/traces.rs` | 推演与回放工件：判定、按产品汇总，不并入子句证据 | implemented（PDR-026）|
 | `crates/cli-ux/src/coordination_cli.rs` | `decision`、`events`、`wrapup` 命令 | implemented（PDR-026）|
 | `ui/src/pages/Decisions.tsx` | 决定 | implemented（PDR-026）|
-| `crates/cli-ux/src/metrics.rs` | 度量：执行、排队、首次通过、返工与不稳定、重复、沿用、分摊时间、技能包对照 | implemented（PDR-027）|
+| `crates/cli-ux/src/metrics.rs` | 度量：执行、排队、首次通过、返工与不稳定、重复、沿用、分摊时间、技能包按内容摘要对照 | implemented（PDR-027、PDR-035）|
 | `crates/cli-ux/src/problem.rs` | 问题材料的脱敏与写出；不发送 | implemented（PDR-027）|
 | `crates/cli-ux/src/metrics_cli.rs` | `metrics`、`problem` 命令 | implemented（PDR-027）|
 | `crates/storage/src/remote/held.rs`、`client.rs` | 团队服务端回答的本地副本（按数据版本）、同进程共用一次核对、同一问题只问一次 | implemented（PDR-029）|

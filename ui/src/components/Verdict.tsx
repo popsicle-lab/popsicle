@@ -23,7 +23,7 @@ export function verdictWords(shown: Shown, t: (zh: string, en: string) => string
 /** For lists, where a badge on each line would hide the one that matters. */
 export function VerdictIcon({ shown }: { shown: Shown | null }) {
   const t = useT();
-  if (!shown) return <span className="size-4 shrink-0" />;
+  if (!shown) return <span className="block size-4 shrink-0" />;
   const Icon = ICON[shown];
   return <Icon role="img" aria-label={verdictWords(shown, t)} className={`size-4 shrink-0 ${ICON_LOOK[shown]}`} />;
 }

@@ -13,7 +13,7 @@ the verdicts come from real runs of popsicle with intent-lang 0.6.0.
 
 - [Home](#home): what needs you, and what is in progress
 - [Issues](#issues): how far everything is, and who waits for whom
-- [Specs](#specs): promises and evidence, decision records, states, traces, requirement changes
+- [Products](#products): what each product can do, promises and evidence, decision records, states, traces, requirement changes
 - [Topics](#topics): what to do next, and who waits for whom
 - [Decisions](#decisions): questions only a person can answer
 - [Machines](#machines): which machine is busy, what is running, and what the log says
@@ -47,18 +47,23 @@ address, so you can send it to someone. Keys: `j` and `k` to move, `Esc` to clos
 
 CLI: `popsicle issue list`
 
-## Specs
+## Products
 
-The search box on **Specs** looks through the rules, promises, tasks, and decision records of every product, and says how
+Each product is a card: what it is for, and its capabilities with what is verified of them. Open one to see a card per capability,
+in the order the requirements declare them, with its promises. What is declared and not promised yet, promises without a
+capability, and rules no promise refers to are listed as well. Switch to **Outline** to read rule by rule, or to **Table** to sort.
+
+The search box looks through the rules, promises, tasks, and decision records of every product, and says how
 many matches it does not show. Pick a product to see its six tabs. **Tasks** lists what users want to get done.
 
 ### Promises
 
 ![Promises tab: the outline on the left, the clauses of the Ship rule in the middle, its source and evidence on the right](images/en/product-map.png)
 
-The outline on the left lists the promises of each capability and the rules behind each promise, with problems first.
-Select a rule to see its clauses and examples. Next to them are the decision it comes from and the run that
-tested it. You can search the rules or show only one verdict.
+Pick a capability, a promise or a rule, and the outline stays on the left. It keeps the declared order; the top of the page
+counts the rules that are violated or unproven, and a click shows only those. A rule has its clauses and examples; next to them
+are the decision it comes from, what its acceptance binding calls in the implementation, and the run that tested it. A rule
+without a binding says so. When a bounded search uses it, a link leads to **Traces**.
 
 | Verdict | Meaning |
 |---|---|

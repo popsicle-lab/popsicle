@@ -87,16 +87,20 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
   useEffect(() => setMenu(false), [page]);
 
   const refreshChrome = useCallback(() => {
-    if (!currentProject()) return;
+    const asked = currentProject();
+    if (!asked) return;
+    // An answer about the project one has left would stand under the wrong name.
+    const late = () => asked !== currentProject();
     getWorkspaceInfo()
       .then((w) => {
+        if (late()) return;
         setWorkspace(w);
         setTrouble(null);
       })
-      .catch((e) => setTrouble(problem(e)));
+      .catch((e) => !late() && setTrouble(problem(e)));
     getInbox()
-      .then((items) => setInboxCount(items.length))
-      .catch(() => setInboxCount(0));
+      .then((items) => !late() && setInboxCount(items.length))
+      .catch(() => !late() && setInboxCount(0));
   }, []);
   useEffect(() => {
     refreshChrome();
@@ -132,7 +136,7 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
     {
       title: t("交付", "Delivery"),
       entries: [
-        { id: "specs", label: t("规格", "Specs"), icon: FileText, page: { kind: "products" } },
+        { id: "specs", label: t("产品", "Products"), icon: FileText, page: { kind: "products" } },
         { id: "mainline", label: t("主干", "Mainline"), icon: GitMerge, page: { kind: "mainline" } },
         { id: "metrics", label: t("度量", "Metrics"), icon: BarChart3, page: { kind: "metrics" } },
       ],

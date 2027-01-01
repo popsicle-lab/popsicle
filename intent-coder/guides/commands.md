@@ -161,8 +161,10 @@ not. Ignored files your check needs, such as `.env`, are not there. Checks witho
   results reused, the share that passed the first time, failures that then passed (another commit: rework; the same one: unstable), executions of
   what had passed on the same commit, machine time per issue (joint acceptance is split among the members), work that is merged while its issue is
   open, and later bugs about delivered tasks. Every share comes with its count and total; without data there is none
-- `popsicle metrics packs` — completed runs of the same pipeline and issue type by pack version. A difference needs 5 runs on each side. It says
-  nothing about which version is better: the work was different. A repository that uses its own `intent-coder/` has no fixed version to compare
+- `popsicle metrics packs` — completed runs of the same pipeline and issue type by what their pack contained (PDR-035): two contents under one
+  version are two groups, told apart by their digest. A difference needs 5 runs on each side and is given only between fixed contents. Runs with the
+  repository's own `intent-coder/` (`live`) and runs from before there were locks (`unrecorded`) are listed on their own and compared with nothing.
+  It says nothing about which one is better: the work was different
 - `popsicle problem <run_id> --check <check> --out <dir>` — the last result of a check as material for the maintainers of a tool: versions,
   configuration, exit code, the end of the log. Secrets, paths, names and addresses are replaced; when something still looks private nothing is
   written. **It is sent nowhere**; read it before you pass it on
@@ -274,7 +276,8 @@ are verified on their own first. After the joint acceptance, one document per sk
   `intent symbols` and the acceptance records. A clause is `holds`, `held_before`, `violated`, `unproven` (not exercised, left to a person, …) or
   `no_evidence`. What was found (`state`) and whether it is about what is there now (`current`) are two things (PDR-032): evidence applies on the
   conditions a check result is reused on (same commit, clean then and now, same configuration, environment and report), and a pass that does not
-  apply is `held_before`, not `holds`; `evidence[].acceptance.reasons` says why. Rules no promise names are `unclassified`. What the installed
+  apply is `held_before`, not `holds`; `evidence[].acceptance.reasons` says why. Rules no promise names are `unclassified`. Capabilities come in the
+  order the `product` declares them. `rules[].implementation` is what the acceptance bindings call for a rule, `null` when none has it. What the installed
   intent-lang cannot print (product name and summary, lifecycles) is listed in `missing`. Without a product: a summary of each one
 - `popsicle product traces <product>` — bounded searches and replays that checks reported (PDR-026): scope, limits, shortest counterexample, and what
   the implementation did on the same steps. Bind them as checks that write to `{evidence_dir}`, for example

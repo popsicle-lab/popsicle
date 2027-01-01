@@ -27,6 +27,8 @@ export interface Rule {
   clauses: Clause[];
   examples: { title: string | null; given?: Pair[]; expect?: Pair[] }[];
   tasks: { id: string; title: string }[];
+  /** What the acceptance bindings call for it; `null`: none has it. */
+  implementation: { binding: string; adapter: string; call: string }[] | null;
   verdict: Shown | null;
   counts: Counts;
 }
@@ -110,7 +112,7 @@ export interface ProductSummary {
   why?: string;
   name: string | null;
   summary: string | null;
-  capabilities: { name: string; verdict: Shown | null; promises: number }[];
+  capabilities: { name: string; description: string | null; verdict: Shown | null; promises: number }[];
   promises: number;
   rules: number;
   unclassified: number;

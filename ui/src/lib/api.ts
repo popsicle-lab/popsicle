@@ -13,7 +13,7 @@ function bootstrapFromFragment() {
   const token = params.get("token");
   if (token) sessionStorage.setItem(TOKEN_KEY, token);
   const project = params.get("project");
-  if (project) localStorage.setItem(PROJECT_KEY, project);
+  if (project) setCurrentProject(project);
   if (token || project) {
     history.replaceState(null, "", window.location.pathname + window.location.search);
   }
@@ -24,13 +24,21 @@ export function apiToken(): string | null {
   return sessionStorage.getItem(TOKEN_KEY);
 }
 
+/** The project of this tab: another tab may show another one (PDR-034). A new
+ * tab begins with the one that was chosen last, wherever that was. */
 export function currentProject(): string | null {
-  return localStorage.getItem(PROJECT_KEY);
+  const mine = sessionStorage.getItem(PROJECT_KEY);
+  if (mine) return mine;
+  const last = localStorage.getItem(PROJECT_KEY);
+  if (last) sessionStorage.setItem(PROJECT_KEY, last);
+  return last;
 }
 
 export function setCurrentProject(path: string | null) {
-  if (path) localStorage.setItem(PROJECT_KEY, path);
-  else localStorage.removeItem(PROJECT_KEY);
+  for (const store of [sessionStorage, localStorage]) {
+    if (path) store.setItem(PROJECT_KEY, path);
+    else store.removeItem(PROJECT_KEY);
+  }
 }
 
 export class ApiError extends Error {

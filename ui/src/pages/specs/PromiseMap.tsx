@@ -4,19 +4,20 @@ import type { Navigate, Page } from "../../app/router";
 import { DataTable } from "../../components/DataTable";
 import { Segmented } from "../../components/Segmented";
 import { CountsBar, Misfits, stateText, VerdictBadge, VerdictIcon, verdictWords } from "../../components/Verdict";
+import { useLoad } from "../../hooks/useLoad";
 import { useT } from "../../i18n/t";
 import type { Capability, Clause, Pair, ProductMap, Promise_, Rule, Shown } from "../../lib/productMap";
 import { recordsIn } from "../../lib/specs";
 import { formatTime } from "../../lib/time";
+import { CapabilityCards, CapabilityView } from "./CapabilityCards";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 
 type At = Extract<Page, { kind: "products" }>;
 
-/** What needs a look comes first. */
+/** In a table that is sorted by it, what needs a look comes first. */
 const WORST: (Shown | null)[] = ["violated", "unproven", "no_evidence", "held_before", "holds", null];
-const worst = <T extends { verdict: Shown | null }>(list: T[]) => [...list].sort((a, b) => WORST.indexOf(a.verdict) - WORST.indexOf(b.verdict));
 
 /** A promise may name a rule twice. */
 const rulesOf = (p: Promise_, map: ProductMap) => [...new Set(p.rules)].map((id) => map.rules[id]);
@@ -47,7 +48,10 @@ export function PromiseMap({ map, at, navigate }: { map: ProductMap; at: At; nav
   const promises = map.capabilities.flatMap((c) => c.promises.map((p) => ({ c, p })));
   const promise = !rule && at.promise ? promises.find(({ p }) => p.name === at.promise) : undefined;
   const shown = Object.values(map.rules).filter(fits).length;
-  const picked = !!rule || !!promise;
+  const capability = !rule && !promise && at.capability ? map.capabilities.find((c) => (c.name ?? "-") === at.capability) : undefined;
+  const picked = !!rule || !!promise || !!capability;
+  const view = at.view ?? "cards";
+  const clear = { rule: undefined, promise: undefined, capability: undefined };
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -71,21 +75,24 @@ export function PromiseMap({ map, at, navigate }: { map: ProductMap; at: At; nav
         <div className="ml-auto">
           <Segmented
             label={t("显示方式", "Layout")}
-            value={at.view ?? "tree"}
-            onChange={(v) => go({ view: v === "table" ? "table" : undefined }, true)}
+            value={picked && view === "cards" ? "tree" : view}
+            onChange={(v) => go({ ...clear, view: v === "cards" ? undefined : v })}
             options={[
+              { value: "cards", label: t("卡片", "Cards") },
               { value: "tree", label: t("目录", "Outline") },
               { value: "table", label: t("表格", "Table") },
             ]}
           />
         </div>
       </div>
-      {at.view === "table" && !picked ? (
+      {view === "table" && !picked ? (
         <RuleTable map={map} fits={fits} onOpen={(id) => go({ rule: id })} />
+      ) : view === "cards" && !picked ? (
+        <CapabilityCards map={map} fits={fits} narrowed={narrowed} go={go} />
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[19rem_minmax(0,1fr)]">
           <nav aria-label={t("承诺与规则", "Promises and rules")} className={`card p-2 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto ${picked ? "max-lg:hidden" : ""}`}>
-            {worst(map.capabilities).map((c, i) => (
+            {map.capabilities.map((c, i) => (
               <CapabilityBranch key={c.name ?? `flat-${i}`} capability={c} map={map} fits={fits} narrowed={narrowed} at={at} go={go} />
             ))}
             <Loose map={map} fits={fits} at={at} go={go} />
@@ -93,14 +100,16 @@ export function PromiseMap({ map, at, navigate }: { map: ProductMap; at: At; nav
           </nav>
           <div className="min-w-0">
             {picked && (
-              <Button variant="ghost" size="sm" className="mb-2 -ml-2.5 lg:hidden" onClick={() => go({ rule: undefined, promise: undefined })}>
-                <ArrowLeft /> {t("回到目录", "Back to the outline")}
+              <Button variant="ghost" size="sm" className="mb-2 -ml-2.5 lg:hidden" onClick={() => go(clear)}>
+                <ArrowLeft /> {view === "cards" ? t("回到能力卡片", "Back to the cards") : t("回到目录", "Back to the outline")}
               </Button>
             )}
             {rule ? (
               <RuleView rule={rule} map={map} at={at} navigate={navigate} />
             ) : promise ? (
-              <PromiseView promise={promise.p} capability={promise.c} map={map} go={go} />
+              <PromiseView promise={promise.p} capability={promise.c} map={map} go={go} navigate={navigate} />
+            ) : capability ? (
+              <CapabilityView capability={capability} map={map} go={go} />
             ) : (
               <Overview map={map} go={go} />
             )}
@@ -131,7 +140,7 @@ function CapabilityBranch({ capability: c, narrowed, ...rest }: BranchProps & { 
         <span className="min-w-0 flex-1 truncate">{c.name ?? t("没有归入能力", "Without a capability")}</span>
         {c.promises.length === 0 && <span className="text-xs font-normal text-muted-foreground">{t("还没有承诺", "nothing promised")}</span>}
       </button>
-      {!closed && worst(promises).map((p) => <PromiseBranch key={`${p.name} ${narrowed}`} promise={p} narrowed={narrowed} {...rest} />)}
+      {!closed && promises.map((p) => <PromiseBranch key={`${p.name} ${narrowed}`} promise={p} narrowed={narrowed} {...rest} />)}
     </section>
   );
 }
@@ -141,7 +150,7 @@ function PromiseBranch({ promise: p, narrowed, map, fits, at, go }: BranchProps 
   // Open where there is something to see, until one says otherwise.
   const [said, setSaid] = useState<boolean | null>(null);
   const open = said ?? (narrowed || p.verdict === "violated" || p.verdict === "unproven" || p.rules.includes(at.rule ?? "") || at.promise === p.name);
-  const rules = worst(rulesOf(p, map).filter(fits));
+  const rules = rulesOf(p, map).filter(fits);
   const on = at.promise === p.name && !at.rule;
   return (
     <div>
@@ -149,7 +158,7 @@ function PromiseBranch({ promise: p, narrowed, map, fits, at, go }: BranchProps 
         <button type="button" className="mt-1.5 shrink-0 text-muted-foreground" aria-expanded={open} aria-label={t(`展开 ${p.name}`, `Show the rules of ${p.name}`)} onClick={() => setSaid(!open)}>
           <ChevronRight className={`size-3.5 transition-transform ${open ? "rotate-90" : ""}`} />
         </button>
-        <button type="button" aria-current={on ? "true" : undefined} className="line-clamp-2 min-w-0 flex-1 py-1 text-left text-sm" title={p.name} onClick={() => go({ promise: p.name, rule: undefined })}>
+        <button type="button" aria-current={on ? "true" : undefined} className="line-clamp-2 min-w-0 flex-1 py-1 text-left text-sm" title={p.name} onClick={() => go({ promise: p.name, rule: undefined, capability: undefined })}>
           {p.name}
         </button>
         <span className="pt-1.5">
@@ -180,7 +189,7 @@ function RuleLeaf({ rule, on, go }: { rule: Rule; on: boolean; go: Go }) {
 
 function Loose({ map, fits, at, go }: BranchProps) {
   const t = useT();
-  const rules = worst(map.unclassified.map((id) => map.rules[id]).filter(fits));
+  const rules = map.unclassified.map((id) => map.rules[id]).filter(fits);
   if (rules.length === 0) return null;
   return (
     <section>
@@ -194,7 +203,7 @@ function Loose({ map, fits, at, go }: BranchProps) {
   );
 }
 
-/** Before anything is picked: what needs a look, then each capability. */
+/** In the outline, before anything is picked: what is violated, then each capability as it is declared. */
 function Overview({ map, go }: { map: ProductMap; go: Go }) {
   const t = useT();
   const mark = useMark(map);
@@ -208,7 +217,7 @@ function Overview({ map, go }: { map: ProductMap; go: Go }) {
         </section>
       )}
       <div className="card divide-y">
-        {worst(map.capabilities).map((c, i) => (
+        {map.capabilities.map((c, i) => (
           <section key={c.name ?? i} className="space-y-1.5 px-4 py-3">
             <h2 className="text-base font-semibold">{c.name ?? t("没有归入能力的承诺", "Promises without a capability")}</h2>
             {c.description && <p className="text-sm text-muted-foreground">{c.description}</p>}
@@ -247,13 +256,17 @@ function RuleList({ rules, mark, go }: { rules: Rule[]; mark: (c: Clause[]) => b
   );
 }
 
-function PromiseView({ promise: p, capability, map, go }: { promise: Promise_; capability: Capability; map: ProductMap; go: Go }) {
+function PromiseView({ promise: p, capability, map, go, navigate }: { promise: Promise_; capability: Capability; map: ProductMap; go: Go; navigate: Navigate }) {
   const t = useT();
   const mark = useMark(map);
   return (
     <article className="card space-y-4 p-5">
       <header className="space-y-2">
-        {capability.name && <p className="text-xs text-muted-foreground">{capability.name}</p>}
+        {capability.name && (
+          <button type="button" className="text-xs text-primary hover:underline" onClick={() => go({ capability: capability.name ?? undefined, promise: undefined, rule: undefined })}>
+            {capability.name}
+          </button>
+        )}
         <div className="flex items-start gap-3">
           <h2 className="min-w-0 flex-1 text-lg font-semibold">{p.name}</h2>
           <VerdictBadge shown={p.verdict} />
@@ -282,14 +295,37 @@ function PromiseView({ promise: p, capability, map, go }: { promise: Promise_; c
       </dl>
       <section>
         <h3 className="section-title">{t("靠这些规则做到", "Kept by these rules")}</h3>
-        <RuleList rules={worst(rulesOf(p, map))} mark={mark} go={go} />
+        <RuleList rules={rulesOf(p, map)} mark={mark} go={go} />
         {p.unknown_rules.map((name) => (
           <p key={name} className="text-sm text-destructive">
             {t(`引用的规则 ${name} 不存在`, `it refers to ${name}, which does not exist`)}
           </p>
         ))}
       </section>
+      <InTraces product={map.product} rules={rulesOf(p, map).map((r) => r.name)} navigate={navigate} />
     </article>
+  );
+}
+
+/** Bounded searches these rules have a part in: another kind of evidence, which changes no verdict (PDR-026). */
+function InTraces({ product, rules, navigate }: { product: string; rules: string[]; navigate: Navigate }) {
+  const t = useT();
+  const { data } = useLoad<{ traces: { searches: { file: string; verdict: string; without: string[]; properties?: { rule: string }[]; counterexamples: { rule: string }[] }[] } }>(`/v1/products/${encodeURIComponent(product)}/traces`);
+  const of = (clause: string) => rules.includes(clause.split("/")[0]);
+  const found = (data?.traces.searches ?? []).filter((s) => s.without.some(of) || s.counterexamples.some((c) => of(c.rule)) || s.properties?.some((p) => of(p.rule)));
+  if (found.length === 0) return null;
+  const broken = found.flatMap((s) => s.counterexamples).filter((c) => of(c.rule)).length;
+  const left = found.filter((s) => s.without.some(of)).length;
+  return (
+    <section>
+      <h3 className="section-title mb-1">{t("推演", "Traces")}</h3>
+      <button type="button" className="text-left text-sm text-primary hover:underline" onClick={() => navigate({ kind: "products", product, tab: "traces" })}>
+        {t(`${found.length} 次有界推演用到它`, `${found.length} bounded search(es) have a part of it`)}
+        {left > 0 && t(`，其中 ${left} 次故意去掉了它`, `, ${left} with it left out on purpose`)}
+        {broken > 0 && t(`；${broken} 个反例`, `; ${broken} counterexample(s)`)}
+      </button>
+      <p className="text-xs text-muted-foreground">{t("只说明模型在界内的情况，不算验收。", "About the model within its bounds; no acceptance.")}</p>
+    </section>
   );
 }
 
@@ -426,6 +462,18 @@ function RuleView({ rule, map, at, navigate }: { rule: Rule; map: ProductMap; at
             {rule.line ? `:${rule.line}` : ""}
           </button>
         </Part>
+        <Part title={t("实现", "Implementation")}>
+          {rule.implementation?.map((i) => (
+            <div key={`${i.binding} ${i.call}`} className="space-y-0.5">
+              <code className="block text-xs wrap-anywhere">{i.call || t("（绑定里没有写调用）", "(the binding names no call)")}</code>
+              <p className="font-mono text-xs break-all text-muted-foreground">
+                {i.binding}
+                {i.adapter && ` · ${i.adapter}`}
+              </p>
+            </div>
+          ))}
+          {!rule.implementation?.length && <p className="text-muted-foreground">{rule.kind === "intent" ? t("还没有接到实现上：验收绑定里没有它。", "Not connected to an implementation: no acceptance binding has it.") : t("它说的是状态，不是一个操作，没有单独的入口。", "It is about states, not an operation, and has no entry of its own.")}</p>}
+        </Part>
         <Part title={t("证据", "Evidence")}>
           {acceptance ? (
             <>
@@ -454,6 +502,7 @@ function RuleView({ rule, map, at, navigate }: { rule: Rule; map: ProductMap; at
           )}
           {rule.kind !== "intent" && <p className="text-xs text-muted-foreground">{t("安全规则与定理由 intent check 在模型上证明，验收不执行它们。", "Safety rules and theorems are proved on the model by intent check; acceptance does not run them.")}</p>}
         </Part>
+        <InTraces product={map.product} rules={[rule.name]} navigate={navigate} />
         {promises.length > 0 && (
           <Part title={t("支撑的承诺", "Promises it carries")}>
             {promises.map(({ p }) => (

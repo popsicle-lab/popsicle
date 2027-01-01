@@ -445,8 +445,8 @@ pub fn implementation(r: &mut RuleEntry) -> Outcome {
         Some([only]) => {
             only["call"] == "shop.pay({o})" && only["binding"] == "accept/orders.intent.bind.toml"
         }
-        Some([]) | None => false,
-        Some(more) => panic!("{more:?}"),
+        // None, or one that is another rule's.
+        _ => false,
     };
     Ok(())
 }

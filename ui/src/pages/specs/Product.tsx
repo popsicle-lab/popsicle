@@ -14,6 +14,7 @@ import { useT } from "../../i18n/t";
 import { reasonText } from "../../lib/reason";
 import type { ProductMap, ProductSummary } from "../../lib/productMap";
 import { useDark } from "../../lib/theme";
+import { ProductCards } from "./CapabilityCards";
 import { LifecycleView } from "./LifecycleView";
 import { PromiseMap } from "./PromiseMap";
 import { Records } from "./Records";
@@ -95,14 +96,25 @@ function All({ at, navigate }: { at: At; navigate: Navigate }) {
   const order = ["violated", "unproven", "no_evidence", "held_before", "holds"];
   return (
     <div className="page space-y-5">
-      <h1 className="page-title">{t("产品与规格", "Products and specs")}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="page-title">{t("产品", "Products")}</h1>
+        <Segmented
+          label={t("显示方式", "Layout")}
+          value={at.view === "table" ? "table" : "cards"}
+          onChange={(v) => navigate({ ...at, view: v === "table" ? "table" : undefined }, true)}
+          options={[
+            { value: "cards", label: t("卡片", "Cards") },
+            { value: "table", label: t("表格", "Table") },
+          ]}
+        />
+      </div>
       <div className="relative">
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           type="search"
           className="h-10 bg-card pl-9"
           value={at.find ?? ""}
-          onChange={(e) => navigate({ kind: "products", find: e.target.value || undefined }, true)}
+          onChange={(e) => navigate({ ...at, find: e.target.value || undefined }, true)}
           placeholder={t("在全部产品里搜规则、承诺、任务、决策…", "Search rules, promises, tasks and decisions of every product…")}
           aria-label={t("搜索规格", "Search the specs")}
         />
@@ -117,7 +129,8 @@ function All({ at, navigate }: { at: At; navigate: Navigate }) {
               <Loading />
             </div>
           )}
-          {data && (
+          {data && at.view !== "table" && <ProductCards products={data.products} navigate={navigate} />}
+          {data && at.view === "table" && (
             <div className="card">
               <DataTable
                 label={t("产品", "Products")}
@@ -186,6 +199,21 @@ function Product({ at, product, navigate }: { at: At; product: string; navigate:
             </div>
           )}
         </div>
+        {map && (map.counts.violated > 0 || map.counts.unproven > 0) && (
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {(["violated", "unproven"] as const).map((v) => {
+              const n = Object.values(map.rules).filter((x) => x.verdict === v).length;
+              const words = v === "violated" ? t(`${n} 条规则被违反`, `${n} rule(s) violated`) : t(`${n} 条规则未证明`, `${n} rule(s) unproven`);
+              return (
+                n > 0 && (
+                  <button key={v} type="button" className={`hover:underline ${v === "violated" ? "text-destructive" : "text-warning"}`} onClick={() => navigate({ kind: "products", product, verdict: v })}>
+                    {words}
+                  </button>
+                )
+              );
+            })}
+          </p>
+        )}
         {map?.summary && <p className="max-w-[78ch] text-sm text-muted-foreground">{map.summary}</p>}
         {map && (old > 0 || never > 0 || map.head.dirty) && (
           <p className="text-xs text-muted-foreground">

@@ -29,10 +29,13 @@ export type Page =
       rule?: string;
       /** A promise, by its words. */
       promise?: string;
+      /** A capability by its name; `-`: the promises of none. */
+      capability?: string;
       /** What the list of rules is narrowed to. */
       find?: string;
       verdict?: string;
-      view?: "table";
+      /** Cards, unless said otherwise. */
+      view?: "tree" | "table";
     }
   | { kind: "record"; product: string; id: string }
   | { kind: "task"; taskId: string; product: string; returnTo?: Page }
@@ -68,7 +71,7 @@ export function pathFor(p: Page): string {
     case "document":
       return `/docs/${enc(p.docId)}`;
     case "products":
-      return `/specs${p.product ? `/${enc(p.product)}` : ""}${query({ tab: p.tab === "map" ? undefined : p.tab, rule: p.rule, promise: p.promise, find: p.find, verdict: p.verdict, view: p.view })}`;
+      return `/specs${p.product ? `/${enc(p.product)}` : ""}${query({ tab: p.tab === "map" ? undefined : p.tab, rule: p.rule, promise: p.promise, capability: p.capability, find: p.find, verdict: p.verdict, view: p.view })}`;
     case "record":
       return `/specs/${enc(p.product || "_")}/decisions/${enc(p.id)}`;
     case "task":
@@ -127,9 +130,10 @@ export function parsePath(pathname: string, search: string): Page {
         tab: PRODUCT_TABS.find((t) => t === q.get("tab")) ?? "map",
         rule: said("rule"),
         promise: said("promise"),
+        capability: said("capability"),
         find: said("find"),
         verdict: said("verdict"),
-        view: q.get("view") === "table" ? "table" : undefined,
+        view: (["tree", "table"] as const).find((v) => v === q.get("view")),
       };
     case "topics":
       return { kind: "topics", topic: b };

@@ -367,6 +367,8 @@ impl Map<'_> {
                 groups[at].promises.push(value);
             }
         }
+        // Promises of no capability come last, wherever they are written.
+        groups.sort_by_key(|g| g.name.is_none());
         let capabilities: Vec<Value> = groups
             .into_iter()
             .map(|g| {
@@ -479,8 +481,64 @@ pub struct Implementation {
 
 /// `cli-ux/map#NameImplementation`: the operations the bindings of this
 /// checkout have for each requirement file, by file and rule.
-pub fn implementations(_root: &Path) -> BTreeMap<(String, String), Vec<Implementation>> {
-    BTreeMap::new()
+pub fn implementations(root: &Path) -> BTreeMap<(String, String), Vec<Implementation>> {
+    let mut out: BTreeMap<(String, String), Vec<Implementation>> = BTreeMap::new();
+    let listed = crate::wrapup::git(
+        root,
+        &[
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "*.intent.bind.toml",
+        ],
+    );
+    for binding in listed.unwrap_or_default().lines() {
+        // One that cannot be read is for `intent accept check` to report.
+        let Some(table) = std::fs::read_to_string(root.join(binding))
+            .ok()
+            .and_then(|t| t.parse::<toml::Table>().ok())
+        else {
+            continue;
+        };
+        let said = |of: &toml::Value, key: &str| -> String {
+            let value = of.get(key).and_then(toml::Value::as_str);
+            value.unwrap_or_default().to_string()
+        };
+        let Some(meta) = table.get("meta") else {
+            continue;
+        };
+        let dir = Path::new(binding).parent().unwrap_or(Path::new(""));
+        let file = plain(&dir.join(said(meta, "intent_file")));
+        let operations = table.get("ops").and_then(toml::Value::as_table);
+        for (rule, op) in operations.into_iter().flatten() {
+            let entry = Implementation {
+                binding: binding.to_string(),
+                adapter: said(meta, "adapter"),
+                call: said(op, "call"),
+            };
+            out.entry((file.clone(), rule.clone()))
+                .or_default()
+                .push(entry);
+        }
+    }
+    out
+}
+
+/// A relative path without `.` and `..`.
+fn plain(path: &Path) -> String {
+    use std::path::Component;
+    let mut out = std::path::PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::Normal(p) => out.push(p),
+            _ => {}
+        }
+    }
+    out.display().to_string()
 }
 
 /// Whether the reference a task writes names this rule.
@@ -548,7 +606,8 @@ pub fn overview(root: &Path, state: &Path) -> Result<Vec<Value>, WorkspaceError>
                     "name": m["name"],
                     "summary": m["summary"],
                     "capabilities": capabilities.iter().filter(|c| c["name"].is_string()).map(|c| json!({
-                        "name": c["name"], "verdict": c["verdict"], "promises": promises(c),
+                        "name": c["name"], "description": c["description"],
+                        "verdict": c["verdict"], "promises": promises(c),
                     })).collect::<Vec<_>>(),
                     "promises": capabilities.iter().map(promises).sum::<usize>(),
                     "rules": m["rules"].as_object().map_or(0, serde_json::Map::len),

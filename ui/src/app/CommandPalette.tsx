@@ -45,7 +45,7 @@ export function CommandPalette({ open, onClose, navigate, onCreateIssue, onAppro
       { id: "nav-home", group: t("跳转", "Go to"), label: t("首页", "Home"), icon: Home, run: go({ kind: "home" }) },
       { id: "nav-runs", group: t("跳转", "Go to"), label: "Runs", icon: Workflow, run: go({ kind: "runs" }) },
       { id: "nav-issues", group: t("跳转", "Go to"), label: "Issues", icon: LayoutList, run: go({ kind: "issues" }) },
-      { id: "nav-specs", group: t("跳转", "Go to"), label: t("规格", "Specs"), icon: FileText, run: go({ kind: "products" }) },
+      { id: "nav-specs", group: t("跳转", "Go to"), label: t("产品", "Products"), icon: FileText, run: go({ kind: "products" }) },
       { id: "nav-topics", group: t("跳转", "Go to"), label: t("议题", "Topics"), icon: Layers, run: go({ kind: "topics" }) },
       { id: "nav-decisions", group: t("跳转", "Go to"), label: t("决定", "Decisions"), icon: HelpCircle, run: go({ kind: "decisions" }) },
       { id: "nav-metrics", group: t("跳转", "Go to"), label: t("度量", "Metrics"), icon: BarChart3, run: go({ kind: "metrics" }) },
@@ -98,7 +98,7 @@ export function CommandPalette({ open, onClose, navigate, onCreateIssue, onAppro
     hits.push({
       id: "spec-more",
       group: t("更多", "More"),
-      label: t(`还有 ${specs.data.more} 条匹配，到规格页看全部`, `${specs.data.more} more match; see all of them`),
+      label: t(`还有 ${specs.data.more} 条匹配，到产品页看全部`, `${specs.data.more} more match; see all of them`),
       icon: FileText,
       run: () => navigate({ kind: "products", find: query.trim() }),
     });

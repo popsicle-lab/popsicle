@@ -40,6 +40,30 @@ BROKEN_TESTS = {
 
 # name: (file, right, wrong, bindings, clause)
 MUTANTS = {
+    "two contents under one version are one group": (
+        f"{CLI}/metrics.rs",
+        "        (Pack::Live { .. }, Pack::Live { .. }) => true,",
+        "        (Pack::Live { .. }, Pack::Live { .. }) => true,\n        (Pack::Fixed { version: a, .. }, Pack::Fixed { version: b, .. }) => a == b,",
+        "metrics", "GroupRunsByPack/by_content",
+    ),
+    "the repository's own pack is compared": (
+        f"{CLI}/metrics.rs",
+        "packs.len() == 1 && packs.iter().all(|p| matches!(p, Pack::Fixed { .. }))",
+        "packs.len() == 1",
+        "metrics", "ComparePacks/fixed",
+    ),
+    "promises of no capability stay where they are written": (
+        f"{CLI}/product_map.rs",
+        "        groups.sort_by_key(|g| g.name.is_none());",
+        "",
+        "map", "ListCapabilities/ordered",
+    ),
+    "a rule of another file lends its implementation": (
+        f"{CLI}/product_map.rs",
+        "out.entry((file.clone(), rule.clone()))",
+        "out.entry((\"products/shop/intents/orders.intent\".to_string(), rule.clone()))",
+        "map", "NameImplementation/named",
+    ),
     "a test that broke counts as a violation": (
         f"{CLI}/intent_artifacts.rs",
         'matches!(gap, Some("errored" | "not-run" | "unattributed"))',
