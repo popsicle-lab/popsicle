@@ -2,6 +2,9 @@
 
 方法见 `vendor/intent-lang/implement-testspec/SKILL.md`，这里只写 popsicle 的约定。
 
+随包分发的那份是 intent-lang 0.6.0 的原文，4b 一节还教人用 `panic("not implemented")` / `todo!()` 占位。**占位以本指引为准**：
+什么也不做、正常返回（Python `pass`、Go `return nil`、Rust `Ok(())`）。抛异常的占位只说明测试没跑成，`red` 过不去。
+
 ## 边界
 
 - 交付类流水线声明了 `boundary: delivery`：本 run 改了任何 `products/**/*.intent`，阶段完成会被引擎拒绝。

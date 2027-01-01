@@ -274,30 +274,56 @@ fn a_test_that_broke_is_not_red_and_the_same_clause_turns_green() {
     p.complete(&run, "verify").unwrap();
 }
 
-/// Pull request 22 as it was: 23 clauses were "failed" with a set-up that
-/// lacked a field. The old report proves nothing; the new one shows two.
+/// The red step of pull request 22 (`d77c782`), with each of its intents as
+/// the wanted one: what is violated or broken elsewhere stands for none of
+/// them. 23 clauses were "failed" as it was, 11 with the set-up corrected.
 #[test]
-fn the_red_step_of_pull_request_22_is_judged_by_what_was_seen() {
-    let p = Project::new("pr22", "");
-    let run = p.start();
-    let pr = |name: &str| {
-        really(&p, name);
+fn each_intent_of_pull_request_22_is_red_by_its_own_violations_only() {
+    let judge = |report: &str, wanted: &str| {
+        let p = Project::new("pr22", "");
+        let run = p.start();
+        really(&p, report);
         let text = std::fs::read_to_string(p.root.join("report.json")).unwrap();
-        p.write("report.json", &text.replace("PrepareProblem/", "Pay/"));
+        p.write("report.json", &text.replace(&format!("{wanted}/"), "Pay/"));
         p.commit();
         p.complete(&run, "red")
     };
-    for old in [
+    let intents = [
+        "TallyChecks",
+        "RateFirstPass",
+        "ClassifyRetry",
+        "ComparePacks",
+        "PrepareProblem",
+    ];
+    for (report, violated) in [
+        ("pr22-red-step.candidate.json", [0, 0, 0, 0, 2]),
+        ("pr22-setup-corrected.candidate.json", [1, 1, 2, 2, 2]),
+    ] {
+        for (wanted, violated) in intents.into_iter().zip(violated) {
+            let found = judge(report, wanted);
+            if violated == 0 {
+                let why = found.unwrap_err();
+                assert!(why.contains("not red") && why.contains("broken"), "{why}");
+                continue;
+            }
+            let red = found.unwrap()["red"]["violated"].clone();
+            let red = red.as_array().unwrap();
+            assert_eq!(red.len(), violated, "{report} {wanted}: {red:?}");
+            let own = |id: &Value| id.as_str().unwrap().contains("#Pay/");
+            assert!(red.iter().all(own), "{red:?}");
+        }
+    }
+    // By intent-lang 0.6.0: it has to be run again, whatever was wrong.
+    for report in [
         "pr22-red-step.intent-0.6.0.json",
         "pr22-setup-corrected.intent-0.6.0.json",
     ] {
-        let why = pr(old).unwrap_err();
-        assert!(why.contains("does not say why"), "{why}");
+        for wanted in intents {
+            let why = judge(report, wanted).unwrap_err();
+            let says = why.contains("does not say why") && why.contains("run it again");
+            assert!(says, "{report} {wanted}: {why}");
+        }
     }
-    let check = pr("pr22-red-step.candidate.json").unwrap();
-    let violated = check["red"]["violated"].as_array().unwrap();
-    assert!((1..=2).contains(&violated.len()), "{check}");
-    assert_eq!(check["acceptance"]["broken"], 19, "{check}");
 }
 
 /// Delivers once with everything green.
