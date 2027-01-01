@@ -41,7 +41,7 @@
 > 5 个旅程阶段的入口（v0.2 任务图）。具体 task 文件由 prd-writer 写到 `tasks/<stage>/` 下。
 
 - [Onboarding](tasks/onboarding/) — 初始化、从 Release 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（6 task）
-- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**、**搜索规则并读来源**、**看板与总览**、**交付状态与证据适用性**（35 task）
+- [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**、**搜索规则并读来源**、**看板与总览**、**交付状态与证据适用性**、**从能力看到实现**（36 task）
 - [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（5 task）
 - [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**、**查看与清理本机缓存**、**看机器负载与检查日志**（9 task）
 - [Lifecycle](tasks/lifecycle/) — 旧命令裁剪与迁出确认、自举 provenance、大增量 pipeline（3 task）
@@ -50,6 +50,7 @@
 
 ## Intents Catalog
 
+- [`intents/product.intent`](intents/product.intent) — 产品名、摘要、能力的次序与说明（PDR-034）
 - [`intents/acceptance.intent`](intents/acceptance.intent) — 命令树 + 多项目/UI/模块验收（12 block，PDR-001/002/003）
 - [`intents/invariants.intent`](intents/invariants.intent) — CLI shell 自然律（`RenderTopLevelHelp` verified）
 - [`intents/contracts.intent`](intents/contracts.intent) — CLI shell 对 runtime/artifact/storage 的端口契约（ADR-007 Accepted）
@@ -60,10 +61,10 @@
 - [`intents/pack.intent`](intents/pack.intent) — 技能包锁定、工作单下发、issue 更正（PDR-021）
 - [`intents/quality.intent`](intents/quality.intent) — 红灯、转绿与覆盖变化，失败的来源（PDR-022、PDR-033）
 - [`intents/topic.intent`](intents/topic.intent) — 议题、依赖、工作目录单写与合验，看板的列，没有剩余工作的含义（PDR-023、PDR-031、PDR-032）
-- [`intents/map.intent`](intents/map.intent) — 产品地图、规格变更的展示，搜索与来源，证据是否适用（PDR-024、PDR-031、PDR-032）
+- [`intents/map.intent`](intents/map.intent) — 产品地图、规格变更的展示，搜索与来源，证据是否适用，能力的次序与实现（PDR-024、PDR-031、PDR-032、PDR-034）
 - [`intents/external.intent`](intents/external.intent) — 主干观测、外部证据与合并建议（PDR-025）
 - [`intents/coordination.intent`](intents/coordination.intent) — 决定、事件、交付状态、收尾与反例回放（PDR-026、PDR-032）
-- [`intents/metrics.intent`](intents/metrics.intent) — 研发度量、技能包对照与问题材料（PDR-027）
+- [`intents/metrics.intent`](intents/metrics.intent) — 研发度量、技能包对照与问题材料（PDR-027、PDR-035）
 - [`intents/team.intent`](intents/team.intent) — 团队模式的本地副本、共享记录合并、本机缓存（PDR-029）
 
 ## Committed Roadmap
@@ -102,6 +103,8 @@
 - PDR-028：升级前开的、没有锁的 run 按开始时记下的阶段继续，新增的阶段不加进去；找不到同名阶段时报错（PROJ-38）。
 - PDR-032：交付状态与证据适用性——`next`、`wrapup`、议题与首页共用一个判断，合验之后有新提交就是待重新合验；远端事实取上次问到的，问不到不算好；`workflow.delivery` 声明项目怎样算交付；结论与证据是否适用分开，旧提交上通过的显示为“曾经成立”。
 - PDR-033：红灯只认观察到的行为违反——子句的失败分违反、没跑成、来源不明三种；准备或绑定出错、旧报告的 `failed` 都不算红灯，要重跑；需要写得出失败来源的 intent-lang（尚未发布）。
+- PDR-034：产品地图默认是能力卡片——次序照产品声明，能力、承诺、规则一路看到实现与证据；推演另有入口；看板空列收窄；每个标签页记自己的项目。
+- PDR-035：技能包按内容摘要对照——同名同版本、内容不同分成两组；仓库里的内容与历史未知各自单列，不参与对照。
 - ADR-045：0.13 版本线——团队存储协议与 0.12 相同，固定 intent-lang 0.6.0，技能包 0.9.0（PROJ-37）。
 - ADR-046：0.14 版本线——存储契约改变，团队服务端与客户端一起升级；技能包 0.10.0（PROJ-45；0.14.1 修复 `issue show` 的文字输出，PROJ-46）。
 

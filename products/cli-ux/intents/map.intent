@@ -1,6 +1,6 @@
 // Product: cli-ux
 // Domain: map（产品地图与规格变更的展示）
-// Source: PDR-024、PDR-031、PDR-032
+// Source: PDR-024、PDR-031、PDR-032、PDR-034
 
 enum Finding { Holding, Violating, Undecided }
 enum Display { NoEvidence, Holds, HeldBefore, Violated, Unproven }
@@ -192,4 +192,54 @@ intent OpenSource(r: SourceRef) {
 example OpenSource "两份记录用了同一个编号" {
   given:  { r.records: 2, r.opened: 0 }
   expect: { r.opened': 2 }
+}
+
+type CapabilityList {
+  readable: Bool         // intent 可用，且工件版本认识
+  declared: Int          // 产品声明列出的能力数，含还没有承诺的
+  undeclared: Int        // 承诺用到、声明里没有的能力数
+  ungrouped: Bool        // 有没有归入能力的承诺
+  listed: Int            // 地图上的分组数
+  inOrder: Bool          // 声明的在前，次序照声明；其余按出现的次序；没有归入能力的在最后
+}
+
+type RuleEntry {
+  bound: Bool            // 验收绑定里有这条规则的调用
+  named: Bool            // 写出绑定文件与调用
+}
+
+@capability("产品地图")
+goal "从能力一路看到实现与证据，次序和需求里写的一样" {
+  rationale: "按结论重排之后，和产品负责人写的先后对不上；不知道规则接到哪段实现，就不知道证据在说什么"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "能力的次序与产品声明一致，缺的分组单列；有绑定的规则写出调用的入口，没有的照实说"
+  realized_by: [ListCapabilities, NameImplementation]
+}
+
+@source("PDR-034", section: "Decision 3 / Decision 4")
+@tobe
+@doc("能力照声明的次序全部列出；没声明的排在其后，没有归入能力的承诺在最后")
+intent ListCapabilities(l: CapabilityList) {
+  modifies l.listed, l.inOrder
+  require readable: l.readable else reject
+  require counted: l.declared >= 0 && l.undeclared >= 0 else reject
+  ensure all_with_loose: l.ungrouped ==> l.listed' == l.declared + l.undeclared + 1
+  ensure all: !l.ungrouped ==> l.listed' == l.declared + l.undeclared
+  ensure ordered: l.inOrder' == true
+}
+example ListCapabilities "声明三个能力，一个还没有承诺，另有一条没归组" {
+  given:  { l.readable: true, l.declared: 3, l.undeclared: 0, l.ungrouped: true, l.listed: 0, l.inOrder: false }
+  expect: { l.listed': 4, l.inOrder': true }
+}
+
+@source("PDR-034", section: "Decision 6")
+@tobe
+@doc("有绑定的规则写出它调用的入口；没有绑定的照实说，不猜")
+intent NameImplementation(r: RuleEntry) {
+  modifies r.named
+  ensure named: r.named' == r.bound
+}
+example NameImplementation "规则还没有绑定" {
+  given:  { r.bound: false, r.named: true }
+  expect: { r.named': false }
 }

@@ -40,10 +40,11 @@ fact_cite:
 
 - 每个 issue 恰好出现在一列里；首页“待我处理”里有的，看板上也在“要人处理”。
 - 等别的 issue 的写明等谁。
+- 没有 issue 的列收窄，有内容的列不用横向滚动去找。
 - 进行中的写明阶段与谁在做。
 
 ## Related Next Tasks
 
 - **T-CU-0041 - 问现在该做哪个**
 
-Decision-Ref: PDR-031
+Decision-Ref: PDR-031、PDR-034

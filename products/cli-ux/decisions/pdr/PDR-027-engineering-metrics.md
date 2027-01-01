@@ -4,6 +4,7 @@
 > **Date**: 2026-12-31
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-35（feature-spec run 01MB4HAD54YTHP07CR0CPJR8DM）
+> **Partially-Superseded-By**: PDR-035（Decision 11、13：按内容摘要分组）
 > **Related**: PDR-015（复用）· PDR-020（队列）· PDR-021（技能包版本）· PDR-023（议题合验）· PDR-025（外部证据）· PDR-026（收尾）
 
 ## Context

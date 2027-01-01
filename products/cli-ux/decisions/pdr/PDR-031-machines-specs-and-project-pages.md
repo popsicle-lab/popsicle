@@ -5,6 +5,7 @@
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-48（feature-spec run 01MB7N5Y90WE022B145G696Q5H）
 > **Partially-Supersedes**: PDR-009 Decision 1 的首页、Runs、Issues 布局；PDR-024 Decision 8 的默认卡片、Decision 10 的页面形态
+> **Partially-Superseded-By**: PDR-034（Decision 7、8：默认是能力卡片，顺序照声明）
 > **Related**: PDR-016 / PDR-019（机器）· PDR-020（队列）· PDR-023（议题与先后）· PDR-024（产品地图）· ADR-041（网页）
 
 ## Context

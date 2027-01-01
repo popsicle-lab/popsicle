@@ -7,6 +7,7 @@
 // cli-ux is an IO shell: command handlers may parse argv, format output, and
 // call domain services, but must not own pipeline state-machine, document
 // parser, guard evaluator, or storage schema logic.
+@capability("命令行")
 goal "CLI shell delegates domain behavior to domain crates" {
   rationale: "cli-ux keeps command handlers thin so pipeline/session semantics stay in skill-runtime, document/guard/context semantics stay in artifact-system, and persistence-facing behavior stays in storage"
   stakeholder: ["ai-coding-agent", "maintainer", "migration"]

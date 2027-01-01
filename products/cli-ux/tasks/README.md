@@ -1,6 +1,6 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 新增 T-CU-0059 / T-CU-0060（PDR-032）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
+> **Status**: 新增 T-CU-0059 / T-CU-0060（PDR-032）、T-CU-0061（PDR-034）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
 > **Last-Updated**: 2027-01-01
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。
@@ -8,7 +8,7 @@
 | 旅程阶段 | 任务数 | 已实施 | 健康度 |
 |---|---|---|---|
 | `onboarding/` | 6 | 6 | 🟡 T-CU-0020 spec-ready |
-| `daily-ops/` | 35 | 7 | 🟡 T-CU-0019/0021 spec-ready |
+| `daily-ops/` | 36 | 7 | 🟡 T-CU-0019/0021 spec-ready |
 | `troubleshooting/` | 5 | 1 | 🟢 implemented |
 | `admin/` | 9 | 3 | 🟢 implemented |
 | `lifecycle/` | 3 | 3 | 🟢 implemented |
@@ -57,7 +57,7 @@
 | T-CU-0040 | daily-ops | 把几个 issue 合成一次交付 | TakeDirectory / DeliverFromDirectory（topic.intent） |
 | T-CU-0041 | daily-ops | 问现在该做哪个 | AddDependency / StartIssue / OfferNext / AnswerNothingLeft（topic.intent） |
 | T-CU-0042 | daily-ops | 让整个议题只合验一次 | VerifyTopic / CompleteMember（topic.intent） |
-| T-CU-0043 | daily-ops | 看出产品承诺了什么、哪些验过 | ShowClause / SummarizeRules / PlaceRules（map.intent） |
+| T-CU-0043 | daily-ops | 看出产品承诺了什么、哪些验过 | ShowClause / SummarizeRules / PlaceRules / ListCapabilities（map.intent） |
 | T-CU-0044 | daily-ops | 评审这次规格变更影响谁 | GroupSpecChanges（map.intent） |
 | T-CU-0045 | troubleshooting | 看出主干什么时候变坏、是哪次合并 | BlameMerge（external.intent） |
 | T-CU-0046 | daily-ops | 让 GitHub 跑一项检查，并用它的结果 | AcceptExternalResult / DelegateCheck（external.intent） |
@@ -67,7 +67,7 @@
 | T-CU-0050 | daily-ops | 确认这次交付真的结束了 | CountReview / FinishDelivery（coordination.intent） |
 | T-CU-0051 | troubleshooting | 看多步操作怎么走到坏结果 | AcceptTraces（coordination.intent） |
 | T-CU-0052 | admin | 看时间花在哪、多少是白跑 | TallyChecks / RateFirstPass / ClassifyRetry（metrics.intent） |
-| T-CU-0053 | admin | 看换了技能包版本之后有没有变化 | ComparePacks（metrics.intent） |
+| T-CU-0053 | admin | 看换了技能包版本之后有没有变化 | GroupRunsByPack / ComparePacks（metrics.intent） |
 | T-CU-0054 | troubleshooting | 把工具的问题整理给上游 | PrepareProblem（metrics.intent） |
 | T-CU-0055 | admin | 看 popsicle 在本机存了什么，清掉不用的 | CleanStored（team.intent） |
 | T-CU-0056 | admin | 看出哪台构建机忙、检查的日志说了什么 | ListJobs / ReadLog（queue.intent） |
@@ -75,6 +75,7 @@
 | T-CU-0058 | daily-ops | 一眼看出各项工作走到哪一步 | PlaceIssue（topic.intent） |
 | T-CU-0059 | daily-ops | 看出这次交付停在哪一步、下一步是什么 | PlaceDelivery（coordination.intent） |
 | T-CU-0060 | daily-ops | 分得清现在成立，还是以前验过 | JudgeEvidence / ShowClause / SummarizeRules（map.intent） |
+| T-CU-0061 | daily-ops | 从一个能力看到它的规则、实现和证据 | NameImplementation（map.intent） |
 
 ## 命名约定
 
