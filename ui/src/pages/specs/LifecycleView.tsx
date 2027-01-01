@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { Background, Controls, MarkerType, Position, ReactFlow, type Edge, type Node } from "@xyflow/react";
-import type { Page } from "../app/router";
-import { useDark } from "../lib/theme";
-import { useT } from "../i18n/t";
-import type { Lifecycle, ProductMap, Transition } from "../lib/productMap";
-import { ClauseList } from "./ProductMapView";
+import type { Page } from "../../app/router";
+import { useDark } from "../../lib/theme";
+import { useT } from "../../i18n/t";
+import type { Lifecycle, ProductMap, Transition } from "../../lib/productMap";
+import { ClauseList } from "./PromiseMap";
 
 const ENTRY = "·entry";
 

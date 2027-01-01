@@ -35,6 +35,24 @@ pub struct Entry {
     words: String,
 }
 
+impl Entry {
+    /// How far a match is from what one typed: its name, what it says, or only
+    /// somewhere in its text.
+    fn distance(&self, query: &str, words: &[&str]) -> u8 {
+        let has = |said: &str| {
+            let said = said.to_lowercase();
+            words.iter().all(|w| said.contains(w))
+        };
+        let (id, name) = (self.id.to_lowercase(), self.name.to_lowercase());
+        match () {
+            () if name == query.trim() || id == query.trim() => 0,
+            () if has(&name) => 1,
+            () if has(&format!("{id} {name} {}", self.about)) => 2,
+            () => 3,
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct Found {
     pub hits: Vec<Entry>,
@@ -137,7 +155,10 @@ fn all_records(root: &Path, product: &str) -> Vec<(Record, String)> {
 }
 
 fn is_product(root: &Path, product: &str) -> Result<(), WorkspaceError> {
-    if crate::workspace_readers::list_products(root)?.contains(&product.to_string()) {
+    // No product: what is decided for all of them.
+    if product.is_empty()
+        || crate::workspace_readers::list_products(root)?.contains(&product.to_string())
+    {
         return Ok(());
     }
     Err(WorkspaceError::NotFound(format!("product {product}")))
@@ -160,11 +181,17 @@ pub fn open_source(
     id: &str,
 ) -> Result<Vec<RecordFull>, WorkspaceError> {
     is_product(root, product)?;
-    let mut found = all_records(root, product).into_iter();
-    let first = found.find(|(r, _)| r.id == id);
-    first
-        .map(|(record, body)| vec![RecordFull { record, body }])
-        .ok_or_else(|| WorkspaceError::NotFound(format!("decision record {id} of {product}")))
+    let found: Vec<RecordFull> = all_records(root, product)
+        .into_iter()
+        .filter(|(r, _)| r.id == id)
+        .map(|(record, body)| RecordFull { record, body })
+        .collect();
+    if found.is_empty() {
+        return Err(WorkspaceError::NotFound(format!(
+            "decision record {id} of {product}"
+        )));
+    }
+    Ok(found)
 }
 
 fn of_rules(product: &str, symbols: &Value) -> Vec<Entry> {
@@ -251,10 +278,51 @@ pub fn find(root: &Path, query: &str, limit: usize) -> Result<Found, WorkspaceEr
             .map(of_record),
     );
     entries.retain(|e| words.iter().all(|w| e.words.contains(w)));
+    // A stable sort: otherwise as they are written.
+    entries.sort_by_cached_key(|e| (e.distance(&query, &words), e.kind));
+    let more = entries.len().saturating_sub(limit);
     entries.truncate(limit);
     Ok(Found {
         hits: entries,
-        more: 0,
+        more,
         unread,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_record_is_named_by_its_kind_and_number() {
+        for (stem, id) in [
+            ("PDR-018-intent-artifacts", Some("PDR-018")),
+            ("CADR-001-dispatch", Some("CADR-001")),
+            ("ADR-0042", Some("ADR-0042")),
+            ("README", None),
+            ("PDR-draft-x", None),
+        ] {
+            assert_eq!(record_id(stem).as_deref(), id, "{stem}");
+        }
+    }
+
+    #[test]
+    fn the_closest_match_comes_first() {
+        let e = |name: &str, about: &str, more: &str| {
+            entry(
+                Kind::Rule,
+                "p",
+                format!("f#{name}"),
+                name.into(),
+                about.into(),
+                more,
+            )
+        };
+        let words = ["cancel"];
+        let of = |e: Entry| e.distance("cancel", &words);
+        assert_eq!(of(e("Cancel", "", "")), 0);
+        assert_eq!(of(e("CancelJob", "", "")), 1);
+        assert_eq!(of(e("EndJob", "cancel it", "")), 2);
+        assert_eq!(of(e("EndJob", "", "j.canceled")), 3);
+    }
 }

@@ -2,7 +2,7 @@
 // non-/v1 path, so each page has a real URL that survives refresh and sharing.
 import { useCallback, useEffect, useState } from "react";
 
-export type ProductTab = "map" | "states" | "traces" | "changes" | "tasks";
+export type ProductTab = "map" | "records" | "states" | "traces" | "changes" | "tasks";
 
 export type Page =
   | { kind: "home" }
@@ -15,10 +15,16 @@ export type Page =
       kind: "products";
       product?: string;
       tab?: ProductTab;
-      taskId?: string;
       /** `products/<p>/intents/<domain>.intent#<Rule>`. */
       rule?: string;
+      /** A promise, by its words. */
+      promise?: string;
+      /** What the list of rules is narrowed to. */
+      find?: string;
+      verdict?: string;
+      view?: "table";
     }
+  | { kind: "record"; product: string; id: string }
   | { kind: "task"; taskId: string; product: string; returnTo?: Page }
   | { kind: "intent"; product: string; file: string; block?: string; returnTo?: Page }
   | { kind: "topics"; topic?: string }
@@ -29,7 +35,7 @@ export type Page =
   | { kind: "decisions" }
   | { kind: "settings" };
 
-const PRODUCT_TABS: ProductTab[] = ["map", "states", "traces", "changes", "tasks"];
+const PRODUCT_TABS: ProductTab[] = ["map", "records", "states", "traces", "changes", "tasks"];
 const enc = encodeURIComponent;
 
 function query(values: Record<string, string | undefined>): string {
@@ -52,7 +58,9 @@ export function pathFor(p: Page): string {
     case "document":
       return `/docs/${enc(p.docId)}`;
     case "products":
-      return `/specs${p.product ? `/${enc(p.product)}` : ""}${query({ tab: p.tab === "map" ? undefined : p.tab, task: p.taskId, rule: p.rule })}`;
+      return `/specs${p.product ? `/${enc(p.product)}` : ""}${query({ tab: p.tab === "map" ? undefined : p.tab, rule: p.rule, promise: p.promise, find: p.find, verdict: p.verdict, view: p.view })}`;
+    case "record":
+      return `/specs/${enc(p.product || "_")}/decisions/${enc(p.id)}`;
     case "task":
       return `/specs/${enc(p.product)}/tasks/${enc(p.taskId)}`;
     case "intent":
@@ -89,6 +97,7 @@ export function parsePath(pathname: string, search: string): Page {
     case "docs":
       return b ? { kind: "document", docId: b } : { kind: "home" };
     case "specs":
+      if (b && c === "decisions" && d) return { kind: "record", product: b === "_" ? "" : b, id: d };
       if (b && c === "tasks" && d) return { kind: "task", product: b, taskId: d };
       if (b && c === "intents" && d)
         return { kind: "intent", product: b, file: d, block: q.get("block") ?? undefined };
@@ -96,8 +105,11 @@ export function parsePath(pathname: string, search: string): Page {
         kind: "products",
         product: b,
         tab: PRODUCT_TABS.find((t) => t === q.get("tab")) ?? "map",
-        taskId: q.get("task") ?? undefined,
-        rule: q.get("rule") ?? undefined,
+        rule: said("rule"),
+        promise: said("promise"),
+        find: said("find"),
+        verdict: said("verdict"),
+        view: q.get("view") === "table" ? "table" : undefined,
       };
     case "topics":
       return { kind: "topics", topic: b };
@@ -154,6 +166,7 @@ export function section(p: Page): "home" | "runs" | "issues" | "topics" | "specs
     case "issue":
       return "issues";
     case "products":
+    case "record":
     case "task":
     case "intent":
       return "specs";

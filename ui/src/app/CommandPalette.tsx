@@ -3,6 +3,8 @@ import { CircleDot, FileText, Home, LayoutList, Plus, Settings, ShieldCheck, Wor
 import type { Page } from "./router";
 import { listIssues, getInbox, type InboxItem, type IssueInfo } from "../hooks/useApi";
 import { useT } from "../i18n/t";
+import { HIT_ICON, kindWords } from "../components/SearchHits";
+import { pageOf, useSpecSearch } from "../lib/specs";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
@@ -43,7 +45,7 @@ export function CommandPalette({ open, onClose, navigate, onCreateIssue, onAppro
       { id: "nav-home", group: t("跳转", "Go to"), label: t("首页", "Home"), icon: Home, run: go({ kind: "home" }) },
       { id: "nav-runs", group: t("跳转", "Go to"), label: "Runs", icon: Workflow, run: go({ kind: "runs" }) },
       { id: "nav-issues", group: t("跳转", "Go to"), label: "Issues", icon: LayoutList, run: go({ kind: "issues" }) },
-      { id: "nav-specs", group: t("跳转", "Go to"), label: t("产品", "Products"), icon: FileText, run: go({ kind: "products" }) },
+      { id: "nav-specs", group: t("跳转", "Go to"), label: t("规格", "Specs"), icon: FileText, run: go({ kind: "products" }) },
       { id: "nav-topics", group: t("跳转", "Go to"), label: t("议题", "Topics"), icon: Layers, run: go({ kind: "topics" }) },
       { id: "nav-decisions", group: t("跳转", "Go to"), label: t("决定", "Decisions"), icon: HelpCircle, run: go({ kind: "decisions" }) },
       { id: "nav-metrics", group: t("跳转", "Go to"), label: t("度量", "Metrics"), icon: BarChart3, run: go({ kind: "metrics" }) },
@@ -83,19 +85,38 @@ export function CommandPalette({ open, onClose, navigate, onCreateIssue, onAppro
   const q = query.trim().toLowerCase();
   const filtered = (q ? entries.filter((e) => `${e.label} ${e.hint ?? ""}`.toLowerCase().includes(q)) : entries.filter((e) => e.group !== "Issues" || entries.indexOf(e) < 16)).slice(0, 40);
 
-  const groups = [...new Set(filtered.map((e) => e.group))];
+  const specs = useSpecSearch(query.trim().length > 1 ? query : "", 12);
+  const hits: Entry[] = (specs.data?.hits ?? []).map((h, i) => ({
+    id: `spec-${i}-${h.id}`,
+    group: kindWords(t, h.kind),
+    label: h.kind === "rule" && h.about ? `${h.name}  ${h.about}` : h.name,
+    hint: h.kind === "task" || h.kind === "decision" ? h.id : h.product,
+    icon: HIT_ICON[h.kind],
+    run: () => navigate(pageOf(h)),
+  }));
+  if (specs.data?.more) {
+    hits.push({
+      id: "spec-more",
+      group: t("更多", "More"),
+      label: t(`还有 ${specs.data.more} 条匹配，到规格页看全部`, `${specs.data.more} more match; see all of them`),
+      icon: FileText,
+      run: () => navigate({ kind: "products", find: query.trim() }),
+    });
+  }
+  const all = [...filtered, ...hits];
+  const groups = [...new Set(all.map((e) => e.group))];
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent showCloseButton={false} className="top-[12vh] translate-y-0 p-0 sm:max-w-2xl">
         <DialogTitle className="sr-only">{t("命令面板", "Command palette")}</DialogTitle>
         <Command shouldFilter={false} loop>
-          <CommandInput value={query} onValueChange={setQuery} placeholder={t("跳转、搜索 issue、审批…", "Jump to, search issues, approve…")} />
+          <CommandInput value={query} onValueChange={setQuery} placeholder={t("跳转、搜索 issue 与规格、审批…", "Jump to, search issues and specs, approve…")} />
           <CommandList className="max-h-[52vh]">
             <CommandEmpty>{t("没有匹配项", "No matches")}</CommandEmpty>
             {groups.map((g) => (
               <CommandGroup key={g} heading={g}>
-                {filtered
+                {all
                   .filter((e) => e.group === g)
                   .map((e) => (
                     <CommandItem

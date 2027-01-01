@@ -1,14 +1,30 @@
 import type { Counts, Shown } from "../lib/productMap";
 import { useT } from "../i18n/t";
+import { Check, CircleDashed, CircleHelp, X } from "lucide-react";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 
 const LOOK: Record<Shown, { zh: string; en: string; tone: BadgeVariant; color: string }> = {
-  holds: { zh: "成立", en: "holds", tone: "success", color: "var(--success)" },
+  holds: { zh: "成立", en: "holds", tone: "success", color: "var(--success-fill)" },
   violated: { zh: "违反", en: "violated", tone: "danger", color: "var(--destructive)" },
-  unproven: { zh: "未证明", en: "unproven", tone: "warning", color: "var(--warning)" },
-  no_evidence: { zh: "没有证据", en: "no evidence", tone: "neutral", color: "var(--muted-foreground)" },
+  unproven: { zh: "未证明", en: "unproven", tone: "warning", color: "var(--warning-fill)" },
+  no_evidence: { zh: "没有证据", en: "no evidence", tone: "neutral", color: "var(--input)" },
 };
 const ORDER: Shown[] = ["violated", "holds", "unproven", "no_evidence"];
+
+const ICON = { holds: Check, violated: X, unproven: CircleHelp, no_evidence: CircleDashed };
+const ICON_LOOK: Record<Shown, string> = { holds: "text-success", violated: "text-destructive", unproven: "text-warning", no_evidence: "text-muted-foreground" };
+
+export function verdictWords(shown: Shown, t: (zh: string, en: string) => string) {
+  return t(LOOK[shown].zh, LOOK[shown].en);
+}
+
+/** For lists, where a badge on each line would hide the one that matters. */
+export function VerdictIcon({ shown }: { shown: Shown | null }) {
+  const t = useT();
+  if (!shown) return <span className="size-4 shrink-0" />;
+  const Icon = ICON[shown];
+  return <Icon role="img" aria-label={verdictWords(shown, t)} className={`size-4 shrink-0 ${ICON_LOOK[shown]}`} />;
+}
 
 /** Why a clause is unproven, in words. */
 const STATE: Record<string, [string, string]> = {

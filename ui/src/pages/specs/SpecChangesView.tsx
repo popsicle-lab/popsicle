@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Loading } from "../components/Loading";
-import type { Page } from "../app/router";
-import { VerdictBadge } from "../components/Verdict";
-import { useLoad } from "../hooks/useLoad";
-import { useT } from "../i18n/t";
-import type { Shown } from "../lib/productMap";
+import { Loading } from "../../components/Loading";
+import type { Page } from "../../app/router";
+import { VerdictBadge } from "../../components/Verdict";
+import { useLoad } from "../../hooks/useLoad";
+import { useT } from "../../i18n/t";
+import type { Shown } from "../../lib/productMap";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 

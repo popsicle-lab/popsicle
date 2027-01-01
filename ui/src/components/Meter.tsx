@@ -7,7 +7,7 @@ interface Props {
   className?: string;
 }
 
-const TONE = { primary: "bg-primary", warning: "bg-warning", destructive: "bg-destructive" };
+const TONE = { primary: "bg-primary", warning: "bg-warning-fill", destructive: "bg-destructive" };
 
 export function Meter({ share, label, tone = "primary", className = "w-16" }: Props) {
   return (

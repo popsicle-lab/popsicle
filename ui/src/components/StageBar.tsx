@@ -5,7 +5,7 @@ export function StageBar({ index, total, className = "" }: { index: number; tota
       {Array.from({ length: total }, (_, i) => (
         <span
           key={i}
-          className={`h-1.5 flex-1 rounded-full ${i < index ? "bg-success" : i === index ? "bg-primary" : "bg-input"}`}
+          className={`h-1.5 flex-1 rounded-full ${i < index ? "bg-success-fill" : i === index ? "bg-primary" : "bg-input"}`}
         />
       ))}
     </div>

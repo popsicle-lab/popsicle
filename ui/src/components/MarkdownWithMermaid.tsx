@@ -9,6 +9,25 @@ interface Props {
   className?: string;
 }
 
+interface Hast {
+  type: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  children?: Hast[];
+}
+
+/** An id for each heading, so that the contents can point to it. */
+function headingIds() {
+  return (tree: Hast) => {
+    let n = 0;
+    const visit = (node: Hast) => {
+      if (/^h[1-6]$/.test(node.tagName ?? "")) node.properties = { ...node.properties, id: `part-${++n}` };
+      node.children?.forEach(visit);
+    };
+    visit(tree);
+  };
+}
+
 const components: Components = {
   code({ className, children, ...props }) {
     if (/language-mermaid/.test(className ?? "")) {
@@ -30,7 +49,7 @@ const components: Components = {
 export function MarkdownWithMermaid({ content, className = "prose" }: Props) {
   return (
     <div className={className}>
-      <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[[rehypeHighlight, { plainText: ["mermaid", "intent"] }]]} components={components}>
+      <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[headingIds, [rehypeHighlight, { plainText: ["mermaid", "intent"] }]]} components={components}>
         {content}
       </Markdown>
     </div>

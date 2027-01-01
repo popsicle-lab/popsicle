@@ -122,8 +122,11 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/graph/tasks"),
     ("GET", "/v1/views/products"),
     ("GET", "/v1/products/{id}/map"),
+    ("GET", "/v1/products/{id}/records"),
+    ("GET", "/v1/specs/search"),
     ("GET", "/v1/files/task"),
     ("GET", "/v1/files/intent"),
+    ("GET", "/v1/files/records"),
     ("POST", "/v1/telemetry/events"),
     ("GET", "/v1/telemetry/runs/{id}"),
     ("POST", "/v1/tools/{tool}"),
@@ -191,6 +194,17 @@ pub enum Read {
     IntentFile {
         product: String,
         file: String,
+    },
+    SpecSearch {
+        query: String,
+        limit: usize,
+    },
+    Records {
+        product: String,
+    },
+    RecordFiles {
+        product: String,
+        id: String,
     },
     TelemetryRun {
         run_id: String,
@@ -747,6 +761,20 @@ pub fn resolve(
         ("GET", ["v1", "files", "task"]) => R(Read::TaskFile {
             id: q("id").ok_or_else(|| bad_request("id", "query `id` is required"))?,
             product: q("product"),
+        }),
+        ("GET", ["v1", "files", "records"]) => R(Read::RecordFiles {
+            product: q("product").unwrap_or_default(),
+            id: q("id").ok_or_else(|| bad_request("id", "query `id`, such as PDR-018"))?,
+        }),
+        ("GET", ["v1", "products", id, "records"]) => R(Read::Records {
+            product: id.to_string(),
+        }),
+        ("GET", ["v1", "specs", "search"]) => R(Read::SpecSearch {
+            query: q("q").ok_or_else(|| bad_request("q", "query `q`: what to look for"))?,
+            limit: q("limit")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(30)
+                .clamp(1, 500),
         }),
         ("GET", ["v1", "files", "intent"]) => R(Read::IntentFile {
             product: q("product")

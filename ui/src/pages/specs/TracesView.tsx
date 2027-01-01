@@ -1,8 +1,8 @@
-import { Loading } from "../components/Loading";
-import type { Page } from "../app/router";
-import { useLoad } from "../hooks/useLoad";
-import { useT } from "../i18n/t";
-import { formatTime } from "../lib/time";
+import { Loading } from "../../components/Loading";
+import type { Page } from "../../app/router";
+import { useLoad } from "../../hooks/useLoad";
+import { useT } from "../../i18n/t";
+import { formatTime } from "../../lib/time";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 
 interface Source {

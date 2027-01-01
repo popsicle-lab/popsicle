@@ -13,6 +13,7 @@ import { Home } from "./pages/Home";
 import { Runs } from "./pages/Runs";
 import { Issues } from "./pages/Issues";
 import { Topics } from "./pages/Topics";
+import { Broken } from "./components/Broken";
 import { Loading, Updating } from "./components/Loading";
 import { Button } from "@/components/ui/button";
 
@@ -21,9 +22,10 @@ const CommandPalette = lazy(() => import("./app/CommandPalette").then((m) => ({ 
 const ApproveDialog = lazy(() => import("./components/ApproveDialog").then((m) => ({ default: m.ApproveDialog })));
 const CreateIssueDialog = lazy(() => import("./components/CreateIssueDialog").then((m) => ({ default: m.CreateIssueDialog })));
 const RunDetail = lazy(() => import("./pages/RunDetail").then((m) => ({ default: m.RunDetail })));
-const ProductExplorerView = lazy(() => import("./pages/ProductExplorerView").then((m) => ({ default: m.ProductExplorerView })));
-const TaskDetailPage = lazy(() => import("./pages/TaskDetailPage").then((m) => ({ default: m.TaskDetailPage })));
-const IntentDetailPage = lazy(() => import("./pages/IntentDetailPage").then((m) => ({ default: m.IntentDetailPage })));
+const Products = lazy(() => import("./pages/specs/Product").then((m) => ({ default: m.Products })));
+const RecordPage = lazy(() => import("./pages/specs/Records").then((m) => ({ default: m.RecordPage })));
+const TaskPage = lazy(() => import("./pages/specs/TaskPage").then((m) => ({ default: m.TaskPage })));
+const SourcePage = lazy(() => import("./pages/specs/SourcePage").then((m) => ({ default: m.SourcePage })));
 const DocumentView = lazy(() => import("./pages/DocumentView").then((m) => ({ default: m.DocumentView })));
 const SettingsView = lazy(() => import("./pages/SettingsView").then((m) => ({ default: m.SettingsView })));
 const Machines = lazy(() => import("./pages/machines/Machines").then((m) => ({ default: m.Machines })));
@@ -130,7 +132,7 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
     {
       title: t("交付", "Delivery"),
       entries: [
-        { id: "specs", label: t("产品", "Products"), icon: FileText, page: { kind: "products" } },
+        { id: "specs", label: t("规格", "Specs"), icon: FileText, page: { kind: "products" } },
         { id: "mainline", label: t("主干", "Mainline"), icon: GitMerge, page: { kind: "mainline" } },
         { id: "metrics", label: t("度量", "Metrics"), icon: BarChart3, page: { kind: "metrics" } },
       ],
@@ -210,7 +212,9 @@ function Shell({ onLocale }: { onLocale: (l: Locale) => void }) {
           <div className="page"><Loading /></div>
         ) : (
           <Suspense fallback={<div className="page"><Loading rows={6} /></div>}>
-            <PageView page={page} navigate={navigate} onApprove={setApproving} onCreateIssue={() => setCreating(true)} />
+            <Broken key={page.kind} title={t("这一页出错了", "This page broke")} again={t("重新加载", "Reload")}>
+              <PageView page={page} navigate={navigate} onApprove={setApproving} onCreateIssue={() => setCreating(true)} />
+            </Broken>
           </Suspense>
         )}
       </main>
@@ -256,19 +260,13 @@ function PageView({
     case "document":
       return <DocumentView docId={page.docId} />;
     case "products":
-      return (
-        <ProductExplorerView
-          setPage={navigate}
-          product={page.product}
-          tab={page.tab}
-          taskId={page.taskId}
-          rule={page.rule}
-        />
-      );
+      return <Products page={page} navigate={navigate} />;
+    case "record":
+      return <RecordPage product={page.product} id={page.id} navigate={navigate} />;
     case "task":
-      return <TaskDetailPage product={page.product} taskId={page.taskId} returnTo={page.returnTo} setPage={navigate} />;
+      return <TaskPage product={page.product} taskId={page.taskId} returnTo={page.returnTo} navigate={navigate} />;
     case "intent":
-      return <IntentDetailPage product={page.product} file={page.file} block={page.block} returnTo={page.returnTo} setPage={navigate} />;
+      return <SourcePage product={page.product} file={page.file} block={page.block} returnTo={page.returnTo} navigate={navigate} />;
     case "topics":
       return <Topics selected={page.topic} navigate={navigate} />;
     case "machines":

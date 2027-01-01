@@ -35,6 +35,9 @@
   --warning: #7d5200;
   --destructive: #ae2031;
   --violet: #6340c8;
+  /* bars, which are no text */
+  --success-fill: #22a06b;
+  --warning-fill: #e0980b;
   --border: #dfe2e8;
   --input: #c8cdd7;
   --ring: #2450c8;
@@ -62,6 +65,8 @@
   --warning: #f2b544;
   --destructive: #ff8089;
   --violet: #b7a0ff;
+  --success-fill: #43cf9b;
+  --warning-fill: #f2b544;
   --border: #252933;
   --input: #363c49;
   --ring: #7aa2ff;
@@ -87,6 +92,8 @@
   --color-warning: var(--warning);
   --color-destructive: var(--destructive);
   --color-violet: var(--violet);
+  --color-success-fill: var(--success-fill);
+  --color-warning-fill: var(--warning-fill);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -198,26 +205,6 @@
   .link-key {
     @apply shrink-0 font-mono text-xs whitespace-nowrap text-primary hover:underline;
   }
-  .prose {
-    --tw-prose-body: var(--foreground);
-    --tw-prose-headings: var(--foreground);
-    --tw-prose-links: var(--primary);
-    --tw-prose-bold: var(--foreground);
-    --tw-prose-code: var(--foreground);
-    --tw-prose-pre-bg: var(--muted);
-    --tw-prose-pre-code: var(--foreground);
-    --tw-prose-quotes: var(--muted-foreground);
-    --tw-prose-quote-borders: var(--border);
-    --tw-prose-counters: var(--muted-foreground);
-    --tw-prose-bullets: var(--muted-foreground);
-    --tw-prose-hr: var(--border);
-    --tw-prose-th-borders: var(--border);
-    --tw-prose-td-borders: var(--border);
-    @apply max-w-[78ch] text-base leading-relaxed;
-  }
-  .prose code:not(pre code) {
-    @apply rounded-sm bg-muted px-1 py-0.5 font-normal before:content-none after:content-none;
-  }
 
   /* the shell */
   .app {
@@ -260,6 +247,49 @@
   }
   .updating {
     @apply sticky top-0 z-30 -mb-0.5 h-0.5 animate-pulse bg-primary motion-reduce:animate-none;
+  }
+}
+
+/* The typography plugin writes its .prose among the utilities; what is to win over it goes there as well. */
+@layer utilities {
+  .prose {
+    --tw-prose-body: var(--foreground);
+    --tw-prose-headings: var(--foreground);
+    --tw-prose-links: var(--primary);
+    --tw-prose-bold: var(--foreground);
+    --tw-prose-code: var(--foreground);
+    --tw-prose-pre-bg: var(--muted);
+    --tw-prose-pre-code: var(--foreground);
+    --tw-prose-quotes: var(--muted-foreground);
+    --tw-prose-quote-borders: var(--border);
+    --tw-prose-counters: var(--muted-foreground);
+    --tw-prose-bullets: var(--muted-foreground);
+    --tw-prose-hr: var(--border);
+    --tw-prose-th-borders: var(--border);
+    --tw-prose-td-borders: var(--border);
+    @apply max-w-[78ch] text-base leading-relaxed;
+  }
+  .prose :is(h1, h2, h3, h4) {
+    @apply scroll-mt-4 font-semibold;
+  }
+  .prose :is(h2) {
+    @apply mt-8 mb-3 text-lg;
+  }
+  .prose :is(h3, h4) {
+    @apply mt-6 mb-2 text-base;
+  }
+  .prose code:not(pre code) {
+    @apply rounded-sm bg-muted px-1 py-0.5 font-normal before:content-none after:content-none;
+  }
+  .prose blockquote {
+    @apply my-4 border-l-2 pl-4 text-sm font-normal text-muted-foreground not-italic;
+  }
+  .prose blockquote p {
+    @apply my-0 whitespace-pre-line;
+  }
+  .prose blockquote p::before,
+  .prose blockquote p::after {
+    content: none;
   }
 }
 
