@@ -4,7 +4,7 @@
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
 > **Last-Updated**: 2027-01-01
-> **Last-Decision-Ref**: PDR-031（PROJ-48 机器与队列、规格阅读、项目总览三类页面）
+> **Last-Decision-Ref**: ADR-053（0.15 版本线）
 
 ## 一行用途
 
@@ -108,6 +108,7 @@
 - PDR-036：同一份反例的回放按检查各自列出；推演与回放不用绿色，去掉规则后的反例不算现行需求的缺陷。
 - ADR-045：0.13 版本线——团队存储协议与 0.12 相同，固定 intent-lang 0.6.0，技能包 0.9.0（PROJ-37）。
 - ADR-046：0.14 版本线——存储契约改变，团队服务端与客户端一起升级；技能包 0.10.0（PROJ-45；0.14.1 修复 `issue show` 的文字输出，PROJ-46）。
+- ADR-053：0.15 版本线——红灯要有失败来源，需要比 0.6.0 新的 intent-lang；存储契约不变，但团队的客户端要一起升级；技能包 0.11.0。
 
 ## Open Questions
 - `sync` 不进 IDD 主路径；是否 hibernate 或独立 product 另开 PDR。

@@ -21,7 +21,7 @@ the verdicts come from real runs of popsicle with intent-lang 0.6.0.
 
 ## Home
 
-![Home page: one question waits for a decision and five issues are under way; beside them the build machines, the main line, and the last acceptance](images/en/home.png)
+![Home page: one question waits for a decision and five issues are under way; beside them the build machines, the main line, and the last acceptance, which passed before but not on what is there now](images/en/home.png)
 
 **Needs you** collects approvals, failed checks, required rebases, expired claims, and open questions.
 Below it are the runs under way, each with its stage, the last note, and who works on it. **What to do
@@ -56,6 +56,8 @@ capability, and rules no promise refers to are listed as well. Switch to **Outli
 The search box looks through the rules, promises, tasks, and decision records of every product, and says how
 many matches it does not show. Pick a product to see its six tabs. **Tasks** lists what users want to get done, and
 says in what state the documents are: good, needs work, or serious, and what is missing. It says nothing about acceptance.
+
+![A card for each capability of the orders: paying and cancelling holds, shipping is unproven, and nothing is promised about refunds yet](images/en/capabilities.png)
 
 ### Promises
 
@@ -104,7 +106,7 @@ and then the warehouse receives the old shipping request.
 - One card leaves out the rule `Ship/still_wanted` on purpose, to check that the search would notice.
   Three steps are enough to ship a cancelled order.
 - The other card has every rule. No bad order of events was found within the listed limits.
-- The last line of the first card replays those steps on the real code. It refuses the third step. When several checks replay the same steps, each has a line of its own.
+- The last line of the card without the rule replays those steps on the real code. It refuses the third step. When several checks replay the same steps, each has a line of its own.
 
 These results are kept apart from acceptance, are never shown in green, and never make a rule "hold". To fill this tab, bind
 `intent explore` and `intent replay` as checks. Needs intent-lang 0.6.0 or later.
@@ -126,7 +128,7 @@ CLI: `popsicle product changes orders`, as Markdown you can paste into a pull re
 
 ## Topics
 
-![Topics page: three issues can start now, five wait, each with the reason](images/en/topics.png)
+![Topics page: two runs, a topic and an issue can go on, five issues wait, each with the reason; the open topic has to be verified again because two commits came after its acceptance](images/en/topics.png)
 
 **Next** lists what can be done now, with the command to run. Everything else says what it waits for: another
 issue, a session that has claimed the stage, a directory in use, an open question, or a run whose directory is on
