@@ -81,6 +81,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("PATCH", "/v1/issues/{key}"),
     ("GET", "/v1/runs/{id}/step"),
     ("GET", "/v1/queue/{id}"),
+    ("GET", "/v1/queue/{id}/log"),
     ("GET", "/v1/queue/{id}/result"),
     ("POST", "/v1/queue/{id}/cancel"),
     ("POST", "/v1/queue/{id}/retry"),
@@ -585,6 +586,11 @@ pub fn resolve(
         })),
         ("GET", ["v1", "queue", id]) => C(Command::Queue(QueueAction::Show {
             job: id.to_string(),
+        })),
+        ("GET", ["v1", "queue", id, "log"]) => C(Command::Queue(QueueAction::Log {
+            job: id.to_string(),
+            attempt: q("attempt").and_then(|v| v.parse().ok()),
+            bytes: crate::queue::log_bytes(q("bytes").and_then(|v| v.parse().ok())),
         })),
         ("GET", ["v1", "queue", id, "result"]) => C(Command::Queue(QueueAction::Wait {
             job: id.to_string(),
@@ -1160,6 +1166,22 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
                     Value::Null,
                 ),
                 QueueAction::Show { job } => ("GET", at(job, ""), none(), Value::Null),
+                QueueAction::Log {
+                    job,
+                    attempt,
+                    bytes,
+                } => (
+                    "GET",
+                    at(job, "/log"),
+                    [
+                        ("attempt", attempt.map(|n| n.to_string())),
+                        ("bytes", Some(bytes.to_string())),
+                    ]
+                    .into_iter()
+                    .filter_map(|(k, v)| Some((k.to_string(), v?)))
+                    .collect(),
+                    Value::Null,
+                ),
                 QueueAction::Wait { job, timeout_secs } => (
                     "GET",
                     at(job, "/result"),

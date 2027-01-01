@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::{File, TryLockError};
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -26,7 +27,7 @@ use crate::project_config::CheckBinding;
 use crate::workspace::ws_err;
 use crate::{CliError, CommandResponse};
 
-pub const USAGE: &str = "popsicle queue list [--limit <n>] | show <job> | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>";
+pub const USAGE: &str = "popsicle queue list [--limit <n>] | show <job> | log <job> [--attempt <n>] [--bytes <n>] | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>";
 
 const SCHEDULER_LOCK: &str = "scheduler.lock";
 /// How often the scheduler looks, and how often it re-reads the machine.
@@ -37,6 +38,14 @@ const START_GRACE_SECS: i64 = 30;
 /// `EX_TEMPFAIL`: a check says its surroundings failed, not the code.
 const EXIT_ENVIRONMENT: i32 = 75;
 
+/// How much of a log one answer carries.
+const LOG_BYTES: u64 = 64 * 1024;
+const MOST_LOG_BYTES: u64 = 4 * 1024 * 1024;
+
+pub(crate) fn log_bytes(asked: Option<u64>) -> u64 {
+    asked.unwrap_or(LOG_BYTES).clamp(1, MOST_LOG_BYTES)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QueueAction {
     List {
@@ -44,6 +53,11 @@ pub enum QueueAction {
     },
     Show {
         job: String,
+    },
+    Log {
+        job: String,
+        attempt: Option<u32>,
+        bytes: u64,
     },
     Wait {
         job: String,
@@ -88,6 +102,11 @@ pub fn parse(args: &[String]) -> Result<QueueAction, CliError> {
             limit: number("--limit")?.unwrap_or(10) as usize,
         },
         Some("show") => QueueAction::Show { job: job()? },
+        Some("log") => QueueAction::Log {
+            job: job()?,
+            attempt: number("--attempt")?.map(|n| n as u32),
+            bytes: log_bytes(number("--bytes")?),
+        },
         Some("wait") => QueueAction::Wait {
             job: job()?,
             timeout_secs: number("--timeout")?,
@@ -814,14 +833,16 @@ pub struct Listing {
 /// `cli-ux/queue#ListJobs`: every open job, then the latest `limit` finished ones.
 pub fn listing(registry: &Registry, limit: usize) -> Result<Listing, WorkspaceError> {
     let mut jobs = registry.open_jobs()?;
-    jobs.extend(registry.finished_jobs(limit)?);
-    Ok(Listing { jobs, more: 0 })
+    let finished = registry.finished_jobs(limit)?;
+    let more = registry.finished_count()?.saturating_sub(finished.len());
+    jobs.extend(finished);
+    Ok(Listing { jobs, more })
 }
 
 /// The end of what an attempt wrote.
 #[derive(Debug, Clone)]
 pub struct LogPart {
-    pub attempt: i64,
+    pub attempt: u32,
     pub path: String,
     pub text: String,
     /// Bytes of the whole log, and of `text` in it.
@@ -834,13 +855,62 @@ pub struct LogPart {
 /// `cli-ux/queue#ReadLog`: the last `limit` bytes an attempt wrote, of the
 /// latest attempt unless one is named.
 pub fn read_log(
-    _registry: &Registry,
-    _home: &Path,
+    registry: &Registry,
+    home: &Path,
     job: &str,
-    _attempt: Option<i64>,
-    _limit: u64,
+    attempt: Option<u32>,
+    limit: u64,
 ) -> Result<LogPart, WorkspaceError> {
-    Err(WorkspaceError::NotFound(format!("log of {job}")))
+    let found = registry.job(job)?;
+    let of = match attempt {
+        Some(n) => found.attempts.iter().find(|a| a.number == n),
+        None => found.latest(),
+    };
+    let Some(of) = of else {
+        return Err(WorkspaceError::NotFound(match attempt {
+            Some(n) => format!("attempt {n} of job {job}"),
+            None => format!("job {job} has not run yet, so it has no log"),
+        }));
+    };
+    let record: Option<CheckRecord> = of
+        .record
+        .as_deref()
+        .and_then(|r| serde_json::from_str(r).ok());
+    let Some(path) = record.and_then(|r| r.log) else {
+        return Err(WorkspaceError::NotFound(match of.outcome {
+            None => format!("job {job} is still running; its log is written when it ends"),
+            Some(_) => format!(
+                "attempt {} of job {job} ended before it wrote a log",
+                of.number
+            ),
+        }));
+    };
+    // Evidence of this job's workspace, whatever the record says.
+    let evidence = home.join("workspaces").join(&found.work.workspace_id);
+    let gone = |_| WorkspaceError::NotFound(format!("the log {path} is no longer there"));
+    let real = Path::new(&path).canonicalize().map_err(gone)?;
+    if !evidence
+        .canonicalize()
+        .is_ok_and(|dir| real.starts_with(dir))
+    {
+        return Err(WorkspaceError::InvalidState(format!(
+            "{path} is not a log of this queue"
+        )));
+    }
+    let mut file = File::open(&real).map_err(io)?;
+    let size = file.metadata().map_err(io)?.len();
+    let from = size.saturating_sub(limit);
+    file.seek(SeekFrom::Start(from)).map_err(io)?;
+    let mut bytes = Vec::new();
+    file.take(limit).read_to_end(&mut bytes).map_err(io)?;
+    Ok(LogPart {
+        attempt: of.number,
+        path,
+        text: String::from_utf8_lossy(&bytes).into_owned(),
+        size,
+        given: bytes.len() as u64,
+        cut: from > 0,
+    })
 }
 
 fn show(registry: &Registry, id: &str) -> Result<CommandResponse, WorkspaceError> {
@@ -879,6 +949,7 @@ fn run(action: &QueueAction) -> Result<CommandResponse, WorkspaceError> {
         if matches!(action, QueueAction::List { .. }) {
             let mut response = empty("ok");
             response.fields.insert("jobs".into(), "[]".into());
+            response.fields.insert("more".into(), "0".into());
             return Ok(response);
         }
         return Err(WorkspaceError::NotFound("the queue is empty".into()));
@@ -895,23 +966,42 @@ fn run(action: &QueueAction) -> Result<CommandResponse, WorkspaceError> {
     match action {
         QueueAction::List { limit } => {
             let names = machine_names(&registry)?;
-            let open = registry.open_jobs()?;
-            let waits: BTreeMap<String, Vec<Wait>> = plan(&open, &registry.machines()?, unix_now())
-                .into_iter()
-                .collect();
-            let finished = registry.finished_jobs(*limit)?;
-            let jobs: Vec<Value> = open
+            let listing = listing(&registry, *limit)?;
+            let waits: BTreeMap<String, Vec<Wait>> =
+                plan(&registry.open_jobs()?, &registry.machines()?, unix_now())
+                    .into_iter()
+                    .collect();
+            let jobs: Vec<Value> = listing
+                .jobs
                 .iter()
-                .chain(&finished)
                 .map(|j| job_json(j, waits.get(&j.id).map_or(&[], Vec::as_slice), &names))
                 .collect();
             Ok(CommandResponse {
                 status: "ok",
                 next_step: Some("popsicle queue show <job>".into()),
-                fields: BTreeMap::from([("jobs".into(), Value::from(jobs).to_string())]),
+                fields: BTreeMap::from([
+                    ("jobs".into(), Value::from(jobs).to_string()),
+                    ("more".into(), json!(listing.more).to_string()),
+                ]),
             })
         }
         QueueAction::Show { job } => show(&registry, job),
+        QueueAction::Log {
+            job,
+            attempt,
+            bytes,
+        } => {
+            let part = read_log(&registry, &home, job, *attempt, *bytes)?;
+            let log = json!({
+                "job": job, "attempt": part.attempt, "path": part.path, "text": part.text,
+                "size": part.size, "given": part.given, "cut": part.cut,
+            });
+            Ok(CommandResponse {
+                status: "ok",
+                next_step: None,
+                fields: BTreeMap::from([("log".into(), log.to_string())]),
+            })
+        }
         QueueAction::Wait { job, timeout_secs } => {
             let limit = timeout_secs.map(Duration::from_secs);
             let finished = wait_for(&registry, &home, job, limit)?;
@@ -1000,6 +1090,26 @@ pub fn text(response: &CommandResponse) -> Option<String> {
             let _ = writeln!(out, "{}", line(j));
             out.push_str(&waiting(j));
         }
+        if let Some(more) = field("more").and_then(|m| m.as_u64()).filter(|m| *m > 0) {
+            let _ = writeln!(
+                out,
+                "{more} more finished; see them with --limit {}",
+                jobs.len() as u64 + more
+            );
+        }
+        return Some(out);
+    }
+    if let Some(log) = field("log") {
+        if log["cut"] == true {
+            let _ = writeln!(
+                out,
+                "[the last {} of {} bytes of {}]",
+                log["given"],
+                log["size"],
+                s(&log["path"])
+            );
+        }
+        out.push_str(log["text"].as_str()?);
         return Some(out);
     }
     let j = field("job")?;
@@ -1047,7 +1157,21 @@ mod tests {
                 timeout_secs: Some(5)
             }
         );
-        for bad in ["queue", "queue show", "queue wait J --timeout x", "queue x"] {
+        assert_eq!(
+            parse(&args("queue log J --attempt 2 --bytes 99999999999")).unwrap(),
+            QueueAction::Log {
+                job: "J".into(),
+                attempt: Some(2),
+                bytes: MOST_LOG_BYTES
+            }
+        );
+        for bad in [
+            "queue",
+            "queue log",
+            "queue show",
+            "queue wait J --timeout x",
+            "queue x",
+        ] {
             assert!(parse(&args(bad)).is_err(), "{bad}");
         }
     }

@@ -115,8 +115,9 @@ checks:
     preflight: "docker info"        # has to succeed first; else the machine is at fault, not the code
 ```
 
-- `popsicle queue list` — queued, running and recent jobs of all projects, and what queued ones wait for
-- `popsicle queue show <job>` — its attempts: machine, seconds queued and run, outcome, log
+- `popsicle queue list [--limit <n>]` — queued and running jobs of all projects with what they wait for, and the latest finished ones; `more` is how many finished ones it leaves out
+- `popsicle queue show <job>` — its attempts: machine, seconds queued and run, outcome, path of the log
+- `popsicle queue log <job> [--attempt <n>] [--bytes <n>]` — the end of what an attempt wrote (the last one, 64 KiB unless asked); `cut` says that there is more before it
 - `popsicle queue wait <job> [--timeout <seconds>]` — exits 0 only when it passed
 - `popsicle queue cancel <job>` / `popsicle queue retry <job>`
 

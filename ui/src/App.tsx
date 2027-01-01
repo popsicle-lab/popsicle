@@ -5,7 +5,7 @@ import { useT } from "./i18n/t";
 import { call, currentProject, problem, reconnectChanges, setCurrentProject } from "./lib/api";
 import { setTimeLocale } from "./lib/time";
 import { getInbox, getProjectConfig, getWorkspaceInfo, listLocalWorkspaces, useRefresh, type InboxItem, type WorkspaceInfo } from "./hooks/useApi";
-import { section, useRoute, type Page } from "./app/router";
+import { section, useRoute, type Navigate, type Page } from "./app/router";
 import { WorkspaceSwitcher } from "./app/WorkspaceSwitcher";
 import { ThemeMenu } from "./app/ThemeMenu";
 import { Kbd } from "@/components/ui/kbd";
@@ -26,7 +26,7 @@ const TaskDetailPage = lazy(() => import("./pages/TaskDetailPage").then((m) => (
 const IntentDetailPage = lazy(() => import("./pages/IntentDetailPage").then((m) => ({ default: m.IntentDetailPage })));
 const DocumentView = lazy(() => import("./pages/DocumentView").then((m) => ({ default: m.DocumentView })));
 const SettingsView = lazy(() => import("./pages/SettingsView").then((m) => ({ default: m.SettingsView })));
-const Machines = lazy(() => import("./pages/Machines").then((m) => ({ default: m.Machines })));
+const Machines = lazy(() => import("./pages/machines/Machines").then((m) => ({ default: m.Machines })));
 const Packs = lazy(() => import("./pages/Packs").then((m) => ({ default: m.Packs })));
 const Mainline = lazy(() => import("./pages/Mainline").then((m) => ({ default: m.Mainline })));
 const Metrics = lazy(() => import("./pages/Metrics").then((m) => ({ default: m.Metrics })));
@@ -238,7 +238,7 @@ function PageView({
   onCreateIssue,
 }: {
   page: Page;
-  navigate: (p: Page) => void;
+  navigate: Navigate;
   onApprove: (i: InboxItem) => void;
   onCreateIssue: () => void;
 }) {
@@ -272,7 +272,7 @@ function PageView({
     case "topics":
       return <Topics selected={page.topic} navigate={navigate} />;
     case "machines":
-      return <Machines navigate={navigate} />;
+      return <Machines page={page} navigate={navigate} />;
     case "packs":
       return <Packs />;
     case "mainline":

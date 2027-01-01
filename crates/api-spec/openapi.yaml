@@ -537,7 +537,7 @@ paths:
         default: {$ref: "#/components/responses/Error"}
   /v1/queue:
     get:
-      summary: "queue list：排队、在跑与最近结束的后台检查"
+      summary: "queue list：排队与在跑的全部、最近结束的 limit 个；more 是没列出的结束任务数"
       parameters:
         - {name: limit, in: query, required: false, schema: {type: string}}
         - $ref: "#/components/parameters/project"
@@ -550,6 +550,18 @@ paths:
       summary: "queue show"
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/project"
+        - $ref: "#/components/parameters/session"
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Error"}
+  /v1/queue/{id}/log:
+    get:
+      summary: "queue log：一次尝试的日志的最后一段；cut 表示前面还有"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: attempt, in: query, required: false, description: "第几次尝试，默认最后一次", schema: {type: string}}
+        - {name: bytes, in: query, required: false, description: "最多给多少字节，默认 65536", schema: {type: string}}
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"
       responses:

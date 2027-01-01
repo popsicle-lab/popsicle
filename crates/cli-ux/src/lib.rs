@@ -152,7 +152,7 @@ pub enum Command {
     Machine(crate::machine::MachineAction),
     /// `cache` and `cache clean` (PDR-029).
     Cache(crate::cache::CacheAction),
-    /// `queue list|show|wait|cancel|retry` (PDR-020).
+    /// `queue list|show|log|wait|cancel|retry` (PDR-020).
     Queue(crate::queue::QueueAction),
     SessionList,
     SessionEnd {
@@ -1942,7 +1942,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "issue depend <KEY> --on A,B [--remove]",
     "next [--topic <topic>] [--product <p>]",
     "worktree list | take --run <run_id>",
-    "queue list [--limit <n>] | show <job> | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>",
+    "queue list [--limit <n>] | show <job> | log <job> [--attempt <n>] [--bytes <n>] | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>",
     "cache | cache clean [--dry-run]",
     "run note --run <run_id> <text>",
     "pipeline release --run <run_id> --stage <stage>",

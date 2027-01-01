@@ -477,4 +477,39 @@ mod tests {
         (r.known, r.written) = (true, false);
         assert!(read_log(&mut r).is_err());
     }
+
+    #[test]
+    fn a_record_that_names_a_file_elsewhere_gives_nothing_away() {
+        let mut w = World::empty();
+        let elsewhere = Dir::new("elsewhere");
+        let secret = elsewhere.0.join("secret.log");
+        std::fs::write(&secret, "secret").expect("write");
+        let evidence = w._home.0.join("workspaces/W1");
+        std::fs::create_dir_all(&evidence).expect("dir");
+        w.registry
+            .submit(&work("c1", "f1", 1), JOB, w.now)
+            .expect("submit");
+        w.begin("T1");
+        // By `..` as well: what counts is where the file is.
+        let path = evidence.join("../../..").join(
+            secret
+                .strip_prefix(elsewhere.0.parent().expect("parent"))
+                .expect("beside"),
+        );
+        let record = serde_json::json!({
+            "stage": "verify", "check": "accept", "status": "failed", "detail": "",
+            "started_at": 0, "finished_at": 0, "log": path.display().to_string(),
+        });
+        w.registry
+            .finish_attempt("T1", Ending::Failed, "", Some(&record.to_string()), w.now)
+            .expect("finish");
+        assert!(path.exists(), "{path:?}");
+        let refused = cli_ux::queue::read_log(&w.registry, &w._home.0, JOB, None, 100);
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|e| e.to_string().contains("not a log")),
+            "{refused:?}"
+        );
+    }
 }
