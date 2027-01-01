@@ -1,19 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, CheckCircle2, Circle, CircleDot, FileText, GitBranch, Lock, ShieldCheck, X, XCircle } from "lucide-react";
 import { Loading } from "../components/Loading";
-import { problem } from "../lib/api";
 import type { Page } from "../app/router";
-import {
-  getInbox,
-  getPipelineStatus,
-  readDoc,
-  useRefresh,
-  type DocFull,
-  type InboxItem,
-  type PipelineStatusFull,
-  type StageStatusInfo,
-  unprovenOf,
-} from "../hooks/useApi";
+import { unprovenOf, type DocFull, type InboxItem, type PipelineStatusFull, type StageStatusInfo } from "../hooks/useApi";
+import { useLoad } from "../hooks/useLoad";
 import { formatTime } from "../lib/time";
 import { MarkdownWithMermaid } from "../components/MarkdownWithMermaid";
 import { TelemetryRunPanel } from "../components/TelemetryRunPanel";
@@ -42,32 +31,10 @@ function StageIcon({ state }: { state: string }) {
 /** One run as a stage timeline with gates, claims and documents (ADR-041). */
 export function RunDetail({ runId, docId, navigate, onApprove }: Props) {
   const t = useT();
-  const [run, setRun] = useState<PipelineStatusFull | null>(null);
-  const [inbox, setInbox] = useState<InboxItem[]>([]);
-  const [doc, setDoc] = useState<DocFull | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const [r, items] = await Promise.all([getPipelineStatus(runId), getInbox()]);
-      setRun(r);
-      setInbox(items.filter((i) => i.run_id === runId));
-      setError(null);
-    } catch (e) {
-      setError(problem(e));
-    }
-  }, [runId]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  useRefresh(load);
-  useEffect(() => {
-    if (!docId) {
-      setDoc(null);
-      return;
-    }
-    readDoc(docId).then(setDoc).catch(() => setDoc(null));
-  }, [docId]);
+  const { data: run, error } = useLoad<PipelineStatusFull>(`/v1/views/runs/${encodeURIComponent(runId)}`);
+  const waiting = useLoad<{ items: InboxItem[] }>("/v1/views/inbox");
+  const inbox = waiting.data?.items.filter((i) => i.run_id === runId) ?? [];
+  const { data: doc } = useLoad<DocFull>(docId ? `/v1/docs/${encodeURIComponent(docId)}/content` : null);
 
   if (error) return <div className="page error-box">{error}</div>;
   if (!run) return <div className="page"><Loading rows={8} /></div>;
@@ -189,7 +156,7 @@ export function RunDetail({ runId, docId, navigate, onApprove }: Props) {
         </section>
       </div>
       {doc && (
-        <aside className="border-l bg-card">
+        <aside aria-label={doc.title} className="border-l bg-card">
           <div className="sticky top-0 z-10 flex items-center gap-2 border-b bg-card px-5 py-3">
             <FileText className="h-4 w-4 text-muted-foreground" />
             <div className="min-w-0 flex-1">

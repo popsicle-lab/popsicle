@@ -1,54 +1,12 @@
 // The pages of the workflow (ADR-022, ADR-023) rendered with answers of the API: what has to be seen is looked for in
 // the page itself, not in the name of the file it comes from. Used by golden-005 of cli-ux-roadmap-workflow.
 import { strict as assert } from "node:assert";
-import { fileURLToPath } from "node:url";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { withPages } from "./render.mjs";
 
-const store = () => {
-  const kept = new Map();
-  return { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
-};
-const answers = new Map();
-globalThis.sessionStorage = store();
-globalThis.localStorage = store();
-globalThis.window = {
-  location: { hash: "", pathname: "/", search: "", host: "test", protocol: "http:" },
-  matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
-  addEventListener() {},
-  removeEventListener() {},
-};
-globalThis.document = { documentElement: { classList: { contains: () => false, toggle() {} }, dataset: {}, style: {} } };
-globalThis.fetch = async (path) => {
-  assert(answers.has(path), `${path} was not expected`);
-  return { ok: true, status: 200, json: async () => answers.get(path) };
-};
-
-const server = await createServer({
-  root: fileURLToPath(new URL("..", import.meta.url)),
-  server: { middlewareMode: true, ws: false },
-  appType: "custom",
-  logLevel: "error",
-  optimizeDeps: { noDiscovery: true },
-});
-
-try {
-  const load = (path) => server.ssrLoadModule(path);
-  const { call } = await load("/src/lib/api.ts");
-  const { LocaleProvider } = await load("/src/i18n/LocaleContext.tsx");
+await withPages(async ({ load, show }) => {
   const { Products } = await load("/src/pages/specs/Product.tsx");
   const { TaskPage } = await load("/src/pages/specs/TaskPage.tsx");
   const { Issues } = await load("/src/pages/issues/Issues.tsx");
-
-  /** A page as it is once its data is there, as text with the marks of its elements. */
-  const show = async (page, props, data, locale = "en") => {
-    for (const [path, answer] of Object.entries(data)) {
-      answers.set(path, answer);
-      await call("GET", path);
-    }
-    return renderToStaticMarkup(createElement(LocaleProvider, { locale }, createElement(page, { navigate() {}, ...props })));
-  };
   const count = (html, what) => html.split(what).length - 1;
 
   // P2: the state of a product's documents, on the tab of its tasks.
@@ -96,6 +54,4 @@ try {
   for (const seen of ["T-SH-0001", "Pay by phone"]) assert(opened.includes(seen), `the issue does not name ${seen}`);
   assert(!opened.includes("T-SH-0002"), "the issue names the task of another one");
   console.log("workflow UI: health of a product, diagrams in tasks, tasks of an issue");
-} finally {
-  await server.close();
-}
+});

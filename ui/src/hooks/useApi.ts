@@ -456,16 +456,6 @@ export async function listDocsForRun(runId: string): Promise<DocInfo[]> {
   return invoke("list_docs_for_run", { runId });
 }
 
-export async function readDoc(docId: string): Promise<DocFull> {
-  return invoke("read_doc", { docId });
-}
-
-export async function getPipelineStatus(
-  runId: string
-): Promise<PipelineStatusFull> {
-  return invoke("get_pipeline_status", { runId });
-}
-
 export async function completeStage(
   runId: string,
   stageName: string,

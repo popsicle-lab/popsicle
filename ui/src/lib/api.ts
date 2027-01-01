@@ -234,10 +234,6 @@ export async function invoke<T = any>(cmd: string, a: any = {}): Promise<T> {
         return (await call<Json>("POST", `/v1/issues/${seg(a.key)}/start`, {})).run_id;
       case "list_docs_for_run":
         return (await call<{ docs: unknown[] }>("GET", `/v1/views/runs/${seg(a.runId)}/docs`)).docs;
-      case "read_doc":
-        return call("GET", `/v1/docs/${seg(a.docId)}/content`);
-      case "get_pipeline_status":
-        return call("GET", `/v1/views/runs/${seg(a.runId)}`);
       case "complete_stage": {
         const res = await call<Json>(
           "POST",

@@ -38,7 +38,7 @@ cli-ux (bin: popsicle)
 | `products/cli-ux/decisions/adr/ADR-008-cli-ux-cutover.md` | cli-ux cutover | Accepted |
 | `crates/cli-ux/src/project_config.rs` | `WorkflowProfile` + approval hints | cutover-done（ADR-022）|
 | `crates/cli-ux/src/workspace_readers.rs` | `scan_product_health` | cutover-done（ADR-022）|
-| `ui/src/components/ProductHealth.tsx` · `ui/scripts/check-workflow-ui.mjs` | 产品“任务”标签里的文档健康度；用接口回答渲染真实页面来核对 | implemented（ADR-022、ADR-051）|
+| `ui/src/components/ProductHealth.tsx` · `ui/scripts/{render,check-workflow-ui,check-layout}.mjs` | 产品“任务”标签里的文档健康度；用接口回答渲染真实页面来核对内容与分栏 | implemented（ADR-022、ADR-051、ADR-052）|
 | `crates/storage/src/sqlite.rs` | 行级读写：`StateRead` 读、`write()` 内 `BEGIN IMMEDIATE` 写、`next_counter` 原子计数；`issue_tasks` 表 | cutover-done（ADR-022/023/033）|
 | `crates/cli-ux/tests/concurrency.rs` | 多进程并发 `issue create` / `doc create` / `issue start`（CollabI1、CollabI8） | cutover-done（ADR-033）|
 | `intent-coder/skills/issue-author/` | 独立 Issue 创建 + task 语义关联 | cutover-done（ADR-023）|

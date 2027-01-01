@@ -33,8 +33,8 @@ goldens:
     description: "layout shell modules present"
     script: "golden-003-layout-shell.sh"
     legacy: "legacy ui monolithic pages"
-    new: "navigation.ts + collapsible sidebar + breadcrumbs"
-    compares: "structural"
+    new: "router, workspace switcher, command palette; pages say that they load"
+    compares: "structural + rendered pages"
     status: pass
     diff_summary: "new layout primitives"
     traces_to:
@@ -43,8 +43,8 @@ goldens:
     description: "issues master-detail wide layout"
     script: "golden-004-issues-split.sh"
     legacy: "full-page issue navigation only"
-    new: "IssuesView split pane >=1100px"
-    compares: "ux"
+    new: "an issue opens beside the list"
+    compares: "rendered page"
     status: pass
     diff_summary: ""
     traces_to:
@@ -53,8 +53,8 @@ goldens:
     description: "pipeline and products split layouts"
     script: "golden-005-pipeline-split.sh"
     legacy: "stacked pipeline stage panel"
-    new: "graph + inspector rail; explorer split"
-    compares: "ux"
+    new: "stages + document pane; outline + rule"
+    compares: "rendered pages"
     status: pass
     diff_summary: ""
     traces_to:

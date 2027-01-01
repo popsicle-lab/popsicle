@@ -5,11 +5,12 @@ cd "$(dirname "$0")/../../.."
 for f in \
   ui/src/app/router.ts \
   ui/src/app/WorkspaceSwitcher.tsx \
-  ui/src/app/CommandPalette.tsx \
-  ui/src/components/LoadingState.tsx; do
+  ui/src/app/CommandPalette.tsx; do
   test -f "$f" || { echo "missing $f"; exit 1; }
 done
-grep -q 'history.pushState' ui/src/app/router.ts
+grep -q 'pushState' ui/src/app/router.ts
 grep -q '/v1/views/workspaces' ui/src/hooks/useApi.ts
 grep -q 'CommandPalette' ui/src/App.tsx
+# ADR-052: addresses, and what a page shows while it loads (was LoadingState), in the pages themselves.
+node ui/scripts/check-layout.mjs shell
 echo "golden-003 ok (v2 shell modules)"
