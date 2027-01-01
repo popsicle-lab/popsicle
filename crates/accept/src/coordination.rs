@@ -1,13 +1,19 @@
 //! `coordination.intent` on decisions, events, the wrap-up and traces.
 
+use std::collections::BTreeMap;
+
 use cli_ux::decisions::{self, Question};
 use cli_ux::events::{self, Fact as Seen, Ledger};
+use cli_ux::gate::{evaluate_stage_gates, GateContext};
+use cli_ux::project_config::CheckBinding;
+use cli_ux::workspace::RunEvidence;
 use cli_ux::wrapup::{self, Answer, Pull};
 use cli_ux::LocalWorkspace;
+use skill_runtime::GateSpec;
 use storage::WorkspaceStore;
 
 use crate::artifacts::{check, fixture};
-use crate::{Dir, Outcome, Rejected};
+use crate::{git, Dir, Outcome, Rejected};
 
 pub use cli_ux::decisions::Standing;
 
@@ -380,10 +386,98 @@ pub fn accept_traces(t: &mut Traces) -> Outcome {
     Ok(())
 }
 
+#[derive(Debug, Clone)]
+pub struct ReplayList {
+    pub checks: i64,
+    pub runs_each: i64,
+    pub listed: i64,
+}
+
+/// Checks that really run and hand in intent-lang's own artifacts, in turn.
+pub fn list_replays(l: &mut ReplayList) -> Outcome {
+    let checks = u32::try_from(l.checks)?.min(4);
+    let runs = u32::try_from(l.runs_each)?.min(3);
+    if runs == 0 {
+        return Err(Rejected);
+    }
+    let dir = Dir::new("replays");
+    let (root, state, src) = (dir.0.join("repo"), dir.0.join("state"), dir.0.join("src"));
+    for d in [&root, &state.join("runs"), &src] {
+        std::fs::create_dir_all(d).expect("dir");
+    }
+    git(&root, &["init", "-q"]);
+    git(&root, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    for name in ["explore-violated.json", "replay-clean.json"] {
+        let mut artifact = fixture(name);
+        artifact["file"] = "products/shop/intents/estop.intent".into();
+        std::fs::write(src.join(name), artifact.to_string()).expect("artifact");
+    }
+    let binding = CheckBinding {
+        run: Some(format!("cp {}/*.json {{evidence_dir}}/", src.display())),
+        ..Default::default()
+    };
+    let bound = (0..checks).map(|i| (format!("traces-{i}"), binding.clone()));
+    let bound: BTreeMap<String, CheckBinding> = bound.collect();
+    for turn in 0..runs {
+        for name in bound.keys() {
+            let run_id = format!("R{turn}-{name}");
+            let ctx = GateContext {
+                root: &root,
+                state_dir: &state,
+                product: "shop",
+                run_id: &run_id,
+                stage: "study",
+                base_sha: "",
+                checks: &bound,
+                machine: None,
+                finished: Vec::new(),
+                no_reuse: false,
+            };
+            let gate = GateSpec::Check(name.clone());
+            let report = evaluate_stage_gates(&ctx, &[gate]).remove(0);
+            let record = report.record.expect("record");
+            assert_eq!(record.status, "passed", "{}", record.detail);
+            let evidence = RunEvidence {
+                run_id: run_id.clone(),
+                checks: vec![record],
+            };
+            let path = state.join("runs").join(format!("{run_id}.evidence.json"));
+            std::fs::write(path, serde_json::to_vec(&evidence).expect("json")).expect("record");
+        }
+    }
+    let found = cli_ux::traces::of_product(&root, &state, "shop")?;
+    let searches = found["searches"].as_array().expect("searches");
+    assert_eq!(
+        searches.len(),
+        usize::from(checks > 0),
+        "one model, one search"
+    );
+    let replays: Vec<_> = searches
+        .iter()
+        .flat_map(|s| s["replayed"].as_array().expect("replays"))
+        .collect();
+    // More than four are as four.
+    l.listed = replays.len() as i64 + (l.checks - i64::from(checks));
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{claim, claim_eq};
+
+    #[test]
+    fn no_check_hides_the_replay_of_another() {
+        for (checks, runs_each) in [(1, 1), (2, 1), (1, 3), (3, 2), (0, 1)] {
+            let mut l = ReplayList {
+                checks,
+                runs_each,
+                listed: -1,
+            };
+            list_replays(&mut l).expect("listed");
+            claim_eq!(l.listed, checks, "{l:?}");
+        }
+    }
 
     #[test]
     fn an_answer_by_the_asking_session_is_marked_and_only_that() {

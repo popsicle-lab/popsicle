@@ -132,6 +132,22 @@ read = "{self}.passed"
 [state."Traces.clausesProven"]
 read = "{self}.clauses_proven"
 
+[types.ReplayList]
+construct = "accept::coordination::ReplayList { checks: {checks}, runs_each: {runsEach}, listed: {listed} }"
+
+[state."ReplayList.checks"]
+read = "{self}.checks"
+
+[state."ReplayList.runsEach"]
+read = "{self}.runs_each"
+
+[state."ReplayList.listed"]
+read = "{self}.listed"
+
+[ops.ListReplays]
+call = "accept::coordination::list_replays(&mut {l})"
+reject_signal = "err:accept::Rejected"
+
 [ops.AnswerDecision]
 call = "accept::coordination::answer(&mut {d}, {option})"
 reject_signal = "err:accept::Rejected"
