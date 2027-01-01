@@ -14,7 +14,7 @@ prerequisites:
   - "项目绑定了 accept 与 accept-red"
 limits:
   - "行为不变的重构流水线没有这一步"
-  - "需要写得出失败来源的 intent-lang；0.6.0 的报告不能当红灯证据"
+  - "需要 intent-lang 0.7.0 或更新；0.6.0 的报告不写失败来源，不能当红灯证据"
 related_intents:
   - "cli-ux/quality#ReadClauseFailure"
   - "cli-ux/quality#ProveRed"

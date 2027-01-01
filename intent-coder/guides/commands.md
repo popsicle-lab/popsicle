@@ -388,7 +388,7 @@ tasks (all reported ones when there are none). It is red when every wanted inten
 violated, or all of them are left to a person. **Seen** means that the operation ran and its result is wrong: the report says `failure.origin: violation`
 (PDR-033). A test that broke in its set-up, its binding, the call or reading the state shows nothing, so what is not implemented yet has to do nothing and
 return, not throw. Reports of intent-lang 0.6.0 and before do not say why a clause failed; they are read, and are no proof of red: run the check again with
-a newer one. No report, clauses that were never exercised or are blocked, and failures of other intents are not red either. The record's `red` lists the
+0.7.0 or later. No report, clauses that were never exercised or are blocked, and failures of other intents are not red either. The record's `red` lists the
 violated clauses, those that hold already, and those nothing was shown about (`not_shown`). When `accept` passes later in the run, each clause
 that was red has to pass too. Projects without acceptance `skip` both checks.
 

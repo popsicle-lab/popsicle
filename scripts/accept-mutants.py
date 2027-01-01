@@ -3,8 +3,8 @@
 
 Copies the repository, plants one mistake at a time and runs the acceptance
 of the requirements it breaks. Each has to fail on the clause named here. A
-test that breaks in its set-up has to be told from that; it takes an intent
-newer than 0.6.0, which says why a test failed.
+test that breaks in its set-up has to be told from that; it takes intent
+0.7.0 or later, which says why a test failed.
 
     scripts/accept-mutants.py [<name of a mistake, or of a binding>...]
 """

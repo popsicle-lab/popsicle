@@ -266,7 +266,7 @@ pub fn prove_red(targets: &[IntentRef], clauses: Option<&Clauses>) -> Result<Red
         let hint = if has(ClauseState::Broken) {
             "a test that breaks in its set-up, its binding or the call shows nothing about the behaviour: repair it, and let what is not implemented yet do nothing and return"
         } else if has(ClauseState::Failed) {
-            "the report does not say why they failed, as that of intent-lang 0.6.0 and before; run it again with one that writes `failure`"
+            "the report does not say why they failed, as that of intent-lang 0.6.0 and before; run it again with 0.7.0 or later"
         } else {
             "either the behaviour exists already, or its clauses are never put to the test"
         };
