@@ -277,9 +277,9 @@ pub(crate) fn review_required(root: &Path) -> bool {
 /// Look at the delivery of an issue or a topic.
 pub fn look(store: &LocalWorkspace, target: &str) -> Result<Value, WorkspaceError> {
     let ws = &store.workspace;
-    let topic = match topics::get(ws, target) {
+    let topic = match topics::get(store, target) {
         Ok(topic) => Some(topic),
-        Err(WorkspaceError::NotFound(_)) => topics::of_issue(ws, target)?,
+        Err(WorkspaceError::NotFound(_)) => topics::of_issue(store, target)?,
         Err(e) => return Err(e),
     };
     let whole = topic.as_ref().is_some_and(|t| t.id == target);

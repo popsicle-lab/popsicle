@@ -715,7 +715,7 @@ impl LocalWorkspace {
             return Ok(Vec::new());
         };
         let mut out = Vec::new();
-        for m in crate::topics::of_issue(&self.workspace, &issue)?
+        for m in crate::topics::of_issue(self, &issue)?
             .map(|t| t.members)
             .unwrap_or_default()
         {
@@ -1501,7 +1501,7 @@ impl LocalWorkspace {
         let Some(issue) = self.issue_key_for_run(run_id) else {
             return Ok(None);
         };
-        Ok(crate::topics::of_issue(&self.workspace, &issue)?
+        Ok(crate::topics::of_issue(self, &issue)?
             .filter(|t| {
                 let awaiting = t.member(&issue).and_then(|m| m.awaiting.as_ref());
                 awaiting.is_some_and(|a| a.run_id == run_id)
@@ -1549,7 +1549,7 @@ impl LocalWorkspace {
         run: &RunRow,
         config: &crate::project_config::ProjectConfig,
     ) -> Result<Option<crate::topics::Topic>, WorkspaceError> {
-        let Some(topic) = crate::topics::of_issue(&self.workspace, &run.issue_key)? else {
+        let Some(topic) = crate::topics::of_issue(self, &run.issue_key)? else {
             return Ok(None);
         };
         // A child worktree is another branch: its commit is not the topic's.
@@ -1737,7 +1737,7 @@ impl LocalWorkspace {
         let config = load_project_config(&self.workspace.root).unwrap_or_default();
         match of {
             crate::check_cli::For::Topic(id) => {
-                let topic = crate::topics::get(&self.workspace, id)?;
+                let topic = crate::topics::get(self, id)?;
                 let mut products = std::collections::BTreeSet::new();
                 for m in &topic.members {
                     products.insert(self.get_issue(&m.issue)?.product_id);
@@ -1962,7 +1962,7 @@ impl LocalWorkspace {
             if let (Some(topic), None, false) = (&topic, &taken, waits.is_empty()) {
                 let issue = self.issue_key_for_run(run_id).unwrap_or_default();
                 crate::topics::wait(self, &topic.id, &issue, run_id, stage)?;
-                let topic = crate::topics::get(&self.workspace, &topic.id)?;
+                let topic = crate::topics::get(self, &topic.id)?;
                 let missing = crate::topics::missing(self, &topic)?;
                 return Err(WorkspaceError::InvalidState(format!(
                     "joint-wait:{stage}:{}:{}",
@@ -3193,7 +3193,8 @@ impl LocalWorkspace {
             )));
         }
         let resolved_spec = lock_key;
-        let pack = packs::selected(&self.workspace, Some(key))?;
+        let topic = crate::topics::of_issue(self, key)?.map(|t| t.id);
+        let pack = packs::selected(&self.workspace, Some((key, topic.as_deref())))?;
         pack.require_dependencies(&self.workspace.root)?;
         let pipeline_name = self.pipeline_for(&issue, &pack, pipeline)?;
         if is_migration_slice_delivery(&pipeline_name)
@@ -4481,7 +4482,7 @@ impl crate::CliDomain for WorkspaceDomain {
         spec_id: &str,
         pipeline: &str,
     ) -> Result<crate::IssueStartResult, crate::CliError> {
-        let in_topic = crate::topics::of_issue(&self.store.workspace, key).map_err(ws_err)?;
+        let in_topic = crate::topics::of_issue(&self.store, key).map_err(ws_err)?;
         let run = match in_topic {
             Some(_) => crate::topics::start(&mut self.store, key, pipeline, None),
             None => {
@@ -4592,6 +4593,12 @@ impl crate::CliDomain for WorkspaceDomain {
         } = action
         {
             self.store.get_issue(key).map_err(ws_err)?;
+        }
+        if let packs::PackAction::Use {
+            topic: Some(id), ..
+        } = action
+        {
+            crate::topics::get(&self.store, id).map_err(ws_err)?;
         }
         packs::run(action, Some(&self.store.workspace)).map_err(ws_err)
     }

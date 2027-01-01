@@ -289,7 +289,7 @@ fn ask(host: &dyn Host) -> Result<(Vec<Step>, Vec<Open>), WorkspaceError> {
 /// The issues each branch delivers.
 fn issues_of(store: &LocalWorkspace) -> Result<BTreeMap<String, Vec<String>>, WorkspaceError> {
     let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for topic in topics::list(&store.workspace)? {
+    for topic in topics::list(store)? {
         let members = topic.members.into_iter().map(|m| m.issue);
         out.entry(topic.branch).or_default().extend(members);
     }
@@ -333,7 +333,7 @@ fn order(store: &LocalWorkspace, open: &mut [Open]) -> Result<(), WorkspaceError
     for pr in open.iter_mut() {
         let mut waits = BTreeSet::new();
         for issue in &pr.issues {
-            for on in topics::dependencies(&store.workspace, issue)? {
+            for on in topics::dependencies(store, issue)? {
                 match carried.get(&on) {
                     Some(number) if *number == pr.number => {}
                     Some(number) => {

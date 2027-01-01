@@ -171,7 +171,7 @@ fn topic_json(store: &LocalWorkspace, topic: &Topic) -> Result<Value, WorkspaceE
             "run_id": run,
             "alone": m.alone,
             "returned": m.returned,
-            "depends_on": topics::dependencies(&store.workspace, &m.issue)?,
+            "depends_on": topics::dependencies(store, &m.issue)?,
         }));
     }
     let missing = topics::missing(store, topic)?;
@@ -251,7 +251,7 @@ pub fn run(
             shown(store, &topic)
         }
         TopicAction::Show { topic } => {
-            let topic = topics::get(&store.workspace, topic)?;
+            let topic = topics::get(store, topic)?;
             let mut value = topic_json(store, &topic)?;
             value["last_verification"] = last_verification(store, &topic);
             let pr = topics::pull_request(&store.workspace.root, &topic.branch);
@@ -261,7 +261,7 @@ pub fn run(
         }
         TopicAction::List => {
             let mut all = Vec::new();
-            for topic in topics::list(&store.workspace)? {
+            for topic in topics::list(store)? {
                 all.push(topic_json(store, &topic)?);
             }
             let fields = vec![("topics", Value::from(all).to_string())];

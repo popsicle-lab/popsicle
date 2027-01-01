@@ -224,7 +224,7 @@ pub fn run(
         } => {
             let mut issues = issues.clone();
             if let Some(id) = topic {
-                let topic = crate::topics::get(&store.workspace, id)?;
+                let topic = crate::topics::get(store, id)?;
                 issues.extend(topic.members.into_iter().map(|m| m.issue));
             }
             issues.dedup();

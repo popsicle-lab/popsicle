@@ -18,6 +18,39 @@ read = "{self}.known"
 [state."Dependency.recorded"]
 read = "{self}.recorded"
 
+[types.Joining]
+construct = "accept::topic::Joining { topic_open: {topicOpen}, issue_open: {issueOpen}, elsewhere: {elsewhere}, under_way: {underWay}, topic_under_way: {topicUnderWay}, members: {members} }"
+
+[state."Joining.topicOpen"]
+read = "{self}.topic_open"
+
+[state."Joining.issueOpen"]
+read = "{self}.issue_open"
+
+[state."Joining.elsewhere"]
+read = "{self}.elsewhere"
+
+[state."Joining.underWay"]
+read = "{self}.under_way"
+
+[state."Joining.topicUnderWay"]
+read = "{self}.topic_under_way"
+
+[state."Joining.members"]
+read = "{self}.members"
+
+[types.TopicHome]
+construct = "accept::topic::TopicHome { worktrees: {worktrees}, asks_own: {asksOwn}, inside: {inside} }"
+
+[state."TopicHome.worktrees"]
+read = "{self}.worktrees"
+
+[state."TopicHome.asksOwn"]
+read = "{self}.asks_own"
+
+[state."TopicHome.inside"]
+read = "{self}.inside"
+
 [types.Work]
 construct = "accept::topic::Work { dependencies: {dependencies}, satisfied: {satisfied}, started: {started}, offered: {offered}, directory_free: {directoryFree} }"
 
@@ -83,6 +116,14 @@ read = "{self}.completed"
 
 [state."Member.evidenceNamed"]
 read = "{self}.evidence_named"
+
+[ops.JoinTopic]
+call = "accept::topic::join(&mut {j})"
+reject_signal = "err:accept::Rejected"
+
+[ops.StartInTopic]
+call = "accept::topic::start_inside(&mut {h})"
+reject_signal = "err:accept::Rejected"
 
 [ops.AddDependency]
 call = "accept::topic::depend(&mut {d})"

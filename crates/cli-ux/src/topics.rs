@@ -163,12 +163,14 @@ fn topic_path(ws: &Workspace, id: &str) -> Result<PathBuf, WorkspaceError> {
     Ok(ws.state.join(TOPICS_REL).join(format!("{id}.json")))
 }
 
-pub fn get(ws: &Workspace, id: &str) -> Result<Topic, WorkspaceError> {
+pub fn get(store: &LocalWorkspace, id: &str) -> Result<Topic, WorkspaceError> {
+    let ws = &store.workspace;
     read(&topic_path(ws, id)?)?.ok_or_else(|| WorkspaceError::NotFound(format!("topic {id}")))
 }
 
 /// Every topic, oldest first.
-pub fn list(ws: &Workspace) -> Result<Vec<Topic>, WorkspaceError> {
+pub fn list(store: &LocalWorkspace) -> Result<Vec<Topic>, WorkspaceError> {
+    let ws = &store.workspace;
     let mut out: Vec<Topic> = Vec::new();
     for file in std::fs::read_dir(ws.state.join(TOPICS_REL))
         .into_iter()
@@ -184,19 +186,20 @@ pub fn list(ws: &Workspace) -> Result<Vec<Topic>, WorkspaceError> {
 }
 
 /// The open topic an issue belongs to.
-pub fn of_issue(ws: &Workspace, issue: &str) -> Result<Option<Topic>, WorkspaceError> {
-    Ok(list(ws)?
+pub fn of_issue(store: &LocalWorkspace, issue: &str) -> Result<Option<Topic>, WorkspaceError> {
+    Ok(list(store)?
         .into_iter()
         .find(|t| !t.closed && t.member(issue).is_some()))
 }
 
 fn change<T>(
-    ws: &Workspace,
+    store: &LocalWorkspace,
     id: &str,
     f: impl FnOnce(&mut Topic) -> Result<T, WorkspaceError>,
 ) -> Result<T, WorkspaceError> {
+    let ws = &store.workspace;
     locked(ws, || {
-        let mut topic = get(ws, id)?;
+        let mut topic = get(store, id)?;
         let out = f(&mut topic)?;
         write(&topic_path(ws, id)?, &topic)?;
         Ok(out)
@@ -234,7 +237,7 @@ pub fn create(
     for issue in issues {
         add(store, &id, issue, false)?;
     }
-    get(&ws, &id)
+    get(store, &id)
 }
 
 /// An open issue that is in no other topic.
@@ -242,7 +245,7 @@ fn can_join(store: &LocalWorkspace, id: Option<&str>, issue: &str) -> Result<(),
     if store.get_issue(issue)?.status == "done" {
         return refuse(format!("{issue} is closed already"));
     }
-    match of_issue(&store.workspace, issue)? {
+    match of_issue(store, issue)? {
         Some(t) if Some(t.id.as_str()) != id => {
             refuse(format!("{issue} belongs to the topic {} already", t.id))
         }
@@ -262,8 +265,7 @@ pub fn add(
             "{issue} is under way in a directory of its own; finish it there, or add it before it starts"
         ));
     }
-    let ws = store.workspace.clone();
-    change(&ws, id, |t| {
+    change(store, id, |t| {
         if t.closed {
             return refuse(format!("{id} is closed"));
         }
@@ -284,8 +286,7 @@ pub fn remove(store: &mut LocalWorkspace, id: &str, issue: &str) -> Result<Topic
     if store.active_run_id(issue)?.is_some() {
         return refuse(format!("{issue} is under way in the topic's directory"));
     }
-    let ws = store.workspace.clone();
-    change(&ws, id, |t| {
+    change(store, id, |t| {
         let before = t.members.len();
         t.members.retain(|m| m.issue != issue);
         if t.members.len() == before {
@@ -336,7 +337,7 @@ pub fn pull_request(root: &Path, branch: &str) -> PullRequest {
 }
 
 pub fn close(store: &mut LocalWorkspace, id: &str) -> Result<Topic, WorkspaceError> {
-    let topic = get(&store.workspace, id)?;
+    let topic = get(store, id)?;
     let mut open = Vec::new();
     for m in &topic.members {
         if store.get_issue(&m.issue)?.status != "done" {
@@ -358,8 +359,7 @@ pub fn close(store: &mut LocalWorkspace, id: &str) -> Result<Topic, WorkspaceErr
             ));
         }
     }
-    let ws = store.workspace.clone();
-    change(&ws, id, |t| {
+    change(store, id, |t| {
         t.closed = true;
         Ok(t.clone())
     })
@@ -375,13 +375,13 @@ fn dependency_path(ws: &Workspace, key: &str) -> Result<PathBuf, WorkspaceError>
 }
 
 /// Issues `key` has to wait for.
-pub fn dependencies(ws: &Workspace, key: &str) -> Result<Vec<String>, WorkspaceError> {
-    Ok(read(&dependency_path(ws, key)?)?.unwrap_or_default())
+pub fn dependencies(store: &LocalWorkspace, key: &str) -> Result<Vec<String>, WorkspaceError> {
+    Ok(read(&dependency_path(&store.workspace, key)?)?.unwrap_or_default())
 }
 
 /// The way from `from` to `to` along dependencies, if there is one.
 fn path_between(
-    ws: &Workspace,
+    store: &LocalWorkspace,
     from: &str,
     to: &str,
 ) -> Result<Option<Vec<String>>, WorkspaceError> {
@@ -393,7 +393,7 @@ fn path_between(
             return Ok(Some(path));
         }
         if seen.insert(last.clone()) {
-            for next in dependencies(ws, &last)? {
+            for next in dependencies(store, &last)? {
                 open.push([path.clone(), vec![next]].concat());
             }
         }
@@ -411,9 +411,9 @@ pub fn depend(
     }
     let ws = store.workspace.clone();
     locked(&ws, || {
-        let mut all = dependencies(&ws, key)?;
+        let mut all = dependencies(store, key)?;
         for k in on {
-            if let Some(path) = path_between(&ws, k, key)? {
+            if let Some(path) = path_between(store, k, key)? {
                 return refuse(format!(
                     "{key} cannot wait for {k}: that would be a circle ({} → {k})",
                     [vec![key.to_string()], path].concat()[1..].join(" → ")
@@ -436,7 +436,7 @@ pub fn undepend(
     store.get_issue(key)?;
     let ws = store.workspace.clone();
     locked(&ws, || {
-        let mut all = dependencies(&ws, key)?;
+        let mut all = dependencies(store, key)?;
         all.retain(|k| !on.contains(k));
         write(&dependency_path(&ws, key)?, &all)?;
         Ok(all)
@@ -446,10 +446,9 @@ pub fn undepend(
 /// Dependencies that are not met: neither closed nor, in the same topic, done
 /// up to joint acceptance.
 pub fn unmet(store: &LocalWorkspace, key: &str) -> Result<Vec<Unmet>, WorkspaceError> {
-    let ws = &store.workspace;
-    let topic = of_issue(ws, key)?;
+    let topic = of_issue(store, key)?;
     let mut out = Vec::new();
-    for issue in dependencies(ws, key)? {
+    for issue in dependencies(store, key)? {
         let why = match store.get_issue(&issue) {
             Ok(i) if i.status == "done" => continue,
             Ok(i) => format!("{} ({})", i.title, i.status.replace('_', " ")),
@@ -597,7 +596,7 @@ pub fn start(
     pipeline: &str,
     worktree: Option<&str>,
 ) -> Result<(RunStartRow, Option<WorktreeSpec>), WorkspaceError> {
-    let topic = of_issue(&store.workspace, key)?;
+    let topic = of_issue(store, key)?;
     let path = |p: &str| (!p.is_empty()).then(|| p.to_string());
     let Some(topic) = topic else {
         return match worktree {
@@ -643,8 +642,7 @@ fn open_place(store: &mut LocalWorkspace, topic: &Topic) -> Result<LocalWorkspac
     let spec = store.add_worktree(&topic.id, &topic.branch, None)?;
     let base = crate::gate::head_commit(&spec.path).0.unwrap_or_default();
     record_worktree(&store.workspace, &spec, &base, Some(&topic.id))?;
-    let ws = store.workspace.clone();
-    change(&ws, &topic.id, |t| {
+    change(store, &topic.id, |t| {
         if t.base_sha.is_empty() {
             t.base_sha.clone_from(&base);
         }
@@ -684,7 +682,7 @@ pub(crate) fn wait(
     stage: &str,
 ) -> Result<(), WorkspaceError> {
     let commit = crate::gate::head_commit(&store.workspace.root).0;
-    change(&store.workspace, topic, |t| {
+    change(store, topic, |t| {
         if let Some(m) = t.member_mut(issue) {
             m.returned.clear();
             m.awaiting = Some(Awaiting {
@@ -756,7 +754,7 @@ pub fn verify(
     id: &str,
     wait: bool,
 ) -> Result<Verification, WorkspaceError> {
-    let topic = get(&store.workspace, id)?;
+    let topic = get(store, id)?;
     if topic.closed || topic.members.is_empty() {
         return refuse(format!("{id} has nothing to verify"));
     }
@@ -817,9 +815,8 @@ pub fn verify(
             },
         }
     }
-    let ws = there.workspace.clone();
     if !out.passed {
-        change(&ws, id, |t| {
+        change(&there, id, |t| {
             for r in &out.returned {
                 if let Some(m) = t.member_mut(&r.issue) {
                     m.awaiting = None;
@@ -834,7 +831,7 @@ pub fn verify(
         if let Some(a) = &m.awaiting {
             there.complete_jointly(&a.stage, &a.run_id)?;
             out.completed.push(m.issue.clone());
-            change(&ws, id, |t| {
+            change(&there, id, |t| {
                 if let Some(m) = t.member_mut(&m.issue) {
                     m.awaiting = None;
                 }

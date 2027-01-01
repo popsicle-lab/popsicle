@@ -242,9 +242,9 @@ pub fn next(
     topic: Option<&str>,
     product: Option<&str>,
 ) -> Result<Next, WorkspaceError> {
-    let topics = topics::list(&store.workspace)?;
+    let topics = topics::list(store)?;
     if let Some(id) = topic {
-        topics::get(&store.workspace, id)?;
+        topics::get(store, id)?;
     }
     let mut offers: Vec<(Rank, Offer)> = Vec::new();
     let mut waiting = Vec::new();

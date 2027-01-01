@@ -16,6 +16,23 @@ pub struct Dependency {
 }
 
 #[derive(Debug, Clone)]
+pub struct Joining {
+    pub topic_open: bool,
+    pub issue_open: bool,
+    pub elsewhere: bool,
+    pub under_way: bool,
+    pub topic_under_way: bool,
+    pub members: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct TopicHome {
+    pub worktrees: i64,
+    pub asks_own: bool,
+    pub inside: bool,
+}
+
+#[derive(Debug, Clone)]
 pub struct Work {
     pub dependencies: i64,
     pub satisfied: i64,
@@ -153,7 +170,7 @@ pub fn depend(d: &mut Dependency) -> Outcome {
     }
     let on = if d.known { a } else { "PROJ-404".into() };
     topics::depend(&mut w.store, &b, std::slice::from_ref(&on))?;
-    d.recorded = topics::dependencies(&w.ws(), &b)?.contains(&on);
+    d.recorded = topics::dependencies(&w.store, &b)?.contains(&on);
     Ok(())
 }
 
@@ -207,15 +224,82 @@ pub fn offer(w: &mut Work) -> Outcome {
     }
 }
 
+/// Members as another command sees them.
+fn members(w: &World, topic: &str) -> Result<i64, Rejected> {
+    let store = LocalWorkspace::open_at(w.root.clone())?;
+    Ok(topics::get(&store, topic)?.members.len() as i64)
+}
+
+pub fn join(j: &mut Joining) -> Outcome {
+    let mut w = World::new();
+    let keys: Vec<String> = (0..j.members.clamp(0, 3)).map(|_| w.issue()).collect();
+    let id = w.topic(&keys)?;
+    let key = w.issue();
+    if j.elsewhere {
+        w.topic(std::slice::from_ref(&key))?;
+    }
+    if !j.issue_open {
+        w.close(&key);
+    } else if j.under_way {
+        w.start(&key)?;
+    }
+    if !j.topic_open {
+        for k in &keys {
+            w.close(k);
+        }
+        topics::close(&mut w.store, &id)?;
+    } else if j.topic_under_way && !keys.is_empty() {
+        for k in &keys {
+            let (run, dir) = w.start(k)?;
+            // Each waits for the others, and is verified with them.
+            assert!(finish(&dir, &run).is_err());
+        }
+        topics::verify(&mut w.store, &id, true)?;
+    }
+    let before = members(&w, &id)?;
+    topics::add(&mut w.store, &id, &key, false)?;
+    j.members += members(&w, &id)? - before;
+    Ok(())
+}
+
+/// Worktrees of the repository besides the checkout itself.
+fn worktrees(root: &Path) -> i64 {
+    let out = std::process::Command::new("git")
+        .args(["worktree", "list", "--porcelain"])
+        .current_dir(root)
+        .output()
+        .expect("git");
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    text.lines().filter(|l| l.starts_with("worktree ")).count() as i64 - 1
+}
+
+pub fn start_inside(h: &mut TopicHome) -> Outcome {
+    let mut w = World::new();
+    let (first, key) = (w.issue(), w.issue());
+    let id = w.topic(&[first.clone(), key.clone()])?;
+    if h.worktrees > 0 {
+        let (run, _) = w.start(&first)?;
+        topics::release(&mut w.store, &run)?;
+    }
+    let own = w.dir.0.join("own").display().to_string();
+    let (run, _) = topics::start(&mut w.store, &key, "", h.asks_own.then_some(&*own))?;
+    let place = topics::get(&w.store, &id)?.place.ok_or(Rejected)?;
+    let row = w.store.run_row(&run.run_id)?.ok_or(Rejected)?;
+    h.inside = row.worktree_path == Some(place.path);
+    h.worktrees = worktrees(&w.root);
+    Ok(())
+}
+
 /// Two members of a topic; the first one writes in its directory.
 fn two(w: &mut World) -> Result<(String, String, PathBuf), Rejected> {
     let (a, b) = (w.issue(), w.issue());
     w.topic(&[a.clone(), b.clone()])?;
     let (first, dir) = w.start(&a)?;
-    // The second one has a run of its own, started from its own directory.
-    let path = w.dir.0.join("child").display().to_string();
-    let (second, _) = topics::start(&mut w.store, &b, "", Some(&path))?;
-    Ok((first, second.run_id, dir))
+    topics::release(&mut w.store, &first)?;
+    let (second, _) = w.start(&b)?;
+    let mut there = LocalWorkspace::open_at(dir.clone())?;
+    topics::take(&mut there, &first, true)?;
+    Ok((first, second, dir))
 }
 
 fn holder(dir: &Path) -> Result<Option<String>, Rejected> {

@@ -596,7 +596,7 @@ pub fn report(
     let issues: BTreeSet<&str> = runs.iter().map(|r| r.issue.as_str()).collect();
     let mut joint = Vec::new();
     let mut joint_runs = Vec::new();
-    for topic in crate::topics::list(&store.workspace)? {
+    for topic in crate::topics::list(store)? {
         let members: Vec<String> = topic.members.iter().map(|m| m.issue.clone()).collect();
         if !members.iter().any(|m| issues.contains(m.as_str())) {
             continue;
