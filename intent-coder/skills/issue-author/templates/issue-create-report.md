@@ -30,6 +30,11 @@ status: draft
 |------|---------------|------|
 | | | |
 
+## 与其他 issue 的关系
+
+- **议题**: [并入哪个议题，或与哪些 issue 新建议题；不需要则写「不关联」与理由]
+- **先后**: [等哪些 issue，或「无」]
+
 ## Issue 草稿
 
 - **title**:
@@ -56,6 +61,7 @@ popsicle issue create ...
 
 - [ ] pipeline 与 spec 覆盖情况一致
 - [ ] linked task id 在 `products/<product>/tasks/` 存在
+- [ ] 不止一个 issue，或回答里有 overlaps 时，关系已定（议题 / 先后 / 不关联）
 - [ ] title/description 语言符合项目配置
 - [ ] 未自动 `issue start`（除非用户要求）
 - [ ] 若附图：mermaid 节点为真实 task_id，语法符合 mermaid-diagrams 指南

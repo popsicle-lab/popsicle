@@ -3,6 +3,8 @@ import type { Page } from "../app/router";
 import { useAction, useLoad } from "../hooks/useLoad";
 import { Loading } from "../components/Loading";
 import { NextWork, type Next } from "../components/NextWork";
+import { reasonText, type Reason } from "../lib/reason";
+import { AddIssue, NewTopic } from "../components/TopicForms";
 import { useT } from "../i18n/t";
 
 interface Topic {
@@ -14,7 +16,7 @@ interface Topic {
   place: { machine_name: string; path: string } | null;
   members: { issue: string; title: string; product: string; state: string; stage: string | null; run_id: string | null; alone: boolean; returned: string[]; depends_on: string[] }[];
   ready_to_verify: boolean;
-  waits_for: { issue: string; why: string }[];
+  waits_for: { issue: string; why: string; reason?: Reason }[];
   last_verification?: { status: string; commit: string | null; at: string; detail: string } | null;
   pull_request?: { state: string; url: string | null };
 }
@@ -32,7 +34,7 @@ const STATE: Record<string, [string, string, string]> = {
 export function Topics({ selected, navigate }: { selected?: string; navigate: (p: Page) => void }) {
   const t = useT();
   const { data: next, error: nextError } = useLoad<{ next_work: Next }>("/v1/next");
-  const { data, error } = useLoad<{ topics: Topic[] }>("/v1/topics");
+  const { data, error, reload } = useLoad<{ topics: Topic[] }>("/v1/topics");
   const work = next?.next_work;
   const issue = (key: string) => (
     <button type="button" className="link-key" onClick={() => navigate({ kind: "issues", selectedKey: key })}>
@@ -41,7 +43,10 @@ export function Topics({ selected, navigate }: { selected?: string; navigate: (p
   );
   return (
     <div className="page space-y-5">
-      <h1 className="page-title">{t("议题", "Topics")}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="page-title">{t("议题", "Topics")}</h1>
+        <NewTopic key={data?.topics.length} done={reload} />
+      </div>
       <section className="card p-4">
         <h2 className="mb-1 text-[14px] font-semibold">{t("下一步", "Next")}</h2>
         {nextError && <div className="error-box">{nextError}</div>}
@@ -52,8 +57,7 @@ export function Topics({ selected, navigate }: { selected?: string; navigate: (p
       {!data && !error && <div className="card"><Loading /></div>}
       {data?.topics.length === 0 && (
         <div className="card empty">
-          {t("还没有议题。几个 issue 要一起交付时，运行 ", "No topics. To deliver several issues together, run ")}
-          <code>popsicle topic create</code>
+          {t("还没有议题。几个 issue 要一起交付时，新建一个。", "No topics yet. Create one to deliver several issues together.")}
         </div>
       )}
       {data?.topics
@@ -189,10 +193,12 @@ function TopicCard({ topic, open, navigate, issue }: { topic: Topic; open: boole
           </p>
           {!topic.closed && (
             <>
+              <AddIssue topic={topic.id} done={reload} />
               {detail.waits_for.map((w) => (
                 <p key={w.issue} className="text-[var(--text-muted)]">
                   {t("还差 ", "still to come: ")}
-                  {w.issue}：{w.why}
+                  {w.issue}{t("：", ": ")}
+                  {reasonText(t, w.reason, w.why)}
                 </p>
               ))}
               <button type="button" className="btn btn-primary" disabled={busy || !detail.ready_to_verify} onClick={() => void act("POST", `/v1/topics/${encodeURIComponent(topic.id)}/verify`, {})}>

@@ -2,73 +2,26 @@
 //!
 //! A topic's members share a worktree and a branch, and are verified once, on
 //! the commit the topic ends with. Which issue has to wait for which is
-//! recorded next to them. Both are files in the workspace state, which a team
-//! synchronizes; who writes in a directory is in the machine registry, because
-//! a directory is on one machine.
+//! recorded next to them. Both are in the state db, a team's on its host, and
+//! every change is checked and written in one transaction (PDR-030). Who writes
+//! in a directory is in the machine registry, because a directory is on one
+//! machine.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde_json::json;
 use storage::machines::Registry;
 use storage::time::{rfc3339, unix_now};
+pub use storage::topics::{Awaiting, IssueDependencies, Member, Place, Topic};
 use storage::worktrees::NewWorktree;
-use storage::{RunStartRow, WorkspaceError, WorkspaceStore};
+use storage::{RunStartRow, StateWrite, WorkspaceError, WorkspaceStore};
 
 use crate::gate::{CheckRecord, GateContext};
 use crate::quality::{self, RedProof};
+use crate::reason::Reason;
 use crate::workspace::{load_evidence, LocalWorkspace, Workspace, WorktreeSpec};
-
-const TOPICS_REL: &str = "artifacts/_topics";
-const DEPENDENCIES_REL: &str = "artifacts/_deps";
-
-/// The machine and directory a topic is worked on in.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Place {
-    pub machine: String,
-    pub machine_name: String,
-    pub path: String,
-}
-
-/// A member's run that has done its part and waits for joint acceptance.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Awaiting {
-    pub run_id: String,
-    pub stage: String,
-    pub commit: String,
-    pub at: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Member {
-    pub issue: String,
-    /// Verified on its own first, for risky changes.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub alone: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub awaiting: Option<Awaiting>,
-    /// Why the last joint acceptance sent it back.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub returned: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Topic {
-    pub id: String,
-    pub title: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub description: String,
-    pub created_at: String,
-    #[serde(default)]
-    pub closed: bool,
-    pub members: Vec<Member>,
-    pub branch: String,
-    /// Commit the branch started from; empty until the first member starts.
-    #[serde(default)]
-    pub base_sha: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub place: Option<Place>,
-}
 
 /// A clause that keeps an issue from being delivered.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -97,110 +50,154 @@ pub struct Verification {
 pub struct Unmet {
     pub issue: String,
     pub why: String,
-}
-
-fn io(e: impl std::fmt::Display) -> WorkspaceError {
-    WorkspaceError::Io(e.to_string())
+    pub reason: Reason,
 }
 
 fn refuse<T>(why: impl std::fmt::Display) -> Result<T, WorkspaceError> {
     Err(WorkspaceError::InvalidState(format!("topic:{why}")))
 }
 
-impl Topic {
-    pub fn member(&self, issue: &str) -> Option<&Member> {
-        self.members.iter().find(|m| m.issue == issue)
+/// Files topics and dependencies were kept in before; they are read once.
+const TOPICS_REL: &str = "artifacts/_topics";
+const DEPENDENCIES_REL: &str = "artifacts/_deps";
+const IMPORTED: &str = "topics_imported";
+
+/// Files of `dir` with what they are about.
+fn old_files(ws: &Workspace, dir: &str) -> Vec<(String, PathBuf)> {
+    let all = std::fs::read_dir(ws.state.join(dir));
+    let all = all.into_iter().flatten().flatten().map(|f| f.path());
+    all.filter(|p| p.extension().is_some_and(|e| e == "json"))
+        .filter_map(|p| Some((p.file_stem()?.to_str()?.to_string(), p.clone())))
+        .collect()
+}
+
+/// Take over topics and dependencies from the files of an earlier version,
+/// once. The files stay and are not looked at again.
+pub(crate) fn import_files(store: &mut LocalWorkspace) -> Result<(), WorkspaceError> {
+    let ws = store.workspace.clone();
+    let (topics, dependencies) = (old_files(&ws, TOPICS_REL), old_files(&ws, DEPENDENCIES_REL));
+    if topics.is_empty() && dependencies.is_empty() {
+        return Ok(());
     }
-
-    fn member_mut(&mut self, issue: &str) -> Option<&mut Member> {
-        self.members.iter_mut().find(|m| m.issue == issue)
+    if store.read(|db| db.get_meta(IMPORTED))?.is_some() {
+        return Ok(());
     }
-}
-
-// ---- files ----
-
-pub(crate) fn read<T: serde::de::DeserializeOwned>(
-    path: &Path,
-) -> Result<Option<T>, WorkspaceError> {
-    match std::fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map(Some)
-            .map_err(|e| io(format!("{}: {e}", path.display()))),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(io(e)),
+    // One that cannot be read must not keep every command from working.
+    fn readable<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+        crate::records::read(path).unwrap_or_else(|e| {
+            eprintln!("topics: not taken over: {e}");
+            None
+        })
     }
+    store.write(|tx| {
+        if tx.get_meta(IMPORTED)?.is_some() {
+            return Ok(());
+        }
+        let known = tx.list_topics()?;
+        for (id, path) in &topics {
+            if let Some(topic) = readable::<Topic>(path) {
+                if topic.id == *id && !known.iter().any(|t| t.id == *id) {
+                    tx.put_topic(&topic)?;
+                }
+            }
+        }
+        let known = tx.list_issue_dependencies()?;
+        for (issue, path) in &dependencies {
+            let on = readable::<Vec<String>>(path).unwrap_or_default();
+            if !on.is_empty() && !known.iter().any(|d| d.issue == *issue) {
+                let issue = issue.clone();
+                tx.put_issue_dependencies(&IssueDependencies { issue, on })?;
+            }
+        }
+        tx.set_meta(IMPORTED, 1)
+    })
 }
 
-pub(crate) fn write(path: &Path, value: &impl Serialize) -> Result<(), WorkspaceError> {
-    let parent = path.parent().unwrap_or(Path::new("."));
-    std::fs::create_dir_all(parent).map_err(io)?;
-    // `.tmp` files are not synchronized.
-    let tmp = parent.join(format!(".{}.tmp", ulid::Ulid::generate()));
-    std::fs::write(&tmp, serde_json::to_vec_pretty(value).map_err(io)?).map_err(io)?;
-    std::fs::rename(&tmp, path).map_err(io)
+fn find(all: Vec<Topic>, id: &str) -> Result<Topic, WorkspaceError> {
+    all.into_iter()
+        .find(|t| t.id == id)
+        .ok_or_else(|| WorkspaceError::NotFound(format!("topic {id}")))
 }
 
-/// One change at a time to the topic and dependency files of this machine.
-pub(crate) fn locked<T>(
-    ws: &Workspace,
-    f: impl FnOnce() -> Result<T, WorkspaceError>,
-) -> Result<T, WorkspaceError> {
-    std::fs::create_dir_all(&ws.state).map_err(io)?;
-    let lock = std::fs::File::options()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(ws.state.join("topics.lock"))
-        .map_err(io)?;
-    lock.lock().map_err(io)?;
-    f()
-}
-
-fn topic_path(ws: &Workspace, id: &str) -> Result<PathBuf, WorkspaceError> {
-    if !crate::packs::is_plain_name(id) {
-        return Err(WorkspaceError::NotFound(format!("topic {id}")));
-    }
-    Ok(ws.state.join(TOPICS_REL).join(format!("{id}.json")))
-}
-
-pub fn get(ws: &Workspace, id: &str) -> Result<Topic, WorkspaceError> {
-    read(&topic_path(ws, id)?)?.ok_or_else(|| WorkspaceError::NotFound(format!("topic {id}")))
+pub fn get(store: &LocalWorkspace, id: &str) -> Result<Topic, WorkspaceError> {
+    find(list(store)?, id)
 }
 
 /// Every topic, oldest first.
-pub fn list(ws: &Workspace) -> Result<Vec<Topic>, WorkspaceError> {
-    let mut out: Vec<Topic> = Vec::new();
-    for file in std::fs::read_dir(ws.state.join(TOPICS_REL))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        if file.path().extension().is_some_and(|e| e == "json") {
-            out.extend(read::<Topic>(&file.path())?);
-        }
-    }
-    out.sort_by(|a, b| (&a.created_at, &a.id).cmp(&(&b.created_at, &b.id)));
-    Ok(out)
+pub fn list(store: &LocalWorkspace) -> Result<Vec<Topic>, WorkspaceError> {
+    store.read(|db| db.list_topics())
 }
 
 /// The open topic an issue belongs to.
-pub fn of_issue(ws: &Workspace, issue: &str) -> Result<Option<Topic>, WorkspaceError> {
-    Ok(list(ws)?
-        .into_iter()
-        .find(|t| !t.closed && t.member(issue).is_some()))
+pub fn of_issue(store: &LocalWorkspace, issue: &str) -> Result<Option<Topic>, WorkspaceError> {
+    Ok(open_of(list(store)?, issue))
 }
 
+fn open_of(all: Vec<Topic>, issue: &str) -> Option<Topic> {
+    all.into_iter()
+        .find(|t| !t.closed && t.member(issue).is_some())
+}
+
+/// Read, change and write a topic in one transaction.
 fn change<T>(
-    ws: &Workspace,
+    store: &mut LocalWorkspace,
     id: &str,
-    f: impl FnOnce(&mut Topic) -> Result<T, WorkspaceError>,
+    f: impl FnOnce(&dyn StateWrite, &mut Topic) -> Result<T, WorkspaceError>,
 ) -> Result<T, WorkspaceError> {
-    locked(ws, || {
-        let mut topic = get(ws, id)?;
-        let out = f(&mut topic)?;
-        write(&topic_path(ws, id)?, &topic)?;
+    store.write(|tx| {
+        let was = find(tx.list_topics()?, id)?;
+        let mut topic = was.clone();
+        let out = f(tx, &mut topic)?;
+        if topic != was {
+            tx.put_topic(&topic)?;
+        }
         Ok(out)
     })
+}
+
+/// Let an issue join an open topic, whatever its other members are at.
+pub(crate) fn join(
+    tx: &dyn StateWrite,
+    id: &str,
+    issue: &str,
+    alone: bool,
+) -> Result<Topic, WorkspaceError> {
+    let all = tx.list_topics()?;
+    let mut topic = find(all.clone(), id)?;
+    if topic.closed {
+        return refuse(format!(
+            "{id} is closed; create another one for {issue}: popsicle topic create \"<title>\" --issues {issue}"
+        ));
+    }
+    let row = tx
+        .get_issue(issue)?
+        .ok_or_else(|| WorkspaceError::NotFound(issue.into()))?;
+    if row.status == "done" {
+        return refuse(format!("{issue} is closed already"));
+    }
+    if let Some(other) = open_of(all, issue).filter(|t| t.id != id) {
+        return refuse(format!(
+            "{issue} belongs to the topic {} already; take it out first: popsicle topic remove {} --issue {issue}",
+            other.id, other.id
+        ));
+    }
+    match topic.member_mut(issue) {
+        Some(m) => m.alone = alone,
+        None => {
+            if crate::workspace::active_run(tx, issue)?.is_some() {
+                return refuse(format!(
+                    "{issue} is under way in a directory of its own; finish it there. An issue joins a topic before it starts"
+                ));
+            }
+            topic.members.push(Member {
+                issue: issue.into(),
+                alone,
+                ..Default::default()
+            });
+        }
+    }
+    tx.put_topic(&topic)?;
+    Ok(topic)
 }
 
 pub fn create(
@@ -226,28 +223,12 @@ pub fn create(
         base_sha: String::new(),
         place: None,
     };
-    let ws = store.workspace.clone();
-    for issue in issues {
-        can_join(store, None, issue)?;
-    }
-    locked(&ws, || write(&topic_path(&ws, &id)?, &topic))?;
-    for issue in issues {
-        add(store, &id, issue, false)?;
-    }
-    get(&ws, &id)
-}
-
-/// An open issue that is in no other topic.
-fn can_join(store: &LocalWorkspace, id: Option<&str>, issue: &str) -> Result<(), WorkspaceError> {
-    if store.get_issue(issue)?.status == "done" {
-        return refuse(format!("{issue} is closed already"));
-    }
-    match of_issue(&store.workspace, issue)? {
-        Some(t) if Some(t.id.as_str()) != id => {
-            refuse(format!("{issue} belongs to the topic {} already", t.id))
-        }
-        _ => Ok(()),
-    }
+    store.write(|tx| {
+        tx.put_topic(&topic)?;
+        issues
+            .iter()
+            .try_fold(topic, |_, issue| join(tx, &id, issue, false))
+    })
 }
 
 pub fn add(
@@ -256,41 +237,18 @@ pub fn add(
     issue: &str,
     alone: bool,
 ) -> Result<Topic, WorkspaceError> {
-    can_join(store, Some(id), issue)?;
-    if store.active_run_id(issue)?.is_some() {
-        return refuse(format!(
-            "{issue} is under way in a directory of its own; finish it there, or add it before it starts"
-        ));
-    }
-    let ws = store.workspace.clone();
-    change(&ws, id, |t| {
-        if t.closed {
-            return refuse(format!("{id} is closed"));
-        }
-        match t.member_mut(issue) {
-            Some(m) => m.alone = alone,
-            None => t.members.push(Member {
-                issue: issue.into(),
-                alone,
-                awaiting: None,
-                returned: Vec::new(),
-            }),
-        }
-        Ok(t.clone())
-    })
+    store.write(|tx| join(tx, id, issue, alone))
 }
 
 pub fn remove(store: &mut LocalWorkspace, id: &str, issue: &str) -> Result<Topic, WorkspaceError> {
-    if store.active_run_id(issue)?.is_some() {
-        return refuse(format!("{issue} is under way in the topic's directory"));
-    }
-    let ws = store.workspace.clone();
-    change(&ws, id, |t| {
-        let before = t.members.len();
-        t.members.retain(|m| m.issue != issue);
-        if t.members.len() == before {
+    change(store, id, |tx, t| {
+        if t.member(issue).is_none() {
             return Err(WorkspaceError::NotFound(format!("{issue} in topic {id}")));
         }
+        if crate::workspace::active_run(tx, issue)?.is_some() {
+            return refuse(format!("{issue} is under way in the topic's directory"));
+        }
+        t.members.retain(|m| m.issue != issue);
         Ok(t.clone())
     })
 }
@@ -336,16 +294,7 @@ pub fn pull_request(root: &Path, branch: &str) -> PullRequest {
 }
 
 pub fn close(store: &mut LocalWorkspace, id: &str) -> Result<Topic, WorkspaceError> {
-    let topic = get(&store.workspace, id)?;
-    let mut open = Vec::new();
-    for m in &topic.members {
-        if store.get_issue(&m.issue)?.status != "done" {
-            open.push(m.issue.clone());
-        }
-    }
-    if !open.is_empty() {
-        return refuse(format!("{id} has open issues: {}", open.join(", ")));
-    }
+    let topic = get(store, id)?;
     let after_merge = crate::project_config::load_project_config(&store.workspace.root)
         .map(|c| c.workflow.close_after_merge)
         .unwrap_or(false);
@@ -358,8 +307,16 @@ pub fn close(store: &mut LocalWorkspace, id: &str) -> Result<Topic, WorkspaceErr
             ));
         }
     }
-    let ws = store.workspace.clone();
-    change(&ws, id, |t| {
+    change(store, id, |tx, t| {
+        let mut open = Vec::new();
+        for m in &t.members {
+            if tx.get_issue(&m.issue)?.is_some_and(|i| i.status != "done") {
+                open.push(m.issue.clone());
+            }
+        }
+        if !open.is_empty() {
+            return refuse(format!("{id} has open issues: {}", open.join(", ")));
+        }
         t.closed = true;
         Ok(t.clone())
     })
@@ -367,38 +324,63 @@ pub fn close(store: &mut LocalWorkspace, id: &str) -> Result<Topic, WorkspaceErr
 
 // ---- dependencies ----
 
-fn dependency_path(ws: &Workspace, key: &str) -> Result<PathBuf, WorkspaceError> {
-    if !crate::packs::is_plain_name(key) {
-        return Err(WorkspaceError::NotFound(key.into()));
-    }
-    Ok(ws.state.join(DEPENDENCIES_REL).join(format!("{key}.json")))
+/// Issues `key` has to wait for.
+pub fn dependencies(store: &LocalWorkspace, key: &str) -> Result<Vec<String>, WorkspaceError> {
+    Ok(on_of(&store.read(|db| db.list_issue_dependencies())?, key))
 }
 
-/// Issues `key` has to wait for.
-pub fn dependencies(ws: &Workspace, key: &str) -> Result<Vec<String>, WorkspaceError> {
-    Ok(read(&dependency_path(ws, key)?)?.unwrap_or_default())
+fn on_of(all: &[IssueDependencies], key: &str) -> Vec<String> {
+    let of = all.iter().find(|d| d.issue == key);
+    of.map(|d| d.on.clone()).unwrap_or_default()
 }
 
 /// The way from `from` to `to` along dependencies, if there is one.
-fn path_between(
-    ws: &Workspace,
-    from: &str,
-    to: &str,
-) -> Result<Option<Vec<String>>, WorkspaceError> {
+fn path_between(all: &[IssueDependencies], from: &str, to: &str) -> Option<Vec<String>> {
     let mut seen = BTreeSet::new();
     let mut open = vec![vec![from.to_string()]];
     while let Some(path) = open.pop() {
         let last = path.last().cloned().unwrap_or_default();
         if last == to {
-            return Ok(Some(path));
+            return Some(path);
         }
         if seen.insert(last.clone()) {
-            for next in dependencies(ws, &last)? {
+            for next in on_of(all, &last) {
                 open.push([path.clone(), vec![next]].concat());
             }
         }
     }
-    Ok(None)
+    None
+}
+
+/// Let `key` wait for `on` as well; returns everything it waits for.
+pub(crate) fn wait_for(
+    tx: &dyn StateWrite,
+    key: &str,
+    on: &[String],
+) -> Result<Vec<String>, WorkspaceError> {
+    for k in std::iter::once(key).chain(on.iter().map(String::as_str)) {
+        if tx.get_issue(k)?.is_none() {
+            return Err(WorkspaceError::NotFound(k.into()));
+        }
+    }
+    let known = tx.list_issue_dependencies()?;
+    let mut all = on_of(&known, key);
+    for k in on {
+        if let Some(path) = path_between(&known, k, key) {
+            return refuse(format!(
+                "{key} cannot wait for {k}: that would be a circle ({} → {k})",
+                [vec![key.to_string()], path].concat()[1..].join(" → ")
+            ));
+        }
+        if !all.contains(k) {
+            all.push(k.clone());
+        }
+    }
+    tx.put_issue_dependencies(&IssueDependencies {
+        issue: key.into(),
+        on: all.clone(),
+    })?;
+    Ok(all)
 }
 
 pub fn depend(
@@ -406,26 +388,7 @@ pub fn depend(
     key: &str,
     on: &[String],
 ) -> Result<Vec<String>, WorkspaceError> {
-    for k in std::iter::once(key).chain(on.iter().map(String::as_str)) {
-        store.get_issue(k)?;
-    }
-    let ws = store.workspace.clone();
-    locked(&ws, || {
-        let mut all = dependencies(&ws, key)?;
-        for k in on {
-            if let Some(path) = path_between(&ws, k, key)? {
-                return refuse(format!(
-                    "{key} cannot wait for {k}: that would be a circle ({} → {k})",
-                    [vec![key.to_string()], path].concat()[1..].join(" → ")
-                ));
-            }
-            if !all.contains(k) {
-                all.push(k.clone());
-            }
-        }
-        write(&dependency_path(&ws, key)?, &all)?;
-        Ok(all)
-    })
+    store.write(|tx| wait_for(tx, key, on))
 }
 
 pub fn undepend(
@@ -434,11 +397,13 @@ pub fn undepend(
     on: &[String],
 ) -> Result<Vec<String>, WorkspaceError> {
     store.get_issue(key)?;
-    let ws = store.workspace.clone();
-    locked(&ws, || {
-        let mut all = dependencies(&ws, key)?;
+    store.write(|tx| {
+        let mut all = on_of(&tx.list_issue_dependencies()?, key);
         all.retain(|k| !on.contains(k));
-        write(&dependency_path(&ws, key)?, &all)?;
+        tx.put_issue_dependencies(&IssueDependencies {
+            issue: key.into(),
+            on: all.clone(),
+        })?;
         Ok(all)
     })
 }
@@ -446,14 +411,16 @@ pub fn undepend(
 /// Dependencies that are not met: neither closed nor, in the same topic, done
 /// up to joint acceptance.
 pub fn unmet(store: &LocalWorkspace, key: &str) -> Result<Vec<Unmet>, WorkspaceError> {
-    let ws = &store.workspace;
-    let topic = of_issue(ws, key)?;
+    let topic = of_issue(store, key)?;
     let mut out = Vec::new();
-    for issue in dependencies(ws, key)? {
-        let why = match store.get_issue(&issue) {
+    for issue in dependencies(store, key)? {
+        let reason = match store.get_issue(&issue) {
             Ok(i) if i.status == "done" => continue,
-            Ok(i) => format!("{} ({})", i.title, i.status.replace('_', " ")),
-            Err(_) => "it does not exist".into(),
+            Ok(i) => {
+                let text = format!("{} ({})", i.title, i.status.replace('_', " "));
+                Reason::new("open", json!({ "title": i.title }), text)
+            }
+            Err(_) => Reason::new("unknown_issue", json!({}), "it does not exist"),
         };
         let member = topic.as_ref().and_then(|t| t.member(&issue));
         if let Some(m) = member {
@@ -461,7 +428,11 @@ pub fn unmet(store: &LocalWorkspace, key: &str) -> Result<Vec<Unmet>, WorkspaceE
                 continue;
             }
         }
-        out.push(Unmet { issue, why });
+        out.push(Unmet {
+            issue,
+            why: reason.text.clone(),
+            reason,
+        });
     }
     Ok(out)
 }
@@ -588,16 +559,16 @@ pub fn release(_store: &mut LocalWorkspace, run_id: &str) -> Result<(), Workspac
     }
 }
 
-/// Start an issue where it belongs: a topic's members share its worktree,
-/// others start where the store is. `worktree` asks for one of its own (an
-/// empty path: the usual place), which for a member branches off the topic.
+/// Start an issue where it belongs: in the one worktree of its topic, else
+/// where the store is. `worktree` asks for one of its own (an empty path: the
+/// usual place), which a member of a topic does not get.
 pub fn start(
     store: &mut LocalWorkspace,
     key: &str,
     pipeline: &str,
     worktree: Option<&str>,
 ) -> Result<(RunStartRow, Option<WorktreeSpec>), WorkspaceError> {
-    let topic = of_issue(&store.workspace, key)?;
+    let topic = of_issue(store, key)?;
     let path = |p: &str| (!p.is_empty()).then(|| p.to_string());
     let Some(topic) = topic else {
         return match worktree {
@@ -607,30 +578,30 @@ pub fn start(
             None => store.start_run(key, "", pipeline, None).map(|r| (r, None)),
         };
     };
+    if worktree.is_some() {
+        return refuse(format!(
+            "{key} belongs to {}, and a topic has one worktree for all its issues: start it without --worktree, or take it out first with `popsicle topic remove {} --issue {key}`",
+            topic.id, topic.id
+        ));
+    }
     store.can_start(key)?;
     let mut there = open_place(store, &topic)?;
-    match worktree {
-        Some(p) => there
-            .start_run_in_worktree(key, "", pipeline, path(p).as_deref())
-            .map(|(run, spec)| (run, Some(spec))),
-        None => {
-            let spec = WorktreeSpec {
-                path: there.workspace.root.clone(),
-                branch: topic.branch.clone(),
-            };
-            let run = there.start_run(key, "", pipeline, Some(&spec))?;
-            Ok((run, Some(spec)))
-        }
-    }
+    let spec = WorktreeSpec {
+        path: there.workspace.root.clone(),
+        branch: topic.branch.clone(),
+    };
+    let run = there.start_run(key, "", pipeline, Some(&spec))?;
+    Ok((run, Some(spec)))
 }
 
-/// The topic's directory, made when the first member starts.
+/// The topic's directory, made when the first member starts, and again on its
+/// branch when someone removed it.
 fn open_place(store: &mut LocalWorkspace, topic: &Topic) -> Result<LocalWorkspace, WorkspaceError> {
     let machine = storage::machines::check_origin(&crate::global_config::global_home()?)?;
     if let Some(place) = &topic.place {
         if place.machine != machine {
             return refuse(format!(
-                "{} is worked on in {} on {}; continue there, or start with --worktree on a branch of your own",
+                "{} is worked on in {} on {}; continue there, or take the issue out of the topic (`popsicle topic remove`) to do it here",
                 topic.id,
                 place.path,
                 machine_name(place)
@@ -640,11 +611,10 @@ fn open_place(store: &mut LocalWorkspace, topic: &Topic) -> Result<LocalWorkspac
             return LocalWorkspace::open_at(PathBuf::from(&place.path));
         }
     }
-    let spec = store.add_worktree(&topic.id, &topic.branch, None)?;
+    let spec = store.add_worktree(&topic.id, &topic.branch, None, true)?;
     let base = crate::gate::head_commit(&spec.path).0.unwrap_or_default();
     record_worktree(&store.workspace, &spec, &base, Some(&topic.id))?;
-    let ws = store.workspace.clone();
-    change(&ws, &topic.id, |t| {
+    change(store, &topic.id, |_, t| {
         if t.base_sha.is_empty() {
             t.base_sha.clone_from(&base);
         }
@@ -677,14 +647,14 @@ fn arrived(store: &LocalWorkspace, m: &Member) -> Result<bool, WorkspaceError> {
 
 /// Note that a member's run waits, and let others use the directory.
 pub(crate) fn wait(
-    store: &LocalWorkspace,
+    store: &mut LocalWorkspace,
     topic: &str,
     issue: &str,
     run_id: &str,
     stage: &str,
 ) -> Result<(), WorkspaceError> {
     let commit = crate::gate::head_commit(&store.workspace.root).0;
-    change(&store.workspace, topic, |t| {
+    change(store, topic, |_, t| {
         if let Some(m) = t.member_mut(issue) {
             m.returned.clear();
             m.awaiting = Some(Awaiting {
@@ -706,14 +676,21 @@ pub fn missing(store: &LocalWorkspace, topic: &Topic) -> Result<Vec<Unmet>, Work
         if arrived(store, m)? {
             continue;
         }
-        let why = match store.active_run_id(&m.issue)? {
-            None => "not started".to_string(),
-            Some(_) if !m.returned.is_empty() => "sent back".into(),
-            Some(run) => format!("under way in `{}`", store.current_stage(&run)?),
+        let reason = match store.active_run_id(&m.issue)? {
+            None => Reason::new("not_started", json!({}), "not started"),
+            Some(_) if !m.returned.is_empty() => {
+                Reason::new("sent_back", json!({ "clauses": m.returned }), "sent back")
+            }
+            Some(run) => {
+                let stage = store.current_stage(&run)?;
+                let text = format!("under way in `{stage}`");
+                Reason::new("under_way", json!({ "stage": stage }), text)
+            }
         };
         out.push(Unmet {
             issue: m.issue.clone(),
-            why,
+            why: reason.text.clone(),
+            reason,
         });
     }
     Ok(out)
@@ -756,7 +733,7 @@ pub fn verify(
     id: &str,
     wait: bool,
 ) -> Result<Verification, WorkspaceError> {
-    let topic = get(&store.workspace, id)?;
+    let topic = get(store, id)?;
     if topic.closed || topic.members.is_empty() {
         return refuse(format!("{id} has nothing to verify"));
     }
@@ -817,9 +794,8 @@ pub fn verify(
             },
         }
     }
-    let ws = there.workspace.clone();
     if !out.passed {
-        change(&ws, id, |t| {
+        change(&mut there, id, |_, t| {
             for r in &out.returned {
                 if let Some(m) = t.member_mut(&r.issue) {
                     m.awaiting = None;
@@ -834,7 +810,7 @@ pub fn verify(
         if let Some(a) = &m.awaiting {
             there.complete_jointly(&a.stage, &a.run_id)?;
             out.completed.push(m.issue.clone());
-            change(&ws, id, |t| {
+            change(&mut there, id, |_, t| {
                 if let Some(m) = t.member_mut(&m.issue) {
                     m.awaiting = None;
                 }

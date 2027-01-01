@@ -13,6 +13,7 @@ pub mod remote;
 pub mod resources;
 mod sqlite;
 pub mod time;
+pub mod topics;
 mod workspace;
 pub mod workspace_dir;
 pub mod worktrees;

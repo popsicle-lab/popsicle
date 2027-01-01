@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { problem } from "../lib/api";
-import { ExternalLink, Plus, Search, X } from "lucide-react";
+import { ExternalLink, Layers, Plus, Search, X } from "lucide-react";
 import type { Page } from "../app/router";
 import { getIssue, useRefresh, type IssueInfo } from "../hooks/useApi";
 import { useLoad } from "../hooks/useLoad";
 import { Loading } from "../components/Loading";
 import { IssueTypeBadge } from "../components/IssueTypeBadge";
+import { getLinkedTaskIds } from "../lib/issueListUtils";
 import { useLocale } from "../i18n/LocaleContext";
 import { issueStatusLabel } from "../lib/issueLabels";
 import { useT } from "../i18n/t";
@@ -49,7 +50,7 @@ export function Issues({ selectedKey, navigate, onCreateIssue }: Props) {
       )
       .filter((i) => type === "all" || i.issue_type === type)
       .filter((i) => product === "all" || i.product_id === product)
-      .filter((i) => !q || `${i.key} ${i.title} ${i.pipeline ?? ""}`.toLowerCase().includes(q))
+      .filter((i) => !q || `${i.key} ${i.title} ${i.pipeline ?? ""} ${i.topic?.title ?? ""} ${getLinkedTaskIds(i).join(" ")}`.toLowerCase().includes(q))
       .sort((a, b) => keyNum(b.key) - keyNum(a.key));
   }, [issues, tab, type, product, query]);
 
@@ -113,7 +114,7 @@ export function Issues({ selectedKey, navigate, onCreateIssue }: Props) {
             </div>
             <div className="relative ml-auto">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("搜索编号、标题…", "Search key, title…")} className="field field-search w-64" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("搜索编号、标题、task…", "Search key, title, task…")} className="field field-search w-64" />
             </div>
             <select value={type} onChange={(e) => setType(e.target.value)} className="field">
               <option value="all">{t("全部类型", "All types")}</option>
@@ -147,6 +148,11 @@ export function Issues({ selectedKey, navigate, onCreateIssue }: Props) {
               <span className={`status-dot ${i.status === "in_progress" ? "status-dot-active" : i.status === "done" ? "status-dot-done" : ""}`} />
               <span className="w-[4.5rem] shrink-0 font-mono text-[12px] text-[var(--text-secondary)]">{i.key}</span>
               <span className="min-w-0 flex-1 truncate">{i.title}</span>
+              {i.topic && (
+                <span className="pill max-w-40 shrink-0" title={t(`议题：${i.topic.title}`, `Topic: ${i.topic.title}`)}>
+                  <Layers className="h-3 w-3 shrink-0" /> <span className="truncate">{i.topic.title}</span>
+                </span>
+              )}
               <span className="hidden shrink-0 text-[11.5px] text-[var(--text-muted)] lg:inline">{i.pipeline ?? "—"}</span>
               <span className="hidden w-24 shrink-0 truncate text-right text-[11.5px] text-[var(--text-muted)] md:inline">{i.product_id}</span>
               <IssueTypeBadge type={i.issue_type} />
@@ -196,6 +202,28 @@ function IssuePeek({ issueKey, navigate, onClose }: { issueKey: string; navigate
               <span className="pill">{issue.priority}</span>
             </div>
           </div>
+          {(issue.topic || issue.depends_on.length > 0) && (
+            <section className="space-y-1 text-[13px]">
+              {issue.topic && (
+                <p>
+                  <span className="text-[var(--text-muted)]">{t("议题：", "Topic: ")}</span>
+                  <button type="button" className="text-[var(--accent)] hover:underline" onClick={() => navigate({ kind: "topics", topic: issue.topic?.id })}>
+                    {issue.topic.title}
+                  </button>
+                </p>
+              )}
+              {issue.depends_on.length > 0 && (
+                <p className="flex flex-wrap gap-2">
+                  <span className="text-[var(--text-muted)]">{t("要等：", "Waits for: ")}</span>
+                  {issue.depends_on.map((k) => (
+                    <button key={k} type="button" className="link-key" onClick={() => navigate({ kind: "issues", selectedKey: k })}>
+                      {k}
+                    </button>
+                  ))}
+                </p>
+              )}
+            </section>
+          )}
           {issue.description && <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[var(--text-secondary)]">{issue.description}</p>}
           {issue.task_links.length > 0 && (
             <section>

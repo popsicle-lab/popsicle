@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use reqwest::blocking::Client;
 use serde_json::{json, Value};
 use storage::remote::RemoteStore;
+use storage::topics::{Awaiting, IssueDependencies, Member, Place, Topic};
 use storage::{Counter, IssueRow, StateRead, WorkspaceError};
 
 use crate::conformance::CaseResult;
@@ -99,6 +100,7 @@ pub fn run(t: &StoreTarget) -> Vec<CaseResult> {
         ("unknown_workspace_is_404", unknown_workspace),
         ("numbers_distinct_across_clients", numbers_distinct),
         ("failed_transaction_rolls_back", failed_tx_rolls_back),
+        ("topics_and_dependencies_are_stored", topics_stored),
         ("read_rejects_write_ops", read_rejects_writes),
         ("files_need_current_base", files_need_base),
         ("only_state_files_sync", only_state_files),
@@ -200,6 +202,49 @@ fn failed_tx_rolls_back(t: &StoreTarget) -> Result<(), String> {
     )?;
     // The write lock is free again.
     st.write(|tx| tx.put_issue(&issue("PROJ-2"))).map_err(s)
+}
+
+fn topics_stored(t: &StoreTarget) -> Result<(), String> {
+    let st = t.store(&fresh_id("topics"));
+    st.create().map_err(s)?;
+    let member = |issue: &str| Member {
+        issue: issue.into(),
+        ..Default::default()
+    };
+    let mut topic = Topic {
+        id: "t-1".into(),
+        title: "together".into(),
+        created_at: "2027-01-01T00:00:00Z".into(),
+        branch: "topic/t-1".into(),
+        members: vec![member("PROJ-2"), member("PROJ-1")],
+        ..Default::default()
+    };
+    st.write(|tx| tx.put_topic(&topic)).map_err(s)?;
+    topic.place = Some(Place {
+        machine: "m".into(),
+        machine_name: "build".into(),
+        path: "/x".into(),
+    });
+    topic.members[0].returned = vec!["A/x".into()];
+    topic.members[1].awaiting = Some(Awaiting {
+        run_id: "r".into(),
+        stage: "verify".into(),
+        commit: "c".into(),
+        at: "2027-01-01T00:00:00Z".into(),
+    });
+    let waits = IssueDependencies {
+        issue: "PROJ-2".into(),
+        on: vec!["PROJ-9".into(), "PROJ-1".into()],
+    };
+    st.write(|tx| {
+        tx.put_topic(&topic)?;
+        tx.put_issue_dependencies(&waits)
+    })
+    .map_err(s)?;
+    let topics = st.reader().list_topics().map_err(s)?;
+    ensure(topics == [topic], format!("{topics:?}"))?;
+    let all = st.reader().list_issue_dependencies().map_err(s)?;
+    ensure(all == [waits], format!("{all:?}"))
 }
 
 fn read_rejects_writes(t: &StoreTarget) -> Result<(), String> {

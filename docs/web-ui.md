@@ -95,13 +95,17 @@ CLI: `popsicle product changes orders`, as Markdown you can paste into a pull re
 issue, a session that has claimed the stage, a directory in use, an open question, or a run whose directory is on
 another machine.
 
-A **topic** below it groups issues that are delivered together. They share a directory and a branch, and the
+A **topic** below it groups issues that are delivered together. They share one worktree and a branch, and the
 acceptance runs once for all of them.
 
-Topics, the order of issues, and questions are shared with the team. When two machines change different parts of one
-topic, both changes are kept. Only when both set the same thing to different values does a person have to choose.
+**New topic** makes one from issues that have not started. Open a topic to add another issue: this works until the
+topic is closed, also while its issues are in progress or after they passed. The topic then waits for the new issue and
+is verified again. An issue belongs to at most one open topic; its page on **Issues** links to the topic.
 
-CLI: `popsicle next`, `popsicle topic list`
+Topics and the order of issues are stored in the state database. For a team that is the database of the team host, so
+every machine sees the same topics.
+
+CLI: `popsicle next`, `popsicle topic list`, `popsicle topic add <topic> --issue <KEY>`
 
 ## Decisions
 

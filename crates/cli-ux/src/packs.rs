@@ -586,21 +586,18 @@ fn topic_choice_path(ws: &Workspace, topic: &str) -> PathBuf {
 
 /// The pack new runs of `issue` get: the repository's own, the issue's, its
 /// topic's, the project's, the one in the binary.
-pub fn selected(ws: &Workspace, issue: Option<&str>) -> Result<Pack, WorkspaceError> {
+/// `of`: the issue and the topic it belongs to.
+pub fn selected(ws: &Workspace, of: Option<(&str, Option<&str>)>) -> Result<Pack, WorkspaceError> {
     if let Some(pack) = live(&ws.root)? {
         return Ok(pack);
     }
-    if let Some(key) = issue {
-        if let Some(lock) = read_json::<Lock>(&choice_path(ws, Some(key)))? {
-            return open(ws, &lock);
-        }
-    }
-    if let Some(topic) = issue
-        .map(|key| crate::topics::of_issue(ws, key))
-        .transpose()?
-        .flatten()
-    {
-        if let Some(lock) = read_json::<Lock>(&topic_choice_path(ws, &topic.id))? {
+    let (issue, topic) = of.map_or((None, None), |(issue, topic)| (Some(issue), topic));
+    let choices = [
+        issue.map(|key| choice_path(ws, Some(key))),
+        topic.map(|id| topic_choice_path(ws, id)),
+    ];
+    for path in choices.into_iter().flatten() {
+        if let Some(lock) = read_json::<Lock>(&path)? {
             return open(ws, &lock);
         }
     }
@@ -990,7 +987,7 @@ pub fn run(action: &PackAction, ws: Option<&Workspace>) -> Result<CommandRespons
                 )));
             }
             let path = match topic {
-                Some(id) => topic_choice_path(ws, &crate::topics::get(ws, id)?.id),
+                Some(id) => topic_choice_path(ws, id),
                 None => choice_path(ws, issue.as_deref()),
             };
             let chosen = match pack {

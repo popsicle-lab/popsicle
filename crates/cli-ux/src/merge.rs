@@ -1,5 +1,5 @@
-//! Records two machines may change at once: topics, issue order, questions
-//! (PDR-029).
+//! Records two machines may change at once: questions for a person (PDR-029).
+//! Topics and the order of issues are in the state db instead (PDR-030).
 //!
 //! What only one side changed is taken from it. Members of a list are told
 //! apart by what they are about, so two additions are both kept. The same
@@ -8,11 +8,7 @@
 use serde_json::{Map, Value};
 
 /// Below the state directory.
-const RECORDS: [&str; 3] = [
-    "artifacts/_topics/",
-    "artifacts/_deps/",
-    "artifacts/_decisions/",
-];
+const RECORDS: &str = "artifacts/_decisions/";
 
 /// Why two versions do not become one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,7 +23,7 @@ pub enum NotMerged {
 
 /// Whether `path` is a record that is merged by content.
 pub fn is_record(path: &str) -> bool {
-    path.ends_with(".json") && RECORDS.iter().any(|r| path.starts_with(r))
+    path.ends_with(".json") && path.starts_with(RECORDS)
 }
 
 /// `mine` and `theirs`, both changed since `base`, as one. An empty `base`:
@@ -49,11 +45,6 @@ pub fn merge(path: &str, base: &[u8], mine: &[u8], theirs: &[u8]) -> Result<Vec<
     }
     let merged = value(base.as_ref(), Some(&mine), Some(&theirs), "").map_err(NotMerged::Clash)?;
     let merged = merged.ok_or(NotMerged::Whole)?;
-    // Closing a topic says that its members are done; it was not said of one
-    // that joined meanwhile.
-    if merged["closed"] == true && mine["members"] != theirs["members"] {
-        return Err(NotMerged::Clash("closed".into()));
-    }
     serde_json::to_vec_pretty(&merged).map_err(|_| NotMerged::Whole)
 }
 
@@ -143,7 +134,7 @@ mod tests {
             .map(|m| serde_json::from_slice(&m).unwrap())
     }
 
-    const TOPIC: &str = "artifacts/_topics/t-1.json";
+    const RECORD: &str = "artifacts/_decisions/d-1.json";
 
     #[test]
     fn changes_to_different_things_are_all_kept() {
@@ -154,19 +145,18 @@ mod tests {
         let theirs =
             json!({"title": "b", "closed": false, "members": [{"issue": "P-1"}, {"issue": "P-4"}]});
         assert_eq!(
-            try_merge(TOPIC, base, mine, theirs).unwrap(),
+            try_merge(RECORD, base, mine, theirs).unwrap(),
             json!({"title": "b", "closed": false, "place": {"path": "/x"},
                 "members": [{"issue": "P-1", "alone": true}, {"issue": "P-4"}, {"issue": "P-3"}]})
         );
     }
 
     #[test]
-    fn dependencies_both_sides_wrote_first_are_joined() {
-        let deps = "artifacts/_deps/P-3.json";
-        let merged = try_merge(deps, Value::Null, json!(["P-1"]), json!(["P-2"]));
+    fn lists_both_sides_wrote_first_are_joined() {
+        let merged = try_merge(RECORD, Value::Null, json!(["P-1"]), json!(["P-2"]));
         assert_eq!(merged.unwrap(), json!(["P-2", "P-1"]));
         let merged = try_merge(
-            deps,
+            RECORD,
             json!(["P-1", "P-2"]),
             json!(["P-2"]),
             json!(["P-1", "P-2", "P-4"]),
@@ -180,7 +170,7 @@ mod tests {
 
     #[test]
     fn what_only_a_person_can_decide_is_a_clash() {
-        let clash = |base, mine, theirs| match try_merge(TOPIC, base, mine, theirs) {
+        let clash = |base, mine, theirs| match try_merge(RECORD, base, mine, theirs) {
             Err(NotMerged::Clash(at)) => at,
             other => panic!("{other:?}"),
         };
@@ -196,14 +186,6 @@ mod tests {
             "members[P-1]",
             "removed here, changed there"
         );
-        assert_eq!(
-            clash(
-                json!({"closed": false, "members": [{"issue": "P-1"}]}),
-                json!({"closed": true, "members": [{"issue": "P-1"}]}),
-                json!({"closed": false, "members": [{"issue": "P-1"}, {"issue": "P-2"}]}),
-            ),
-            "closed"
-        );
         let decided = |choice: u32| json!({"standing": "decided", "choice": choice});
         assert_eq!(
             clash(json!({"standing": "asked"}), decided(1), decided(2)),
@@ -216,7 +198,8 @@ mod tests {
         let v = |n: u32| json!({ "n": n });
         for path in [
             "artifacts/01R/doc.json",
-            "artifacts/_topics/t.md",
+            "artifacts/_decisions/d.md",
+            "artifacts/_topics/t-1.json",
             "runs/r.evidence.json",
         ] {
             assert_eq!(
@@ -225,8 +208,14 @@ mod tests {
                 "{path}"
             );
         }
-        assert_eq!(try_merge(TOPIC, v(1), v(1), v(2)), Err(NotMerged::OneSided));
-        assert_eq!(try_merge(TOPIC, v(1), v(2), v(1)), Err(NotMerged::OneSided));
-        assert_eq!(merge(TOPIC, b"{}", b"{", b"[]"), Err(NotMerged::Whole));
+        assert_eq!(
+            try_merge(RECORD, v(1), v(1), v(2)),
+            Err(NotMerged::OneSided)
+        );
+        assert_eq!(
+            try_merge(RECORD, v(1), v(2), v(1)),
+            Err(NotMerged::OneSided)
+        );
+        assert_eq!(merge(RECORD, b"{}", b"{", b"[]"), Err(NotMerged::Whole));
     }
 }

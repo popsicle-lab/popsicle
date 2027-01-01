@@ -35,6 +35,7 @@ pub mod project_context;
 pub mod quality;
 pub mod queue;
 pub mod reason;
+mod records;
 pub mod serve;
 pub mod spec_changes;
 pub mod team;
@@ -118,7 +119,7 @@ pub enum Command {
         linked_task_ids: Vec<String>,
         proposed_tasks: Vec<(String, Option<String>)>,
         /// `--scope <glob,...>`: paths the issue expects to write (ADR-036).
-        scope: Vec<String>,
+        relations: Box<IssueRelations>,
     },
     IssueList,
     IssueShow {
@@ -339,8 +340,20 @@ pub struct IssueStartResult {
     pub place: Option<(String, String)>,
 }
 
+/// What a new issue belongs to; all of it is recorded with the issue, or the
+/// issue is not created (PDR-030).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IssueRelations {
+    pub topic: Option<String>,
+    /// Issues it has to wait for.
+    pub after: Vec<String>,
+    pub scope: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IssueCreateResult {
+    /// Open issues that write in the same place and are not related yet.
+    pub overlaps: Vec<workspace::Overlap>,
     pub key: String,
     pub product_id: String,
     pub pipeline: Option<String>,
@@ -550,6 +563,7 @@ pub trait CliDomain {
         description: &str,
         linked_task_ids: &[&str],
         proposed_tasks: &[(String, Option<String>)],
+        relations: &IssueRelations,
     ) -> Result<IssueCreateResult, CliError> {
         let _ = (
             issue_type,
@@ -560,6 +574,7 @@ pub trait CliDomain {
             description,
             linked_task_ids,
             proposed_tasks,
+            relations,
         );
         Err(not_workspace("issue create"))
     }
@@ -800,7 +815,11 @@ fn parse_command(args: &[String], format: OutputFormat) -> Result<Command, CliEr
                 description: flag_value_or(args, "--description", ""),
                 linked_task_ids: parse_tasks_flag(args),
                 proposed_tasks: parse_proposed_task_flags(args),
-                scope: parse_list_flag(args, "--scope"),
+                relations: Box::new(IssueRelations {
+                    topic: optional_flag_value(args, "--topic"),
+                    after: parse_list_flag(args, "--after"),
+                    scope: parse_list_flag(args, "--scope"),
+                }),
             })
         }
         "issue" if args.get(1).map(String::as_str) == Some("list") && args.len() == 2 => {
@@ -1247,7 +1266,7 @@ fn run_command_inner<D: CliDomain>(
             description,
             linked_task_ids,
             proposed_tasks,
-            scope,
+            relations,
         } => {
             let linked_refs: Vec<&str> = linked_task_ids.iter().map(String::as_str).collect();
             let result = domain.create_issue(
@@ -1259,15 +1278,23 @@ fn run_command_inner<D: CliDomain>(
                 &description,
                 &linked_refs,
                 &proposed_tasks,
+                &relations,
             )?;
             let mut fields = BTreeMap::new();
-            if !scope.is_empty() {
-                let edit = IssueEdit {
-                    scope: Some(scope.clone()),
-                    ..Default::default()
-                };
-                domain.edit_issue(&result.key, &edit)?;
-                fields.insert("scope".into(), scope.join(","));
+            if !relations.scope.is_empty() {
+                fields.insert("scope".into(), relations.scope.join(","));
+            }
+            if let Some(topic) = relations.topic {
+                fields.insert("topic".into(), topic);
+            }
+            if !relations.after.is_empty() {
+                fields.insert("depends_on".into(), relations.after.join(","));
+            }
+            if !result.overlaps.is_empty() {
+                let list = serde_json::json!(result.overlaps).to_string();
+                fields.insert("overlaps".into(), list);
+                let advice = i18n::relate_overlaps(&result.key, &result.overlaps);
+                fields.insert("relate".into(), advice);
             }
             fields.insert("key".into(), result.key.clone());
             fields.insert("product".into(), result.product_id);

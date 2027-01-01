@@ -11,6 +11,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::sqlite::sql;
+use crate::topics::{IssueDependencies, Topic};
 use crate::{
     ActivityRow, ClaimRow, Counter, DocumentRow, IssueRow, IssueTaskLink, ProductPinRow,
     RunNoteRow, RunRow, RunStateRow, SessionRow, SqliteStateDb, TelemetryEventRow, WorkspaceError,
@@ -95,7 +96,9 @@ wire_by_clone!(
     RunNoteRow,
     ProductPinRow,
     TelemetryEventRow,
-    DocumentRow
+    DocumentRow,
+    Topic,
+    IssueDependencies
 );
 
 macro_rules! wire_by_value {
@@ -215,6 +218,9 @@ store_ops! {
         list_issues() -> Vec<IssueRow>;
         get_issue(key: &str => String) -> Option<IssueRow>;
         list_issue_tasks(issue_key: &str => String) -> Vec<IssueTaskLink>;
+        all_issue_tasks() -> Vec<IssueTaskLink>;
+        list_topics() -> Vec<Topic>;
+        list_issue_dependencies() -> Vec<IssueDependencies>;
         list_runs() -> Vec<RunRow>;
         runs_for_issue(issue_key: &str => String) -> Vec<RunRow>;
         get_run(run_id: &str => String) -> Option<RunRow>;
@@ -238,6 +244,8 @@ store_ops! {
         /// Allocate the next number of `counter` (starting at 1).
         next_counter(counter: Counter => Counter) -> u32;
         put_issue(issue: &IssueRow => IssueRow) -> ();
+        put_topic(topic: &Topic => Topic) -> ();
+        put_issue_dependencies(dependencies: &IssueDependencies => IssueDependencies) -> ();
         insert_issue_task(link: &IssueTaskLink => IssueTaskLink) -> ();
         delete_issue_tasks(issue_key: &str => String, role: &str => String) -> ();
         insert_run(run: &RunRow => RunRow, state: &RunStateRow => RunStateRow) -> ();

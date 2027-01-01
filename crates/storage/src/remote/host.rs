@@ -185,6 +185,8 @@ impl Host {
         if !dir.join("state.db").is_file() {
             return Err(HostError::NotFound(format!("workspace {id}")));
         }
+        // Made by an earlier release: it gets the tables that came since.
+        SqliteStateDb::open(&dir.join("state.db"))?;
         let ws = Arc::new(Ws {
             read: Mutex::new(open_conn(&dir.join("state.db"), self.busy)?),
             files: Mutex::new(open_files_db(&dir)?),
@@ -578,6 +580,27 @@ mod tests {
         let v = h.read("ws1", StoreOp::list_issues {}).unwrap();
         assert_eq!(v.as_array().unwrap().len(), 1);
         assert!(h.info("ws1").unwrap().data_version > v0);
+    }
+
+    #[test]
+    fn a_workspace_of_an_earlier_release_gets_the_new_tables() {
+        let (h, _) = host();
+        let id = h.begin("ws1").unwrap();
+        Remote(Tx(&h, id.clone()))
+            .put_issue(&issue("PROJ-1"))
+            .unwrap();
+        h.commit("ws1", &id).unwrap();
+        let old = Connection::open(h.data_dir().join("workspaces/ws1/state.db")).unwrap();
+        old.execute_batch(
+            "DROP TABLE topic_members; DROP TABLE topics; DROP TABLE issue_dependencies;",
+        )
+        .unwrap();
+        // As after an upgrade: a host that has not opened it yet.
+        let again = Host::new(h.data_dir(), "test");
+        let topics = again.read("ws1", StoreOp::list_topics {}).unwrap();
+        assert_eq!(topics, serde_json::json!([]));
+        let issues = again.read("ws1", StoreOp::list_issues {}).unwrap();
+        assert_eq!(issues.as_array().unwrap().len(), 1);
     }
 
     #[test]

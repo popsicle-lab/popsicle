@@ -6,8 +6,8 @@ journey_stage: daily-ops
 audience: ["maintainer", "ai-coding-agent"]
 task_type: 操作指南
 decision_ref: PDR-026
-last_updated: 2026-12-31
-last_verified: 2026-12-31
+last_updated: 2027-01-01
+last_verified: 2027-01-01
 intent_kind: operate
 involved_features: ["popsicle"]
 prerequisites:
@@ -18,6 +18,7 @@ related_intents:
   - "cli-ux/coordination#AnswerDecision"
   - "cli-ux/coordination#ShelveDecision"
   - "cli-ux/coordination#WorkOnIssue"
+  - "cli-ux/team#MergeSharedRecord"
 related_next_tasks:
   - T-CU-0004
 fact_cite:

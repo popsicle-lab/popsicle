@@ -554,8 +554,7 @@ fn gather(store: &LocalWorkspace) -> Result<Vec<RunFacts>, WorkspaceError> {
             started.push((issue, runs));
         }
     }
-    let keys: Vec<String> = started.iter().map(|(i, _)| i.key.clone()).collect();
-    let mut tasks = store.tasks_by_issue(&keys)?;
+    let mut tasks = store.tasks_by_issue()?;
     for (issue, runs) in started {
         let tasks = tasks.remove(&issue.key).unwrap_or_default();
         for run_id in runs {
@@ -596,7 +595,7 @@ pub fn report(
     let issues: BTreeSet<&str> = runs.iter().map(|r| r.issue.as_str()).collect();
     let mut joint = Vec::new();
     let mut joint_runs = Vec::new();
-    for topic in crate::topics::list(&store.workspace)? {
+    for topic in crate::topics::list(store)? {
         let members: Vec<String> = topic.members.iter().map(|m| m.issue.clone()).collect();
         if !members.iter().any(|m| issues.contains(m.as_str())) {
             continue;

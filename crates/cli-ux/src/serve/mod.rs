@@ -194,13 +194,7 @@ async fn handle(
 /// State kept in files next to the db: how many there are and when one was
 /// last written.
 fn files_version(state: &std::path::Path) -> (usize, Option<std::time::SystemTime>) {
-    let dirs = [
-        "runs",
-        "artifacts/_topics",
-        "artifacts/_deps",
-        "artifacts/_decisions",
-        "artifacts/_packs",
-    ];
+    let dirs = ["runs", "artifacts/_decisions", "artifacts/_packs"];
     let times: Vec<_> = dirs
         .iter()
         .filter_map(|d| std::fs::read_dir(state.join(d)).ok())

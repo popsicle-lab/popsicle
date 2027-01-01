@@ -33,6 +33,7 @@ fact_cite:
   - "products/cli-ux/decisions/pdr/PDR-013-team-mode-remote-state.md"
   - "products/cli-ux/decisions/adr/ADR-042-team-mode-remote-store.md"
   - "products/cli-ux/decisions/pdr/PDR-029-team-copy-merge-and-cache.md"
+  - "products/cli-ux/decisions/pdr/PDR-030-topics-in-the-state-db.md"
 ---
 
 # 我在两台机器上同时推进同一个 workspace
@@ -51,7 +52,8 @@ fact_cite:
 团队模式按 workspace 开启：某台机器上的某个 checkout 执行 `popsicle team connect` 后，这个 workspace 的状态库与阶段文档、证据都以
 服务端为准；其它 workspace 仍是个人版。引擎（门禁、guard、边界检查）在你执行命令的那台机器上跑。
 
-议题、issue 先后与待答问题也在服务端：两台机器改同一个议题的不同成员或字段时自动合并，只有把同一处改成不同的值才算冲突。
+议题与 issue 先后在服务端的状态库里，每次修改是一个事务，不会冲突（PDR-030）。待答问题是同步的文件：两台机器改不同的部分时
+自动合并，只有把同一处改成不同的值才算冲突。
 谁在写哪个目录只记在本机，因为目录本来就属于一台机器。
 
 ## 完成路径

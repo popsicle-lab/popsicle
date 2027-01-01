@@ -292,24 +292,194 @@ fn whoever_takes_the_directory_over_is_the_one_that_delivers() {
         &["topic", "create", "T", "--issues", &format!("{a},{b}")],
     );
     let (ra, dir) = p.start(&a);
-    // B works beside it, on a branch of its own that starts from the topic's.
-    let v = p.ok(&p.root, &["issue", "start", &b, "--worktree"]);
-    let (rb, own) = (
-        v["run_id"].as_str().unwrap(),
-        v["worktree_path"].as_str().unwrap(),
-    );
-    assert_ne!(Path::new(own), dir);
-    let implement = ["pipeline", "stage", "complete", "implement", "--run"];
-    p.fails(&dir, &[&implement[..], &[rb]].concat(), "directory");
-
-    // Someone else goes on with A's directory for B.
+    p.ready(&dir, &ra);
+    let (rb, same) = p.start(&b);
+    assert_eq!(same, dir, "a topic has one worktree");
+    // Someone takes the directory back for A while B is at it.
+    p.ok(&dir, &["worktree", "take", "--run", &ra]);
+    let implement = ["pipeline", "stage", "complete", "implement", "--run", &rb];
+    p.fails(&dir, &implement, "directory");
+    p.ok(&dir, &["worktree", "take", "--run", &rb]);
+    p.ok(&dir, &implement);
     let list = p.ok(&p.root, &["worktree", "list"])["worktrees"].clone();
-    assert_eq!(list.as_array().unwrap().len(), 2, "{list}");
-    let taken = p.run(&dir, &["worktree", "take", "--run", rb]);
-    assert!(taken.1, "{}", taken.0);
-    p.ok(own.as_ref(), &[&implement[..], &[rb]].concat());
-    // A was not touched by that: the run took its own directory.
-    p.ok(&dir, &[&implement[..], &[&ra]].concat());
+    assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
+}
+
+/// PDR-030: while a topic is open another issue can join, whatever the others
+/// are at; the topic then waits for it.
+#[test]
+fn an_open_topic_takes_more_issues() {
+    let p = Project::new("append");
+    let (a, b) = (p.issue("A"), p.issue("B"));
+    let made = p.ok(&p.root, &["topic", "create", "T", "--issues", &a]);
+    let topic = made["topic"]["id"].as_str().unwrap().to_string();
+    let (ra, dir) = p.start(&a);
+    p.ready(&dir, &ra);
+    p.ok(&p.root, &["topic", "add", &topic, "--issue", &b]);
+    p.fails(&p.root, &["topic", "verify", &topic], "topic");
+
+    let (rb, same) = p.start(&b);
+    assert_eq!(same, dir);
+    p.ready(&dir, &rb);
+    let done = p.ok(&p.root, &["topic", "verify", &topic])["verification"].clone();
+    assert_eq!(done["completed"], json!([a, b]), "{done}");
+
+    // Verified already, and open still.
+    let create = |extra: &[&str]| {
+        let args = "issue create --type technical --title C --product demo --pipeline deliver --tasks T-DE-000C";
+        [&args.split(' ').collect::<Vec<_>>()[..], extra]
+            .concat()
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
+    };
+    let run = |args: Vec<String>| {
+        p.run(
+            &p.root,
+            &args.iter().map(String::as_str).collect::<Vec<_>>(),
+        )
+    };
+    let (v, ok) = run(create(&["--topic", &topic, "--after", &b]));
+    assert!(ok, "{v}");
+    let c = v["key"].as_str().unwrap();
+    let shown = p.ok(&p.root, &["issue", "show", c]);
+    assert_eq!(shown["topic"]["id"], topic.as_str(), "{shown}");
+    assert_eq!(shown["depends_on"], json!([b]));
+    let list = p.ok(&p.root, &["issue", "list"])["issues"].clone();
+    let listed = list.as_array().unwrap().iter().find(|i| i["key"] == c);
+    assert_eq!(listed.unwrap()["topic"], topic.as_str());
+
+    // Refused as a whole: no issue that lost its relation is left behind.
+    let count = || p.ok(&p.root, &["issue", "list"])["count"].clone();
+    let before = count();
+    assert!(!run(create(&["--topic", "t-none"])).1);
+    assert!(!run(create(&["--topic", &topic, "--after", "PROJ-99"])).1);
+    assert_eq!(count(), before);
+
+    // Members do not get a worktree of their own.
+    let why = p.fails(&p.root, &["issue", "start", c, "--worktree"], "topic");
+    assert!(
+        why.contains("one worktree") && why.contains("topic remove"),
+        "{why}"
+    );
+
+    // Someone cleaned the directory up: the branch has the work.
+    sh(&dir, &format!("echo done > kept.txt; {COMMIT}"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    p.ok(&p.root, &["issue", "depend", c, "--on", &b, "--remove"]);
+    let (_, again) = p.start(c);
+    assert_eq!(again, dir);
+    assert!(dir.join("kept.txt").exists());
+}
+
+#[test]
+fn an_issue_is_in_one_open_topic_and_joins_before_it_starts() {
+    let p = Project::new("one-topic");
+    let (a, b) = (p.issue("A"), p.issue("B"));
+    let create = |title: &str, issues: &str| {
+        let v = p.ok(&p.root, &["topic", "create", title, "--issues", issues]);
+        v["topic"]["id"].as_str().unwrap().to_string()
+    };
+    let (first, second) = (create("one", &a), create("two", &b));
+    let why = p.fails(&p.root, &["topic", "add", &second, "--issue", &a], "topic");
+    assert!(why.contains(&first), "{why}");
+    let why = p.fails(
+        &p.root,
+        &["topic", "create", "three", "--issues", &a],
+        "topic",
+    );
+    assert!(why.contains(&first), "{why}");
+    let topics = p.ok(&p.root, &["topic", "list"])["topics"].clone();
+    assert_eq!(
+        topics.as_array().unwrap().len(),
+        2,
+        "nothing half made: {topics}"
+    );
+
+    let c = p.issue("C");
+    p.ok(&p.root, &["issue", "start", &c]);
+    let why = p.fails(&p.root, &["topic", "add", &first, "--issue", &c], "topic");
+    assert!(why.contains("before it starts"), "{why}");
+
+    p.ok(&p.root, &["issue", "close", &a, "--no-run", "not needed"]);
+    p.ok(&p.root, &["topic", "close", &first]);
+    let why = p.fails(&p.root, &["topic", "add", &first, "--issue", &c], "topic");
+    assert!(
+        why.contains("closed") && why.contains("topic create"),
+        "{why}"
+    );
+}
+
+/// A new issue that writes where others do is told how to relate to them.
+#[test]
+fn overlaps_come_with_advice_and_nothing_is_done_by_itself() {
+    let p = Project::new("overlap");
+    let create = |title: &str, scope: &str| {
+        let args = [
+            "issue",
+            "create",
+            "--type",
+            "technical",
+            "--title",
+            title,
+            "--product",
+            "demo",
+            "--pipeline",
+            "deliver",
+            "--scope",
+            scope,
+        ];
+        p.ok(&p.root, &args)
+    };
+    let a = create("A", "src/orders/**");
+    assert!(a.get("overlaps").is_none(), "{a}");
+    assert!(create("far", "docs/**").get("overlaps").is_none());
+    let b = create("B", "src/**");
+    let (ka, kb) = (a["key"].as_str().unwrap(), b["key"].as_str().unwrap());
+    assert_eq!(b["overlaps"][0]["issue"], ka, "{b}");
+    assert_eq!(b["overlaps"].as_array().unwrap().len(), 1);
+    let advice = b["relate"].as_str().unwrap();
+    for part in [
+        format!("--issues {ka},{kb}"),
+        format!("issue depend {kb} --on {ka}"),
+    ] {
+        assert!(advice.contains(&part), "{advice}");
+    }
+    let topics = p.ok(&p.root, &["topic", "list"])["topics"].clone();
+    assert_eq!(topics, json!([]));
+}
+
+/// Topics and dependencies an earlier version kept in files are taken over.
+#[test]
+fn files_of_an_earlier_version_are_taken_over_once() {
+    let p = Project::new("import");
+    let (a, b) = (p.issue("A"), p.issue("B"));
+    let state = p.ok(&p.root, &["doctor"])["state_path"].clone();
+    let artifacts = Path::new(state.as_str().unwrap()).join("artifacts");
+    let write = |rel: &str, v: Value| {
+        let path = artifacts.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, v.to_string()).unwrap();
+    };
+    write(
+        "_topics/t-old.json",
+        json!({
+            "id": "t-old", "title": "old", "created_at": "2026-12-31T00:00:00Z", "closed": false,
+            "members": [{"issue": a, "alone": true}, {"issue": b}], "branch": "topic/t-old", "base_sha": "",
+        }),
+    );
+    write("_topics/t-bad.json", json!("?"));
+    write(&format!("_deps/{b}.json"), json!([a]));
+    let topics = p.ok(&p.root, &["topic", "list"])["topics"].clone();
+    assert_eq!(topics.as_array().unwrap().len(), 1, "{topics}");
+    assert_eq!(topics[0]["members"][0]["alone"], true);
+    assert_eq!(topics[0]["members"][1]["depends_on"], json!([a]));
+    // From then on the db alone counts.
+    p.ok(&p.root, &["topic", "remove", "t-old", "--issue", &b]);
+    write("_topics/t-late.json", json!({"id": "t-late"}));
+    let topics = p.ok(&p.root, &["topic", "list"])["topics"].clone();
+    assert_eq!(topics.as_array().unwrap().len(), 1);
+    assert_eq!(topics[0]["members"].as_array().unwrap().len(), 1);
 }
 
 #[test]

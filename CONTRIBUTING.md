@@ -32,7 +32,7 @@ make install-hooks               # pre-commit: fmt / clippy / test
   go through a spec pipeline (`feature-spec`, `feature-arch-spec`, `doc-retro-spec`); code goes through
   `feature-delivery`, `fix-regression` or `platform-refactor`. Delivery pipelines may not change `products/**/*.intent`.
 - Each stage document must pass `popsicle doc check`; stage gates run `make check` / `make intent` themselves.
-- Parallel work: one issue per worktree (`issue start --worktree`), one session per agent (`popsicle session start`).
+- Parallel work: one worktree per issue (`issue start --worktree`) or per topic, one session per agent (`popsicle session start`).
 - Reference the run id in the commit message body (`run: <run_id>`).
 
 ## 3. Where things live

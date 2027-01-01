@@ -203,9 +203,9 @@ GitHub manages its runners; they take no slots of your machines.
 
 ### Issue
 
-- `popsicle issue create --type <t> --title "<t>" --spec <spec-id> [--pipeline <name>] [--priority <p>] [--description "<d>"] [--tasks T1,T2] [--proposed-task "title\|journey"] [--scope <glob,...>]` — `--scope` declares the paths the issue writes; `issue start` warns (or, with `workflow.scope_conflict: reject`, refuses) when tasks or scopes overlap another active run (`scope_warnings`)（`--epic-task` 已废弃）
-- `popsicle issue list` — `issues` is an array of objects; one with an `active_run_id` has a run under way
-- `popsicle issue show <key>` — with `tasks` and `runs` (and the pack each run is locked to) as arrays
+- `popsicle issue create --type <t> --title "<t>" --product <p> [--pipeline <name>] [--priority <p>] [--description "<d>"] [--tasks T1,T2] [--proposed-task "title\|journey"] [--scope <glob,...>] [--topic <topic>] [--after <KEY,...>]` — `--topic` puts it into an open topic and `--after` lets it wait for others; when either is refused the issue is not created. `overlaps` lists open issues that write in the same place and are not related to it, `relate` how to relate them: advice, nothing is done by itself. `--scope` declares the paths the issue writes; `issue start` warns (or, with `workflow.scope_conflict: reject`, refuses) when tasks or scopes overlap another active run (`scope_warnings`)（`--epic-task` 已废弃）
+- `popsicle issue list` — `issues` is an array of objects; one with an `active_run_id` has a run under way, one with a `topic` belongs to that open topic
+- `popsicle issue show <key>` — with `tasks` and `runs` (and the pack each run is locked to) as arrays, its open `topic`, and what it `depends_on`
 - `popsicle issue edit <key> [--title <t>] [--description <d>] [--priority <p>] [--scope <glob,...>]` — correct what was written; number, linked tasks and runs stay. The description need not repeat task ids
 - `popsicle issue start <key> [--spec <spec-id>] [--pipeline <name>] [--worktree [--path <dir>]]` — `--worktree` creates a git worktree (default `../<repo>.wt/<KEY>`) on branch `idd/<KEY>` for the run; `.popsicle/project.yaml` must be committed
 - `popsicle issue close <key> [--no-run "<reason>"]` — close after the run completes (fails while a run is active; with no completed run, `--no-run` must say why)
@@ -214,6 +214,7 @@ GitHub manages its runners; they take no slots of your machines.
 ### Topic, dependencies and next（PDR-023）
 
 A topic delivers several issues from one worktree, branch (`topic/<id>`) and pull request, with one acceptance. A single issue needs no topic.
+Topics and the order of issues are in the state db, a team's on its host (PDR-030).
 
 - `popsicle next [--topic <topic>] [--product <p>]` — answers at once: `do` (an issue or topic, why, and the command), `wait` (for whom and why),
   or `none` (nothing is left). A run whose directory is on another machine is in `wait`. Work under way comes first, then a topic that can be verified, then new issues by priority and age
@@ -221,16 +222,19 @@ A topic delivers several issues from one worktree, branch (`topic/<id>`) and pul
   acceptance. A circle is refused. Priority never overrides a dependency
 - `popsicle topic create <title> [--issues A,B] [--description <d>]` · `topic list` · `topic show <topic>` (members, directory, branch, last
   joint acceptance, and the pull request as `gh` reports it, `unknown` when it cannot be asked)
-- `popsicle topic add <topic> --issue <KEY> [--alone]` · `topic remove <topic> --issue <KEY>` — `--alone`: verified on its own first as well
+- `popsicle topic add <topic> --issue <KEY> [--alone]` · `topic remove <topic> --issue <KEY>` — at any time until the topic is closed, also when
+  its members are under way or verified: it then waits for the new one and is verified again. An issue joins before it starts and is in one open
+  topic at most. `--alone`: verified on its own first as well
 - `popsicle topic verify <topic> [--wait]` — once every member is ready and the directory is clean: runs the joint checks once per product on
   the current commit. When every clause holds, all waiting members complete their stage with this evidence; otherwise none does, and each failed
   clause sends the issue it belongs to back (`returned`), or is listed as `unattributed`. A new commit needs a new acceptance
 - `popsicle topic close <topic>` — after all issues are closed (and the pull request merged, with `workflow.close_after_merge: true`)
 - `popsicle worktree list` · `popsicle worktree take --run <run_id>` — who writes in the worktrees popsicle made, and taking one over
 
-Members start with `issue start <KEY>`; the first one creates the worktree. One issue at a time writes there: another one is refused and told who
+Members start with `issue start <KEY>`, not with `--worktree`: a topic has one worktree. The first one creates it, and when it was removed the
+next one gets it back on the same branch. One issue at a time writes there: another one is refused and told who
 does. The directory is free again when the run ends or waits for joint acceptance. After `worktree take`, the former run cannot complete stages
-there. To write in parallel, `issue start <KEY> --worktree` branches off the topic; merging back is yours. Checkouts you made yourself are not
+there. Checkouts you made yourself are not
 guarded, only pointed out in `scope_warnings`.
 
 A member's `stage complete` runs its other checks as usual and then stops at the joint one (`pending`). Joint checks are `accept` by default;
@@ -302,8 +306,8 @@ documents and gate evidence live on a team host (`popsicle-team`), reached over 
 - `popsicle team disconnect` — back to a local db (the host keeps the shared state)
 
 What the host answered is kept here and used again only while its data version, asked for by every command, is the same.
-Topics, issue order and questions changed on two machines are merged by content (PDR-029); only the same thing set to
-different values is a `sync-conflict`. A first `connect` that is interrupted goes on where it stopped.
+A question changed on two machines is merged by content (PDR-029); only the same thing set to different values is a
+`sync-conflict`. Topics and the order of issues are in the state db, where every change is one transaction. A first `connect` that is interrupted goes on where it stopped.
 
 Unreachable host, bad token or a different storage version fail the command (`team-unreachable`, `team-auth`,
 `team-schema`); nothing is queued offline. Store API: `crates/api-spec/store.yaml`; contract suite:
@@ -333,8 +337,8 @@ working on it so other sessions see it in `pipeline next` (`claimed_by`, `lease_
 - `popsicle admin checkpoint [--workspace <path>]` — merge the state db's WAL into `state.db` (run before copying the state directory to another machine)
 
 Storage (ADR-013, ADR-033, ADR-034): the repository's `.popsicle/` holds only `project.yaml` (and optional
-`pipelines/`). Everything else is in `$POPSICLE_HOME/workspaces/<workspace_id>/`: `state.db` (WAL; issues, runs,
-stage progress, documents), `runs/<run>.evidence.json`, `artifacts/<run>/` (with `pack.json`, what the run is locked to), `artifacts/_packs/` (chosen packs),
+`pipelines/`). Everything else is in `$POPSICLE_HOME/workspaces/<workspace_id>/`: `state.db` (WAL; issues, topics,
+dependencies, runs, stage progress, documents), `runs/<run>.evidence.json`, `artifacts/<run>/` (with `pack.json`, what the run is locked to), `artifacts/_packs/` (chosen packs),
 `roots.json`; telemetry spans are rows in `state.db` (`telemetry_events`). Every command is its own transaction, so parallel sessions never overwrite each
 other or reuse an issue / doc number; run ids are ULIDs. `doctor` reports `workspace_id` and `state_path`.
 

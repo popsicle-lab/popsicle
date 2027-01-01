@@ -4,6 +4,7 @@
 > **Date**: 2026-12-31
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-27（feature-spec run 01MB4AA8KJDTNBK42VABP029C9）
+> **Partially-Superseded-By**: PDR-030（Decision 4 改存状态库；Decision 7 一个议题只有一个 worktree）
 > **Related**: PDR-008（会话与认领）· ADR-034 / ADR-035（工作目录与 worktree）· ADR-044（机器登记库）· PDR-021（技能包选择）· PDR-022（按子句判定）
 
 ## Context

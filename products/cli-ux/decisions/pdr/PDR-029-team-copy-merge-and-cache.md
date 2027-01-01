@@ -4,6 +4,7 @@
 > **Date**: 2027-01-01
 > **Product**: cli-ux
 > **Source-Issue**: PROJ-41（feature-spec run 01MB6DVBJYF3X8FZN6JCMY89PE）
+> **Partially-Superseded-By**: PDR-030（Decision 7 只剩待答问题；Issues 列表恢复按 task 搜索）
 > **Related**: PDR-013 / ADR-042（团队模式）、PDR-023（议题与 next）、PDR-024（页面）、PDR-026（决定）
 
 ## Context

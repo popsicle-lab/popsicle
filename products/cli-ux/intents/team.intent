@@ -1,6 +1,6 @@
 // Product: cli-ux
 // Domain: team（团队模式的本地副本、共享记录合并、本机缓存）
-// Source: PDR-029
+// Source: PDR-029、PDR-030
 
 type Answer {
   heldVersion: Int       // 本机留着的回答对应的数据版本
@@ -9,7 +9,7 @@ type Answer {
 }
 
 type SharedRecord {
-  structured: Bool       // 议题、先后、待答问题；其他文件不合并
+  structured: Bool       // 待答问题；其他文件不合并，议题与先后在状态库里
   mineChanged: Bool      // 本机自上次同步后改过
   theirsChanged: Bool    // 服务端自上次同步后改过
   clash: Bool            // 两边把同一处改成了不同的值
@@ -32,7 +32,7 @@ type Stored {
 goal "两台机器共用一份状态时，看到的不过时，改动不丢，也不让人去做别的机器上的活" {
   rationale: "每次都从服务端重取，页面要等十几秒；留副本又可能看到旧的。整份文件比对会把互不相干的改动当成冲突，挡住全部命令"
   stakeholder: ["maintainer", "ai-coding-agent"]
-  measure: "版本不同的副本从不使用；两台机器给同一议题各加一个成员，两个都在；next 不给出目录在别处的 run"
+  measure: "版本不同的副本从不使用；两台机器改同一个待答问题的不同部分，两边都在；next 不给出目录在别处的 run"
   realized_by: [ServeHeldAnswer, MergeSharedRecord, OfferRunHere]
 }
 
@@ -57,7 +57,7 @@ example ServeHeldAnswer "服务端没有变化" {
   expect: { a.served': true }
 }
 
-@source("PDR-029", section: "Decision 7 / Decision 8 / Decision 9")
+@source("PDR-030", section: "Decision 5")
 @tobe
 @doc("两边改了不同的地方就都保留；同一处改得不一样时不猜")
 intent MergeSharedRecord(r: SharedRecord) {
@@ -68,7 +68,7 @@ intent MergeSharedRecord(r: SharedRecord) {
   ensure mine: r.mineKept' == true
   ensure theirs: r.theirsKept' == true
 }
-example MergeSharedRecord "两台机器给同一议题各加一个成员" {
+example MergeSharedRecord "一台补充背景，另一台增加受影响的 issue" {
   given:  { r.structured: true, r.mineChanged: true, r.theirsChanged: true, r.clash: false, r.mineKept: false, r.theirsKept: false }
   expect: { r.mineKept': true, r.theirsKept': true }
 }

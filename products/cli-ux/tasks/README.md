@@ -1,6 +1,6 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 新增 T-CU-0055（PDR-029，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
+> **Status**: 更新 T-CU-0002 / T-CU-0040 / T-CU-0041（PDR-030，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
 > **Last-Updated**: 2027-01-01
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。

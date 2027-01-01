@@ -1,11 +1,26 @@
 // Product: cli-ux
 // Domain: topic（议题、依赖、工作目录单写与合验）
-// Source: PDR-023
+// Source: PDR-023、PDR-030
 
 type Dependency {
   wouldCycle: Bool       // 被依赖的 issue 已经直接或间接依赖它
   known: Bool            // 两个 issue 都存在且不是同一个
   recorded: Bool
+}
+
+type Joining {
+  topicOpen: Bool        // 议题没有关闭
+  issueOpen: Bool        // issue 没有关闭
+  elsewhere: Bool        // 它属于另一个没关闭的议题
+  underWay: Bool         // 它已经在自己的目录里开始
+  topicUnderWay: Bool    // 议题已经有成员开始，或已经合验过
+  members: Int           // 议题的成员数，所有机器看到的都一样
+}
+
+type TopicHome {
+  worktrees: Int         // 议题的 worktree 数
+  asksOwn: Bool          // 成员要求另开一个 worktree
+  inside: Bool           // 成员在议题的 worktree 里开始
 }
 
 type Work {
@@ -39,11 +54,41 @@ type Member {
 }
 
 @capability("议题交付")
-goal "几个 issue 合成一次交付：不提前做、不同时写、只合验一次、一个不过谁都不算完成" {
+goal "几个 issue 合成一次交付：随时能追加、都在一个 worktree 里、不提前做、不同时写、只合验一次、一个不过谁都不算完成" {
   rationale: "先后只写在描述里时会提前动手；同一目录同时写会混在一起；逐个完整验收浪费机器，合验放过一个失败又等于没验"
   stakeholder: ["maintainer", "ai-coding-agent"]
   measure: "依赖没满足时 issue start 拒绝；同一目录第二个写入者被拒绝；三个成员只执行一次合验；其中一个不过时没有成员完成"
-  realized_by: [AddDependency, StartIssue, OfferNext, TakeDirectory, DeliverFromDirectory, VerifyTopic, CompleteMember]
+  realized_by: [JoinTopic, StartInTopic, AddDependency, StartIssue, OfferNext, TakeDirectory, DeliverFromDirectory, VerifyTopic, CompleteMember]
+}
+
+@source("PDR-030", section: "Decision 2 / Decision 6 / Decision 7")
+@tobe
+@doc("没关闭的议题随时能追加 issue；一个 issue 只属于一个没关闭的议题")
+intent JoinTopic(j: Joining) {
+  modifies j.members
+  require topic_open: j.topicOpen else reject
+  require issue_open: j.issueOpen else reject
+  require free: !j.elsewhere else reject
+  require not_started: !j.underWay else reject
+  ensure counted: j.members' == j.members + 1
+}
+example JoinTopic "议题做到一半，再追加一个 issue" {
+  given:  { j.topicOpen: true, j.issueOpen: true, j.elsewhere: false, j.underWay: false, j.topicUnderWay: true, j.members: 2 }
+  expect: { j.members': 3 }
+}
+
+@source("PDR-030", section: "Decision 9 / Decision 10")
+@tobe
+@doc("成员都在议题唯一的 worktree 里开始，不另开")
+intent StartInTopic(h: TopicHome) {
+  modifies h.worktrees, h.inside
+  require shared: !h.asksOwn else reject
+  ensure inside: h.inside' == true
+  ensure one: h.worktrees' == 1
+}
+example StartInTopic "第一个成员开始时创建" {
+  given:  { h.worktrees: 0, h.asksOwn: false, h.inside: false }
+  expect: { h.worktrees': 1, h.inside': true }
 }
 
 @source("PDR-023", section: "Decision 2")

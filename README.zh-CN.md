@@ -163,7 +163,7 @@ checks:
 ### 跨会话协作
 
 - **先看下一步做什么。** `popsicle next` 给出现在能做的工单；做不了的，会写明在等什么。
-- **几张工单一起交付。** 建一个[议题](intent-coder/guides/commands.md#topic-dependencies-and-nextpdr-023)，它们共用一个目录、一条分支，最后只验收一次。
+- **几张工单一起交付。** 建一个[议题](intent-coder/guides/commands.md#topic-dependencies-and-nextpdr-023)，它们共用一个 worktree、一条分支，最后只验收一次。议题没关闭之前，随时可以用 `popsicle topic add` 追加工单。
 - **该人定的留给人。** 编程助手用 `popsicle decision ask` 提问，受影响的工单会一直等到有人回答。
 - **确认真的做完了。** `popsicle wrapup <key>` 核对有没有没推送的提交、没回答的问题，以及 PR 是否已合并。
 - **接手别人的工作。** 用 `popsicle run note` 留下进展，下一位用 `popsicle context` 查看正在做什么、最近的结论和遗留问题。

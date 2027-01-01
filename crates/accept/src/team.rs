@@ -56,34 +56,36 @@ pub fn serve(a: &mut Answer) -> Outcome {
     Ok(())
 }
 
-const BRANCH: &str = "topic/t-1";
-
-fn topic(members: &[&str], title: &str) -> Value {
-    let members: Vec<Value> = members.iter().map(|m| json!({ "issue": m })).collect();
+fn question(text: &str, context: &str, issues: &[&str]) -> Value {
     json!({
-        "id": "t-1", "title": title, "created_at": "2027-01-01T00:00:00Z",
-        "closed": false, "members": members, "branch": BRANCH, "base_sha": "",
+        "id": "d-1", "question": text, "context": context, "options": [],
+        "issues": issues, "blocking": true, "asked_at": "2027-01-01T00:00:00Z",
+        "standing": "asked",
     })
 }
 
 pub fn merge_record(r: &mut SharedRecord) -> Outcome {
     let bytes = |v: &Value| serde_json::to_vec_pretty(v).expect("json");
-    let base = topic(&["PROJ-1"], "old");
-    let side = |changed: bool, issue: &str, title: &str| match changed {
-        false => base.clone(),
-        true => topic(&["PROJ-1", issue], if r.clash { title } else { "old" }),
-    };
-    let mine = side(r.mine_changed, "PROJ-2", "mine");
-    let theirs = side(r.theirs_changed, "PROJ-3", "theirs");
+    let base = question("old", "", &["PROJ-1"]);
+    let side = |changed: bool, own: Value| if changed { own } else { base.clone() };
+    let text = |own: &'static str| if r.clash { own } else { "old" };
+    let mine = side(
+        r.mine_changed,
+        question(text("mine"), "why", &["PROJ-1", "PROJ-3"]),
+    );
+    let theirs = side(
+        r.theirs_changed,
+        question(text("theirs"), "", &["PROJ-1", "PROJ-2"]),
+    );
     let path = if r.structured {
-        "artifacts/_topics/t-1.json"
+        "artifacts/_decisions/d-1.json"
     } else {
         "artifacts/01RUN/doc-1.prd.md"
     };
     let merged = merge(path, &bytes(&base), &bytes(&mine), &bytes(&theirs)).map_err(refused)?;
-    let merged: topics::Topic = serde_json::from_slice(&merged)?;
-    r.mine_kept = merged.member("PROJ-2").is_some();
-    r.theirs_kept = merged.member("PROJ-3").is_some();
+    let merged: cli_ux::decisions::Decision = serde_json::from_slice(&merged)?;
+    r.mine_kept = merged.context == "why" && merged.issues.contains(&"PROJ-3".to_string());
+    r.theirs_kept = merged.issues.contains(&"PROJ-2".to_string());
     Ok(())
 }
 
@@ -211,25 +213,29 @@ mod tests {
 
     /// Not the merging alone, but two machines that synchronize.
     #[test]
-    fn two_machines_keep_both_members_and_agree() {
-        let topic_file = "artifacts/_topics/t-1.json";
-        let text = |members: &[&str]| topic(members, "t").to_string();
+    fn two_machines_keep_both_changes_and_agree() {
+        let file = "artifacts/_decisions/d-1.json";
         let two = Two::new().expect("two");
-        put(&two.a, topic_file, &text(&["PROJ-1"]));
+        put(&two.a, file, &question("q", "", &["PROJ-1"]).to_string());
         two.sync(&two.a).expect("first");
         two.sync(&two.b).expect("first");
-        put(&two.a, topic_file, &text(&["PROJ-1", "PROJ-2"]));
-        put(&two.b, topic_file, &text(&["PROJ-1", "PROJ-3"]));
+        put(&two.a, file, &question("q", "why", &["PROJ-1"]).to_string());
+        put(
+            &two.b,
+            file,
+            &question("q", "", &["PROJ-1", "PROJ-2"]).to_string(),
+        );
         two.sync(&two.a).expect("a");
         two.sync(&two.b).expect("b merges");
         two.sync(&two.a).expect("a takes it");
-        let read = |ws: &cli_ux::Workspace| -> topics::Topic {
-            let bytes = std::fs::read(ws.state.join(topic_file)).expect("topic");
+        let read = |ws: &cli_ux::Workspace| -> Value {
+            let bytes = std::fs::read(ws.state.join(file)).expect("question");
             serde_json::from_slice(&bytes).expect("json")
         };
         let (a, b) = (read(&two.a), read(&two.b));
         assert_eq!(a, b);
-        assert!(a.member("PROJ-2").is_some() && a.member("PROJ-3").is_some());
+        assert_eq!(a["context"], "why");
+        assert_eq!(a["issues"], json!(["PROJ-1", "PROJ-2"]));
     }
 
     #[test]

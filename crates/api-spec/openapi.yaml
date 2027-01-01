@@ -588,7 +588,7 @@ paths:
         default: {$ref: "#/components/responses/Error"}
   /v1/issues:
     get:
-      summary: "issue list / create"
+      summary: "issue list / create（create 可带 topic、after；任何一项不成立就不创建）"
       parameters:
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"
@@ -596,7 +596,7 @@ paths:
         "200": {$ref: "#/components/responses/Ok"}
         default: {$ref: "#/components/responses/Error"}
     post:
-      summary: "issue list / create"
+      summary: "issue list / create（create 可带 topic、after；任何一项不成立就不创建）"
       parameters:
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"

@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
+use crate::topics::{IssueDependencies, Member, Place, Topic};
 use crate::{
     ActivityRow, ClaimRow, DocumentRow, IssueRow, IssueTaskLink, ProductPinRow, RunNoteRow, RunRow,
     RunStateRow, SessionRow, StageRow, TelemetryEventRow, WorkspaceError,
@@ -135,6 +136,33 @@ CREATE TABLE IF NOT EXISTS issue_tasks (
     journey_stage  TEXT,
     source         TEXT NOT NULL,
     PRIMARY KEY (issue_key, sort_order)
+);
+CREATE TABLE IF NOT EXISTS topics (
+    id           TEXT PRIMARY KEY,
+    title        TEXT NOT NULL,
+    description  TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    closed       INTEGER NOT NULL,
+    branch       TEXT NOT NULL,
+    base_sha     TEXT NOT NULL,
+    machine      TEXT,
+    machine_name TEXT,
+    path         TEXT
+);
+CREATE TABLE IF NOT EXISTS topic_members (
+    topic_id   TEXT NOT NULL REFERENCES topics(id),
+    sort_order INTEGER NOT NULL,
+    issue_key  TEXT NOT NULL,
+    alone      INTEGER NOT NULL,
+    awaiting   TEXT,
+    returned   TEXT NOT NULL,
+    PRIMARY KEY (topic_id, issue_key)
+);
+CREATE TABLE IF NOT EXISTS issue_dependencies (
+    issue_key  TEXT NOT NULL,
+    sort_order INTEGER NOT NULL,
+    depends_on TEXT NOT NULL,
+    PRIMARY KEY (issue_key, depends_on)
 );
 ";
 
@@ -579,18 +607,186 @@ pub(crate) mod sql {
             .next())
     }
 
+    /// Topics with their members, oldest first.
+    pub(crate) fn list_topics(db: &Connection) -> Result<Vec<Topic>, WorkspaceError> {
+        let mut stmt = db
+            .prepare(
+                "SELECT id, title, description, created_at, closed, branch, base_sha,
+                        machine, machine_name, path
+                 FROM topics ORDER BY created_at, id",
+            )
+            .map_err(db_err)?;
+        let rows = stmt.query_map([], |row| {
+            let (machine, machine_name, path): (Option<_>, Option<_>, Option<_>) =
+                (row.get(7)?, row.get(8)?, row.get(9)?);
+            let place = match (machine, machine_name, path) {
+                (Some(machine), Some(machine_name), Some(path)) => Some(Place {
+                    machine,
+                    machine_name,
+                    path,
+                }),
+                _ => None,
+            };
+            Ok(Topic {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                description: row.get(2)?,
+                created_at: row.get(3)?,
+                closed: row.get(4)?,
+                members: Vec::new(),
+                branch: row.get(5)?,
+                base_sha: row.get(6)?,
+                place,
+            })
+        });
+        let mut topics: Vec<Topic> = rows
+            .and_then(Iterator::collect::<Result<_, _>>)
+            .map_err(db_err)?;
+        let mut stmt = db
+            .prepare(
+                "SELECT topic_id, issue_key, alone, awaiting, returned
+                 FROM topic_members ORDER BY topic_id, sort_order",
+            )
+            .map_err(db_err)?;
+        let members: Vec<(String, String, bool, Option<String>, String)> = stmt
+            .query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .and_then(Iterator::collect::<Result<_, _>>)
+            .map_err(db_err)?;
+        for (topic, issue, alone, awaiting, returned) in members {
+            let Some(topic) = topics.iter_mut().find(|t| t.id == topic) else {
+                continue;
+            };
+            topic.members.push(Member {
+                issue,
+                alone,
+                awaiting: awaiting
+                    .map(|a| serde_json::from_str(&a))
+                    .transpose()
+                    .map_err(json_err)?,
+                returned: serde_json::from_str(&returned).map_err(json_err)?,
+            });
+        }
+        Ok(topics)
+    }
+
+    /// Write a topic and its members as they are now.
+    pub(crate) fn put_topic(db: &Connection, t: &Topic) -> Result<(), WorkspaceError> {
+        let place = t.place.as_ref();
+        db.execute(
+            "INSERT OR REPLACE INTO topics
+                 (id, title, description, created_at, closed, branch, base_sha,
+                  machine, machine_name, path)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                t.id,
+                t.title,
+                t.description,
+                t.created_at,
+                t.closed,
+                t.branch,
+                t.base_sha,
+                place.map(|p| &p.machine),
+                place.map(|p| &p.machine_name),
+                place.map(|p| &p.path),
+            ],
+        )
+        .map_err(db_err)?;
+        db.execute("DELETE FROM topic_members WHERE topic_id = ?1", [&t.id])
+            .map_err(db_err)?;
+        for (n, m) in t.members.iter().enumerate() {
+            let awaiting = m.awaiting.as_ref().map(serde_json::to_string);
+            db.execute(
+                "INSERT INTO topic_members
+                     (topic_id, sort_order, issue_key, alone, awaiting, returned)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    t.id,
+                    n as i64,
+                    m.issue,
+                    m.alone,
+                    awaiting.transpose().map_err(json_err)?,
+                    serde_json::to_string(&m.returned).map_err(json_err)?,
+                ],
+            )
+            .map_err(db_err)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn list_issue_dependencies(
+        db: &Connection,
+    ) -> Result<Vec<IssueDependencies>, WorkspaceError> {
+        let mut stmt = db
+            .prepare(
+                "SELECT issue_key, depends_on FROM issue_dependencies
+                 ORDER BY issue_key, sort_order",
+            )
+            .map_err(db_err)?;
+        let rows: Vec<(String, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .and_then(Iterator::collect::<Result<_, _>>)
+            .map_err(db_err)?;
+        let mut out: Vec<IssueDependencies> = Vec::new();
+        for (issue, on) in rows {
+            match out.last_mut().filter(|d| d.issue == issue) {
+                Some(d) => d.on.push(on),
+                None => out.push(IssueDependencies {
+                    issue,
+                    on: vec![on],
+                }),
+            }
+        }
+        Ok(out)
+    }
+
+    /// Replace what one issue waits for.
+    pub(crate) fn put_issue_dependencies(
+        db: &Connection,
+        d: &IssueDependencies,
+    ) -> Result<(), WorkspaceError> {
+        db.execute(
+            "DELETE FROM issue_dependencies WHERE issue_key = ?1",
+            [&d.issue],
+        )
+        .map_err(db_err)?;
+        for (n, on) in d.on.iter().enumerate() {
+            db.execute(
+                "INSERT INTO issue_dependencies (issue_key, sort_order, depends_on)
+                 VALUES (?1, ?2, ?3)",
+                params![d.issue, n as i64, on],
+            )
+            .map_err(db_err)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn list_issue_tasks(
         db: &Connection,
         issue_key: &str,
     ) -> Result<Vec<IssueTaskLink>, WorkspaceError> {
+        query_issue_tasks(db, "WHERE issue_key = ?1", [issue_key])
+    }
+
+    /// The task links of every issue.
+    pub(crate) fn all_issue_tasks(db: &Connection) -> Result<Vec<IssueTaskLink>, WorkspaceError> {
+        query_issue_tasks(db, "", [])
+    }
+
+    fn query_issue_tasks(
+        db: &Connection,
+        filter: &str,
+        params: impl rusqlite::Params,
+    ) -> Result<Vec<IssueTaskLink>, WorkspaceError> {
         let mut stmt = db
-            .prepare(
+            .prepare(&format!(
                 "SELECT issue_key, sort_order, role, task_id, proposed_title, journey_stage, source
-                 FROM issue_tasks WHERE issue_key = ?1 ORDER BY sort_order",
-            )
+                 FROM issue_tasks {filter} ORDER BY issue_key, sort_order"
+            ))
             .map_err(db_err)?;
         let rows = stmt
-            .query_map([issue_key], |row| {
+            .query_map(params, |row| {
                 Ok(IssueTaskLink {
                     issue_key: row.get(0)?,
                     sort_order: row.get::<_, i64>(1)? as u32,
@@ -1037,6 +1233,10 @@ fn query_documents<P: rusqlite::Params>(
         })
         .map_err(db_err)?;
     rows.collect::<Result<_, _>>().map_err(db_err)
+}
+
+fn json_err(e: serde_json::Error) -> WorkspaceError {
+    WorkspaceError::Io(e.to_string())
 }
 
 fn db_err(e: rusqlite::Error) -> WorkspaceError {
