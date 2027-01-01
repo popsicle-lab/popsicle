@@ -66,10 +66,11 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/work_order.rs` | `pipeline next` 的文字形式；列表的逐行输出 | implemented（PDR-021）|
 | `crates/cli-ux/src/quality.rs` | 按子句判红、判绿、与祖先提交上的结果对比覆盖 | implemented（PDR-022）|
 | `crates/accept/` | popsicle 自己的验收：绑定与装配代码；`scripts/accept.sh` 执行，`scripts/accept-mutants.py` 植入错误 | implemented（PDR-022）|
-| `crates/cli-ux/src/topics.rs` | 议题与依赖（状态目录文件，随团队同步）、共用 worktree、合验、按子句退回 | implemented（PDR-023）|
+| `crates/cli-ux/src/topics.rs` | 议题与依赖（状态库，检查与写入在一个事务里）、唯一的 worktree、合验、按子句退回；旧文件导入一次 | implemented（PDR-023、PDR-030）|
 | `crates/cli-ux/src/next.rs` | `popsicle next`：做这个、等谁、没有剩余工作 | implemented（PDR-023）|
 | `crates/cli-ux/src/topic_cli.rs` | `topic`、`issue depend`、`next`、`worktree` 命令与 `/v1/topics` 等端点的共同实现 | implemented（PDR-023）|
 | `crates/storage/src/worktrees.rs` | popsicle 建的 worktree 与唯一写入者（登记库格式 4） | implemented（PDR-023）|
+| `crates/storage/src/topics.rs` | 议题、成员与 issue 先后的行类型；表在 `sqlite.rs`，操作在 `ops.rs` | implemented（PDR-030）|
 | `crates/cli-ux/src/product_map.rs` | 产品地图：`intent symbols` 与验收记录合成能力、承诺、规则、子句证据与生命周期 | implemented（PDR-024）|
 | `crates/cli-ux/src/spec_changes.rs` `groups` | 规格变更按影响分组，文字与网页共用 | implemented（PDR-024）|
 | `ui/src/pages/{ProductExplorerView,ProductMapView,LifecycleView,SpecChangesView}.tsx` | 产品卡片与表格、承诺与证据、状态、规格变更 | implemented（PDR-024）|
@@ -89,7 +90,7 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/problem.rs` | 问题材料的脱敏与写出；不发送 | implemented（PDR-027）|
 | `crates/cli-ux/src/metrics_cli.rs` | `metrics`、`problem` 命令 | implemented（PDR-027）|
 | `crates/storage/src/remote/held.rs`、`client.rs` | 团队服务端回答的本地副本（按数据版本）、同进程共用一次核对、同一问题只问一次 | implemented（PDR-029）|
-| `crates/cli-ux/src/merge.rs` | 议题、先后、待答问题按内容合并；同一处改得不同才算冲突 | implemented（PDR-029）|
+| `crates/cli-ux/src/merge.rs` | 待答问题按内容合并；同一处改得不同才算冲突 | implemented（PDR-029、PDR-030）|
 | `crates/cli-ux/src/cache.rs` | `popsicle cache`：本机存储与清理 | implemented（PDR-029）|
 | `crates/cli-ux/src/reason.rs` | 等待原因的代码与参数，网页按语言显示 | implemented（PDR-029）|
 | `ui/src/pages/Metrics.tsx` | 度量与技能包对照 | implemented（PDR-027）|

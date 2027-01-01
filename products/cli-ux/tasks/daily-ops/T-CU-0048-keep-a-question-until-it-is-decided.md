@@ -7,7 +7,7 @@ audience: ["maintainer", "ai-coding-agent"]
 task_type: 操作指南
 decision_ref: PDR-026
 last_updated: 2027-01-01
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 intent_kind: operate
 involved_features: ["popsicle"]
 prerequisites:

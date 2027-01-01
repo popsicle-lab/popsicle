@@ -211,10 +211,10 @@ GitHub manages its runners; they take no slots of your machines.
 - `popsicle issue close <key> [--no-run "<reason>"]` — close after the run completes (fails while a run is active; with no completed run, `--no-run` must say why)
 - `popsicle issue link <key> --tasks T1,T2 [--replace] [--drop-proposed]` — add/replace linked tasks after create (proposed→linked promotion)
 
-### Topic, dependencies and next（PDR-023 / PDR-030）
+### Topic, dependencies and next（PDR-023）
 
 A topic delivers several issues from one worktree, branch (`topic/<id>`) and pull request, with one acceptance. A single issue needs no topic.
-Topics and the order of issues are in the state db, a team's on its host.
+Topics and the order of issues are in the state db, a team's on its host (PDR-030).
 
 - `popsicle next [--topic <topic>] [--product <p>]` — answers at once: `do` (an issue or topic, why, and the command), `wait` (for whom and why),
   or `none` (nothing is left). A run whose directory is on another machine is in `wait`. Work under way comes first, then a topic that can be verified, then new issues by priority and age
