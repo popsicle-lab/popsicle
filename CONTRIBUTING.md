@@ -8,7 +8,7 @@ The full agent workflow is in [`AGENTS.md`](AGENTS.md); this page is the short v
 ```bash
 cargo build -p cli-ux            # ./target/debug/popsicle
 make check                       # fmt + clippy + test, all -Dwarnings (CI runs the same)
-make golden                      # shell golden baselines (needs intent on PATH)
+make regression                  # what make check does not cover (needs intent on PATH; takes long)
 make intent                      # Z3 intent validation of products/
 make accept                      # executable acceptance of popsicle's own requirements
 make accept-mutants              # plant mistakes and see that the acceptance catches them
@@ -44,7 +44,7 @@ make install-hooks               # pre-commit: fmt / clippy / test
 | `products/<product>/` | living docs: `PRODUCT.md`, `ARCHITECTURE.md`, `tasks/`, `intents/`, `decisions/` |
 | `intent-coder/` | the bundled skills, pipelines and tools (embedded into the binary) |
 | `docs/` | charter, glossary, project context, cross-product decisions, [web UI tour](docs/web-ui.md) with its screenshots |
-| `tests/golden/` | golden baseline scripts (`make golden`) |
+| `tests/regression/` | regression scripts over the built binary and web UI (`make regression`) |
 
 ## 4. Rules
 

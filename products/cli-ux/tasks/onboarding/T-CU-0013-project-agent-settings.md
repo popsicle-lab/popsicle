@@ -52,5 +52,5 @@ fact_cite:
 ## 验证
 
 ```bash
-tests/golden/cli-ux-project-config/run-all.sh
+tests/regression/run-all.sh project web
 ```

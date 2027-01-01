@@ -27,14 +27,14 @@
 | `crates/api-spec/` | 本地 HTTP API 的 OpenAPI 描述 |
 | `crates/accept/` | 本仓库需求的验收绑定（`make accept`） |
 | `products/<product>/` | IDD 四件套（PRODUCT / ARCHITECTURE / intents / decisions） |
-| `docs/` | CHARTER、PROJECT_CONTEXT、网页导览（`web-ui.md`，截图在 `images/`）、golden baseline 脚本 |
+| `docs/` | CHARTER、PROJECT_CONTEXT、网页导览（`web-ui.md`，截图在 `images/`） |
 
 Workspace members：`crates/*`（ADR-003）。
 
 ### DevOps 标准
 
 - **本地门禁**：`make check`（fmt + clippy + test，`-Dwarnings`）
-- **Golden**：`make golden`（self-host 回归链，见 `tests/golden/`）
+- **回归**：`make regression`（`make check` 之外的检查，见 `tests/regression/`）
 - **Intent**：`make intent` / `popsicle tool run intent-validate path=products`
 - **验收**：`make accept`（`products/` 的需求在真实实现上逐条执行）；`make accept-mutants`（植入错误，确认验收抓得到）
 - **Hooks**：`make install-hooks`（pre-commit fmt/clippy/test）

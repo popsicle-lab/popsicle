@@ -1,5 +1,5 @@
-// The shell and the split layouts (ADR-018, ADR-041) as the pages render them. Used by golden-003 to 005 of
-// cli-ux-ui-modern: check-layout.mjs shell | issues | runs-and-products
+// The shell and the split layouts (ADR-018, ADR-041) as the pages render them. Used by
+// tests/regression/web.sh: check-layout.mjs shell | issues | runs-and-products
 import { strict as assert } from "node:assert";
 import { withPages } from "./render.mjs";
 

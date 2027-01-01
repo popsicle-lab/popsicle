@@ -70,8 +70,8 @@ Popsicle maintains this block (`popsicle init`, project settings); write your ow
 
 - Use the binary built from this checkout: `cargo build -p cli-ux`, then `./target/debug/popsicle`
   (`doctor` must report `current_workspace_binary_match: true`). The repo's `intent-coder/` overrides the embedded copy.
-- Checks: `make check` (fmt + clippy + test, `-Dwarnings`, same as CI) · `make golden` (golden scripts in
-  `tests/golden/`) · `make intent` (Z3 over `products/`) · `make build-ui` (web UI embedded into the binary).
+- Checks: `make check` (fmt + clippy + test, `-Dwarnings`, same as CI) · `make regression` (what `make check` does not
+  cover, scripts in `tests/regression/`; one of them: `tests/regression/run-all.sh web`) · `make intent` (Z3 over `products/`) · `make build-ui` (web UI embedded into the binary).
 - Where things live and the rules for decision records: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - Talk to the user in Chinese; keep code, commit messages and identifiers in English.
 - Rust is pinned in `rust-toolchain.toml` (CI, Release and local builds use the same version); bump it there on purpose and fix the new clippy lints in the same change.

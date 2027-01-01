@@ -1,5 +1,5 @@
 // The pages of the workflow (ADR-022, ADR-023) rendered with answers of the API: what has to be seen is looked for in
-// the page itself, not in the name of the file it comes from. Used by golden-005 of cli-ux-roadmap-workflow.
+// the page itself, not in the name of the file it comes from. Used by tests/regression/web.sh.
 import { strict as assert } from "node:assert";
 import { withPages } from "./render.mjs";
 

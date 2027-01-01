@@ -5208,8 +5208,8 @@ impl crate::CliDomain for WorkspaceDomain {
         ]);
         // Tool-internal build provenance: only meaningful inside the popsicle
         // dev repo (where the workspace builds its own `target/debug/popsicle`).
-        // Hiding it in real migration projects prevents `cli-ux` / `PROJ-11`
-        // from being mistaken for the user's own product/issue (feedback #7).
+        // Hidden elsewhere, so that `cli-ux` is not mistaken for the user's own
+        // product (feedback #7).
         if prov.dev_workspace {
             fields.insert("package".into(), prov.package);
             fields.insert("build_source".into(), prov.build_source);
@@ -5225,7 +5225,6 @@ impl crate::CliDomain for WorkspaceDomain {
                 "used_parent_binary".into(),
                 prov.used_parent_binary.to_string(),
             );
-            fields.insert("phase_2_issue".into(), "PROJ-11".into());
         }
         if let Ok(cfg) = load_project_config(&self.store.workspace.root) {
             fields.insert(
