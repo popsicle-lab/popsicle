@@ -16,6 +16,7 @@ use storage::WorkspaceError;
 
 use crate::intent_artifacts::{tool_of, version_of, ClauseState};
 use crate::quality::Recorded;
+use crate::reason::Reason;
 use crate::workspace_readers::{scan_product_tasks, TaskNode};
 
 const SYMBOLS: &str = "intent.symbols";
@@ -27,6 +28,8 @@ pub enum Shown {
     /// No acceptance ever reported it: neither passed nor failed.
     NoEvidence,
     Holds,
+    /// Passed, but the evidence is not about what is there now.
+    HeldBefore,
     Violated,
     Unproven,
 }
@@ -35,21 +38,15 @@ pub enum Shown {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Found {
     pub state: ClauseState,
-    pub run_id: String,
-    pub commit: String,
-    /// The worktree had changes the commit does not have.
-    pub dirty: bool,
+    /// Why its evidence says nothing about what is there now; empty: it does.
+    pub misfits: Vec<Reason>,
 }
 
 pub use crate::check_reuse::Head;
 
-fn is_current(commit: &str, dirty: bool, head: &Head) -> bool {
-    !dirty && !head.dirty && head.commit.as_deref() == Some(commit)
-}
-
 /// `cli-ux/map#ShowClause`: `(how to show it, whether the finding is about
-/// the current commit)`.
-pub fn show(found: Option<&Found>, head: &Head) -> (Shown, bool) {
+/// what is there now)`.
+pub fn show(found: Option<&Found>) -> (Shown, bool) {
     let Some(found) = found else {
         return (Shown::NoEvidence, false);
     };
@@ -58,7 +55,7 @@ pub fn show(found: Option<&Found>, head: &Head) -> (Shown, bool) {
         ClauseState::Failed => Shown::Violated,
         _ => Shown::Unproven,
     };
-    (shown, is_current(&found.commit, found.dirty, head))
+    (shown, found.misfits.is_empty())
 }
 
 /// `cli-ux/map#SummarizeRules`: the verdict over several clauses; `None` over
@@ -204,6 +201,7 @@ fn counts_json(counts: &Counts) -> Value {
     let of = |s: Shown| counts.get(&s).copied().unwrap_or(0);
     json!({
         "holds": of(Shown::Holds),
+        "held_before": of(Shown::HeldBefore),
         "violated": of(Shown::Violated),
         "unproven": of(Shown::Unproven),
         "no_evidence": of(Shown::NoEvidence),
@@ -221,15 +219,13 @@ impl Map<'_> {
         let r = self.recorded.get(file)?;
         Some(Found {
             state: *r.file.clauses.get(clause)?,
-            run_id: r.run_id.clone(),
-            commit: r.commit.clone(),
-            dirty: r.dirty,
+            misfits: r.misfits.clone(),
         })
     }
 
     fn clause(&self, file: &str, id: &str) -> Value {
         let found = self.found(file, id);
-        let (shown, current) = show(found.as_ref(), &self.head);
+        let (shown, current) = show(found.as_ref());
         json!({
             "id": id,
             "shown": shown,
@@ -261,9 +257,7 @@ impl Map<'_> {
                 clause["text"] = said.into();
             }
             let shown = self.found(file, &id);
-            *counts
-                .entry(show(shown.as_ref(), &self.head).0)
-                .or_default() += 1;
+            *counts.entry(show(shown.as_ref()).0).or_default() += 1;
             clauses.push(clause);
         }
         let note = |key: &str| {
@@ -454,7 +448,10 @@ impl Map<'_> {
                         "commit": r.commit,
                         "dirty": r.dirty,
                         "at": storage::time::rfc3339(r.at as i64),
-                        "current": is_current(&r.commit, r.dirty, &self.head),
+                        "current": r.misfits.is_empty(),
+                        // Each in a sentence, and for the pages.
+                        "why": r.misfits.iter().map(|m| &m.text).collect::<Vec<_>>(),
+                        "reasons": r.misfits,
                     })
                 });
                 json!({ "file": file, "acceptance": found })
@@ -577,6 +574,7 @@ pub(crate) fn reason(e: &WorkspaceError) -> String {
 fn mark(v: &Value) -> &'static str {
     match v.as_str() {
         Some("holds") => "holds      ",
+        Some("held_before") => "held before",
         Some("violated") => "VIOLATED   ",
         Some("unproven") => "unproven   ",
         _ => "no evidence",
@@ -586,6 +584,7 @@ fn mark(v: &Value) -> &'static str {
 fn numbers(counts: &Value) -> String {
     let parts = [
         ("holds", "hold"),
+        ("held_before", "held before"),
         ("violated", "violated"),
         ("unproven", "unproven"),
         ("no_evidence", "without evidence"),

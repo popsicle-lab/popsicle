@@ -2,13 +2,17 @@
 
 use std::collections::BTreeMap;
 
+use cli_ux::check_reuse::Judge;
+use cli_ux::gate::{evaluate_stage_gates, GateContext};
 use cli_ux::intent_artifacts::ClauseState;
-use cli_ux::product_map::{self, Found, Head, Shown};
-use cli_ux::project_config::AgentLanguage;
+use cli_ux::product_map::{self, Found, Shown};
+use cli_ux::project_config::{load_project_config, AgentLanguage};
+use cli_ux::reason::Reason;
 use serde_json::{json, Value};
+use skill_runtime::GateSpec;
 
 use crate::artifacts::fixture;
-use crate::{some_of, Dir, Outcome, Rejected};
+use crate::{git, some_of, Dir, Outcome, Rejected};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Finding {
@@ -21,7 +25,7 @@ pub enum Finding {
 pub struct ClauseView {
     pub has_evidence: bool,
     pub found: Finding,
-    pub same_commit: bool,
+    pub applies: bool,
     pub shown: Shown,
     pub marked_current: bool,
 }
@@ -30,7 +34,9 @@ pub struct ClauseView {
 pub struct RuleGroup {
     pub clauses: i64,
     pub holding: i64,
+    pub held_before: i64,
     pub violated: i64,
+    pub no_evidence: i64,
     pub verdict: Shown,
 }
 
@@ -55,7 +61,8 @@ pub struct ChangeList {
     pub undetermined_shown: i64,
 }
 
-/// Every way a clause can end up in this finding has to look the same.
+/// Every way a clause can end up in this finding has to look the same. A
+/// report that has no evidence of it is none.
 fn states(finding: Finding) -> &'static [ClauseState] {
     match finding {
         Finding::Holding => &[ClauseState::Passed],
@@ -63,7 +70,6 @@ fn states(finding: Finding) -> &'static [ClauseState] {
         Finding::Undecided => &[
             ClauseState::Unexercised,
             ClauseState::Manual,
-            ClauseState::NoEvidence,
             ClauseState::Unknown,
             ClauseState::Blocked,
             ClauseState::Skipped,
@@ -72,35 +78,31 @@ fn states(finding: Finding) -> &'static [ClauseState] {
 }
 
 pub fn show_clause(c: &mut ClauseView) -> Outcome {
-    let head = Head {
-        commit: Some("c1".into()),
-        dirty: false,
-    };
-    let found = |state, commit: &str, dirty| Found {
-        state,
-        run_id: "R1".into(),
-        commit: commit.into(),
-        dirty,
-    };
-    // Not on the current commit: another one, or either side has changes.
-    let dirty_head = Head {
-        dirty: true,
-        ..head.clone()
-    };
+    // One reason is as good as another.
+    let why = |code| Reason::new(code, json!({}), "");
     let mut seen = Vec::new();
     for state in states(c.found) {
+        let found = |misfits| Found {
+            state: *state,
+            misfits,
+        };
         if !c.has_evidence {
-            seen.push(product_map::show(None, &head));
-        } else if c.same_commit {
-            seen.push(product_map::show(Some(&found(*state, "c1", false)), &head));
+            seen.push(product_map::show(None));
+        } else if c.applies {
+            seen.push(product_map::show(Some(&found(vec![]))));
         } else {
-            seen.push(product_map::show(Some(&found(*state, "c0", false)), &head));
-            seen.push(product_map::show(Some(&found(*state, "c1", true)), &head));
-            seen.push(product_map::show(
-                Some(&found(*state, "c1", false)),
-                &dirty_head,
-            ));
+            for code in ["other_commit", "changed_now", "environment_unknown"] {
+                seen.push(product_map::show(Some(&found(vec![why(code)]))));
+            }
         }
+    }
+    if !c.has_evidence {
+        // A report that says so has none either.
+        let none = Found {
+            state: ClauseState::NoEvidence,
+            misfits: Vec::new(),
+        };
+        assert_eq!(product_map::show(Some(&none)).0, seen[0].0);
     }
     let first = seen[0];
     assert!(seen.iter().all(|s| *s == first), "{seen:?}");
@@ -110,15 +112,98 @@ pub fn show_clause(c: &mut ClauseView) -> Outcome {
 
 pub fn summarize(g: &mut RuleGroup) -> Outcome {
     let holding = some_of(g.holding, g.clauses)?;
-    let violated = some_of(g.violated, g.clauses - g.holding)?;
-    let rest = u32::try_from(g.clauses)? - holding - violated;
+    let before = some_of(g.held_before, g.clauses - g.holding)?;
+    let violated = some_of(g.violated, g.clauses - g.holding - g.held_before)?;
+    let none = some_of(
+        g.no_evidence,
+        g.clauses - g.holding - g.held_before - g.violated,
+    )?;
     let counts = BTreeMap::from([
         (Shown::Holds, holding),
+        (Shown::HeldBefore, before),
         (Shown::Violated, violated),
-        (Shown::NoEvidence, rest / 2),
-        (Shown::Unproven, rest - rest / 2),
+        (Shown::NoEvidence, none),
+        (
+            Shown::Unproven,
+            u32::try_from(g.clauses)? - holding - before - violated - none,
+        ),
     ]);
     g.verdict = product_map::summarize(&counts).ok_or(Rejected)?;
+    Ok(())
+}
+
+#[derive(Debug, Clone)]
+pub struct Evidence {
+    pub same_commit: bool,
+    pub clean_then: bool,
+    pub clean_now: bool,
+    pub same_config: bool,
+    pub same_environment: bool,
+    pub intact: bool,
+    pub applies: bool,
+}
+
+/// A check really runs in a repository, which then changes as `e` says.
+pub fn judge(e: &mut Evidence) -> Outcome {
+    let dir = Dir::new("evidence");
+    let (root, state) = (dir.0.join("repo"), dir.0.join("state"));
+    std::fs::create_dir_all(root.join("products/shop")).expect("root");
+    std::fs::create_dir_all(state.join("runs")).expect("runs");
+    let tools = dir.0.join("tools");
+    std::fs::write(&tools, "1").expect("tools");
+    let configure = |command: &str| {
+        let text = format!(
+            "checks:\n  accept:\n    run: \"{command} > {{evidence_dir}}/r.json\"\n    evidence: \"{{evidence_dir}}/r.json\"\n    environment: cat {}\n",
+            tools.display()
+        );
+        cli_ux::test_support::write_project_yaml(&root, &text);
+        load_project_config(&root).expect("config").checks
+    };
+    let checks = configure("echo one");
+    git(&root, &["init", "-q"]);
+    // What is configured is not part of what was verified here.
+    std::fs::write(root.join(".gitignore"), ".popsicle\n").expect("ignore");
+    git(&root, &["add", "-A"]);
+    git(&root, &["commit", "-q", "-m", "one"]);
+    let change = root.join("left");
+    if !e.clean_then {
+        std::fs::write(&change, "x").expect("change");
+    }
+    let ctx = GateContext {
+        root: &root,
+        state_dir: &state,
+        product: "shop",
+        run_id: "R1",
+        stage: "verify",
+        base_sha: "",
+        checks: &checks,
+        machine: Some("here".into()),
+        finished: Vec::new(),
+        no_reuse: false,
+    };
+    let report = evaluate_stage_gates(&ctx, &[GateSpec::Check("accept".into())]).remove(0);
+    let record = report.record.expect("record");
+    assert_eq!(record.status, "passed", "{}", record.detail);
+    if !e.clean_then {
+        std::fs::remove_file(&change).expect("clean");
+    }
+    if !e.same_commit {
+        git(&root, &["commit", "-q", "--allow-empty", "-m", "two"]);
+    }
+    if !e.clean_now {
+        std::fs::write(&change, "x").expect("change");
+    }
+    if !e.same_config {
+        configure("echo two");
+    }
+    if !e.same_environment {
+        std::fs::write(&tools, "2").expect("tools");
+    }
+    if !e.intact {
+        let file = &record.evidence.as_ref().expect("evidence").path;
+        std::fs::write(root.join(file), "other").expect("altered");
+    }
+    e.applies = Judge::open(&root, &state).misfits("R1", &record).is_empty();
     Ok(())
 }
 
@@ -289,16 +374,25 @@ mod tests {
 
     #[test]
     fn one_clause_without_evidence_is_enough_for_unproven() {
-        for (clauses, holding, violated, verdict) in [
-            (5, 4, 0, Shown::Unproven),
-            (5, 5, 0, Shown::Holds),
-            (5, 4, 1, Shown::Violated),
-            (1, 0, 0, Shown::Unproven),
+        // clauses, holding, held before, violated, without evidence
+        for (numbers, verdict) in [
+            ((5, 4, 0, 0, 1), Shown::Unproven),
+            ((5, 4, 0, 0, 0), Shown::Unproven),
+            ((5, 3, 1, 0, 0), Shown::Unproven),
+            ((5, 5, 0, 0, 0), Shown::Holds),
+            ((5, 4, 1, 0, 0), Shown::HeldBefore),
+            ((7, 0, 7, 0, 0), Shown::HeldBefore),
+            ((5, 4, 0, 1, 0), Shown::Violated),
+            ((5, 0, 4, 1, 0), Shown::Violated),
+            ((1, 0, 0, 0, 1), Shown::NoEvidence),
         ] {
+            let (clauses, holding, held_before, violated, no_evidence) = numbers;
             let mut g = RuleGroup {
                 clauses,
                 holding,
+                held_before,
                 violated,
+                no_evidence,
                 verdict: Shown::NoEvidence,
             };
             summarize(&mut g).expect("counted");
@@ -306,21 +400,44 @@ mod tests {
         }
     }
 
+    /// Each of the conditions alone is enough, and only all of them make it
+    /// evidence of what is there now.
     #[test]
-    fn a_finding_is_current_only_on_its_own_clean_commit() {
-        for finding in [Finding::Holding, Finding::Violating, Finding::Undecided] {
-            for same_commit in [true, false] {
-                let mut c = ClauseView {
-                    has_evidence: true,
-                    found: finding,
-                    same_commit,
-                    shown: Shown::NoEvidence,
-                    marked_current: !same_commit,
-                };
-                show_clause(&mut c).expect("shown");
-                assert_eq!(c.marked_current, same_commit, "{c:?}");
-                assert_ne!(c.shown, Shown::NoEvidence, "{c:?}");
-            }
+    fn a_result_applies_only_when_nothing_differs() {
+        for broken in 0..=6 {
+            let fine = |i| i != broken;
+            let mut e = Evidence {
+                same_commit: fine(0),
+                clean_then: fine(1),
+                clean_now: fine(2),
+                same_config: fine(3),
+                same_environment: fine(4),
+                intact: fine(5),
+                applies: broken != 6,
+            };
+            judge(&mut e).expect("judged");
+            assert_eq!(e.applies, broken == 6, "{e:?}");
+        }
+    }
+
+    #[test]
+    fn a_pass_that_does_not_apply_is_not_shown_as_holding() {
+        for (found, applies, shown) in [
+            (Finding::Holding, true, Shown::Holds),
+            (Finding::Holding, false, Shown::HeldBefore),
+            (Finding::Violating, true, Shown::Violated),
+            (Finding::Violating, false, Shown::Violated),
+            (Finding::Undecided, false, Shown::Unproven),
+        ] {
+            let mut c = ClauseView {
+                has_evidence: true,
+                found,
+                applies,
+                shown: Shown::NoEvidence,
+                marked_current: !applies,
+            };
+            show_clause(&mut c).expect("shown");
+            assert_eq!((c.shown, c.marked_current), (shown, applies), "{c:?}");
         }
     }
 

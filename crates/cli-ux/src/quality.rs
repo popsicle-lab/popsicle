@@ -451,19 +451,26 @@ pub(crate) struct Recorded {
     pub dirty: bool,
     pub at: u64,
     pub file: FileClauses,
+    /// Why it says nothing about what is there now (PDR-032).
+    pub misfits: Vec<crate::reason::Reason>,
 }
 
 /// Per requirement file, the latest acceptance on HEAD or an ancestor,
 /// whatever it came to.
 pub(crate) fn recorded(root: &Path, state: &Path) -> BTreeMap<String, Recorded> {
     let mut out = BTreeMap::new();
+    let judge = crate::check_reuse::Judge::open(root, state);
     for (run_id, record) in history(root, state, |c| c.clauses.is_some())
         .into_iter()
         .take(HISTORY)
     {
+        let mut misfits = None;
         let found = clauses_at(root, state, &run_id, &record).map(|c| c.files);
         for (file, clauses) in found.unwrap_or_default() {
             out.entry(file).or_insert_with(|| Recorded {
+                misfits: misfits
+                    .get_or_insert_with(|| judge.misfits(&run_id, &record))
+                    .clone(),
                 run_id: run_id.clone(),
                 check: record.check.clone(),
                 commit: record.commit.clone().unwrap_or_default(),

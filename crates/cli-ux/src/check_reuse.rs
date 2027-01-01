@@ -38,22 +38,28 @@ pub(crate) fn enabled(name: &str, binding: &CheckBinding) -> bool {
     binding.reuse.is_some() && name != RED_CHECK
 }
 
+fn uses(binding: &CheckBinding, placeholder: &str) -> bool {
+    [
+        &binding.run,
+        &binding.evidence,
+        &binding.scope,
+        &binding.environment,
+    ]
+    .into_iter()
+    .flatten()
+    .any(|text| text.contains(placeholder))
+}
+
+/// Whether a result holds only for the base commit it was asked with.
+pub(crate) fn uses_base(binding: &CheckBinding) -> bool {
+    binding.scope.is_none() && uses(binding, "{base_sha}")
+}
+
 /// Digest of everything but the commit that decides a check's result: its
 /// configuration before interpolation, plus the placeholder values that change
 /// what it verifies. `{run_id}` and `{evidence_dir}` only say where output
 /// goes; a declared `scope` stands in for `{base_sha}`.
 pub(crate) fn fingerprint(ctx: &GateContext, name: &str, binding: &CheckBinding) -> String {
-    let uses = |placeholder: &str| {
-        [
-            &binding.run,
-            &binding.evidence,
-            &binding.scope,
-            &binding.environment,
-        ]
-        .into_iter()
-        .flatten()
-        .any(|text| text.contains(placeholder))
-    };
     let parts = serde_json::json!({
         "check": name,
         "run": binding.run,
@@ -62,8 +68,8 @@ pub(crate) fn fingerprint(ctx: &GateContext, name: &str, binding: &CheckBinding)
         "scope": binding.scope,
         "environment": binding.environment,
         "product": ctx.product,
-        "stage": uses("{stage}").then_some(ctx.stage),
-        "base_sha": (binding.scope.is_none() && uses("{base_sha}")).then_some(ctx.base_sha),
+        "stage": uses(binding, "{stage}").then_some(ctx.stage),
+        "base_sha": uses_base(binding).then_some(ctx.base_sha),
     });
     storage::remote::sha256_hex(parts.to_string().as_bytes())
 }
@@ -234,6 +240,72 @@ pub fn misfits(
         }
     }
     out
+}
+
+/// Holds results of any run against the checkout as it is now.
+pub struct Judge {
+    root: PathBuf,
+    state: PathBuf,
+    checks: BTreeMap<String, CheckBinding>,
+    machine: Option<String>,
+    /// A record does not name its product; its fingerprint fits one of these.
+    products: Vec<String>,
+    head: Head,
+    environments: Environments,
+}
+
+impl Judge {
+    pub fn open(root: &Path, state: &Path) -> Self {
+        let config = crate::project_config::load_project_config(root).unwrap_or_default();
+        let (commit, dirty) = crate::gate::head_commit(root);
+        let mut products = crate::workspace_readers::list_products(root).unwrap_or_default();
+        products.push(String::new());
+        Self {
+            root: root.to_path_buf(),
+            state: state.to_path_buf(),
+            checks: config.checks,
+            machine: crate::global_config::global_home()
+                .and_then(|home| storage::machines::check_origin(&home))
+                .ok(),
+            products,
+            head: Head { commit, dirty },
+            environments: Environments::default(),
+        }
+    }
+
+    /// The check as `record` was asked for, of this product.
+    fn context<'a>(
+        &'a self,
+        run_id: &'a str,
+        record: &'a CheckRecord,
+        product: &'a str,
+    ) -> GateContext<'a> {
+        GateContext {
+            root: &self.root,
+            state_dir: &self.state,
+            product,
+            run_id,
+            stage: &record.stage,
+            base_sha: record.base_sha.as_deref().unwrap_or_default(),
+            checks: &self.checks,
+            machine: self.machine.clone(),
+            finished: Vec::new(),
+            no_reuse: false,
+        }
+    }
+
+    /// Why `record` says nothing about what is there now; empty: it does.
+    pub fn misfits(&self, run_id: &str, record: &CheckRecord) -> Vec<Reason> {
+        let binding = self.checks.get(&record.check);
+        let product = self.products.iter().find(|p| {
+            let ctx = self.context(run_id, record, p);
+            let print = binding.map(|b| fingerprint(&ctx, &record.check, b));
+            print.is_some() && record.fingerprint == print
+        });
+        let product = product.or(self.products.first()).map_or("", String::as_str);
+        let ctx = self.context(run_id, record, product);
+        misfits(&ctx, run_id, record, &self.head, &self.environments)
+    }
 }
 
 fn unchanged(ctx: &GateContext, run_id: &str, file: &EvidenceFile) -> bool {

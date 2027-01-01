@@ -12,8 +12,32 @@ variant = "accept::map::Finding::{variant}"
 [enums.Display]
 variant = "cli_ux::product_map::Shown::{variant}"
 
+[types.Evidence]
+construct = "accept::map::Evidence { same_commit: {sameCommit}, clean_then: {cleanThen}, clean_now: {cleanNow}, same_config: {sameConfig}, same_environment: {sameEnvironment}, intact: {intact}, applies: {applies} }"
+
+[state."Evidence.sameCommit"]
+read = "{self}.same_commit"
+
+[state."Evidence.cleanThen"]
+read = "{self}.clean_then"
+
+[state."Evidence.cleanNow"]
+read = "{self}.clean_now"
+
+[state."Evidence.sameConfig"]
+read = "{self}.same_config"
+
+[state."Evidence.sameEnvironment"]
+read = "{self}.same_environment"
+
+[state."Evidence.intact"]
+read = "{self}.intact"
+
+[state."Evidence.applies"]
+read = "{self}.applies"
+
 [types.ClauseView]
-construct = "accept::map::ClauseView { has_evidence: {hasEvidence}, found: {found}, same_commit: {sameCommit}, shown: {shown}, marked_current: {markedCurrent} }"
+construct = "accept::map::ClauseView { has_evidence: {hasEvidence}, found: {found}, applies: {applies}, shown: {shown}, marked_current: {markedCurrent} }"
 
 [state."ClauseView.hasEvidence"]
 read = "{self}.has_evidence"
@@ -21,8 +45,8 @@ read = "{self}.has_evidence"
 [state."ClauseView.found"]
 read = "{self}.found"
 
-[state."ClauseView.sameCommit"]
-read = "{self}.same_commit"
+[state."ClauseView.applies"]
+read = "{self}.applies"
 
 [state."ClauseView.shown"]
 read = "{self}.shown"
@@ -31,7 +55,7 @@ read = "{self}.shown"
 read = "{self}.marked_current"
 
 [types.RuleGroup]
-construct = "accept::map::RuleGroup { clauses: {clauses}, holding: {holding}, violated: {violated}, verdict: {verdict} }"
+construct = "accept::map::RuleGroup { clauses: {clauses}, holding: {holding}, held_before: {heldBefore}, violated: {violated}, no_evidence: {noEvidence}, verdict: {verdict} }"
 
 [state."RuleGroup.clauses"]
 read = "{self}.clauses"
@@ -39,8 +63,14 @@ read = "{self}.clauses"
 [state."RuleGroup.holding"]
 read = "{self}.holding"
 
+[state."RuleGroup.heldBefore"]
+read = "{self}.held_before"
+
 [state."RuleGroup.violated"]
 read = "{self}.violated"
+
+[state."RuleGroup.noEvidence"]
+read = "{self}.no_evidence"
 
 [state."RuleGroup.verdict"]
 read = "{self}.verdict"
@@ -89,6 +119,10 @@ read = "{self}.stronger_shown"
 
 [state."ChangeList.undeterminedShown"]
 read = "{self}.undetermined_shown"
+
+[ops.JudgeEvidence]
+call = "accept::map::judge(&mut {e})"
+reject_signal = "err:accept::Rejected"
 
 [ops.ShowClause]
 call = "accept::map::show_clause(&mut {c})"

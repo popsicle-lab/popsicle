@@ -135,15 +135,18 @@ impl Traces {
 /// first, each with where it comes from.
 pub fn of_product(root: &Path, state: &Path, product: &str) -> Result<Value, WorkspaceError> {
     let prefix = format!("products/{product}/");
-    let (commit, dirty) = crate::gate::head_commit(root);
+    let judge = crate::check_reuse::Judge::open(root, state);
     let (mut searches, mut replays): (Vec<Value>, Vec<Value>) = (Vec::new(), Vec::new());
     for (run_id, record) in crate::quality::history(root, state, |c| c.traces.is_some()) {
+        let misfits = judge.misfits(&run_id, &record);
         let source = json!({
             "run_id": run_id,
             "check": record.check,
             "commit": record.commit,
             "at": storage::time::rfc3339(record.finished_at as i64),
-            "current": !dirty && !record.dirty && record.commit == commit,
+            "current": misfits.is_empty(),
+            "why": misfits.iter().map(|m| &m.text).collect::<Vec<_>>(),
+            "reasons": misfits,
         });
         for file in record.traces.iter().flat_map(|t| &t.files) {
             let path = evidence_path(root, state, &run_id, &file.path);
