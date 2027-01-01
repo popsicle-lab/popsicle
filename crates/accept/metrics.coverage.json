@@ -4,11 +4,6 @@
     "RateFirstPass/known",
     "RateFirstPass/numerator"
   ],
-  "metrics::tests::four_runs_or_other_work_or_no_version_are_not_compared": [
-    "ComparePacks/enough",
-    "ComparePacks/similar",
-    "ComparePacks/versions"
-  ],
   "metrics::tests::no_kind_of_secret_or_name_is_left": [
     "PrepareProblem/clean",
     "PrepareProblem/written"
@@ -20,5 +15,15 @@
   "metrics::tests::the_same_commit_is_unstable_and_another_is_rework": [
     "ClassifyRetry/rework",
     "ClassifyRetry/unstable"
+  ],
+  "metrics::tests::four_runs_or_other_work_or_no_fixed_content_are_not_compared": [
+    "ComparePacks/enough",
+    "ComparePacks/fixed",
+    "ComparePacks/similar"
+  ],
+  "metrics::tests::a_group_is_one_content_and_never_a_mixture": [
+    "GroupRunsByPack/apart",
+    "GroupRunsByPack/by_content",
+    "GroupRunsByPack/own_group"
   ]
 }

@@ -52,7 +52,7 @@ pub struct RunFacts {
     pub tasks: Vec<String>,
     /// Pack and version; `None`: from before runs were locked to one, or a
     /// pack that can change under its version.
-    pub pack: Option<String>,
+    pub pack: Pack,
     pub created_at: i64,
     /// When its last stage completed.
     pub completed_at: Option<i64>,
@@ -326,6 +326,50 @@ pub fn machine_time(runs: &[RunFacts], joint: &[(Vec<String>, i64)]) -> BTreeMap
 
 // ---- packs ----
 
+/// What the steps of a run came from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(tag = "source", rename_all = "snake_case")]
+pub enum Pack {
+    /// One content, which its digest names; the version is what it calls itself.
+    Fixed {
+        name: String,
+        version: String,
+        digest: String,
+    },
+    /// The repository's own, which changes from commit to commit.
+    Live { name: String },
+    /// The run began before runs were locked to a pack.
+    #[default]
+    Unrecorded,
+}
+
+impl Pack {
+    fn of(lock: crate::packs::Lock) -> Self {
+        let (name, version) = (lock.name, lock.version);
+        match lock.digest {
+            Some(digest) => Self::Fixed {
+                name,
+                version,
+                digest,
+            },
+            None => Self::Live { name },
+        }
+    }
+
+    /// As it is called in a line of text.
+    pub fn label(&self) -> String {
+        match self {
+            Self::Fixed {
+                name,
+                version,
+                digest,
+            } => format!("{name}@{version} ({})", digest.get(..12).unwrap_or(digest)),
+            Self::Live { name } => format!("{name} in this repository"),
+            Self::Unrecorded => "not recorded".into(),
+        }
+    }
+}
+
 /// What completed runs look like. Quality first.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Look {
@@ -390,8 +434,8 @@ pub fn compare(before: &[RunFacts], after: &[RunFacts]) -> Result<Difference, St
         return Err("the runs are of different kinds of work".into());
     }
     let one_version = |runs: &[RunFacts]| {
-        let packs: BTreeSet<_> = runs.iter().map(|r| r.pack.as_deref()).collect();
-        packs.len() == 1 && !packs.contains(&None)
+        let packs: BTreeSet<_> = runs.iter().map(|r| r.pack.label()).collect();
+        packs.len() == 1
     };
     if !one_version(&before) || !one_version(&after) {
         return Err("the version of some runs is not known".into());
@@ -410,6 +454,15 @@ pub fn compare(before: &[RunFacts], after: &[RunFacts]) -> Result<Difference, St
     })
 }
 
+/// `cli-ux/metrics#GroupRunsByPack`.
+fn same(a: &Pack, b: &Pack) -> bool {
+    match (a, b) {
+        (Pack::Fixed { version: a, .. }, Pack::Fixed { version: b, .. }) => a == b,
+        (Pack::Fixed { .. }, _) | (_, Pack::Fixed { .. }) => false,
+        _ => true,
+    }
+}
+
 /// Runs of each kind of work by pack version, in the order the versions came.
 pub fn packs(runs: &[RunFacts]) -> Vec<Value> {
     let escaped = escapes(runs);
@@ -421,22 +474,24 @@ pub fn packs(runs: &[RunFacts]) -> Vec<Value> {
     let mut out = Vec::new();
     for ((pipeline, issue_type), mut runs) in kinds {
         runs.sort_by_key(|r| r.created_at);
-        let mut versions: Vec<(Option<&str>, Vec<RunFacts>)> = Vec::new();
+        let mut versions: Vec<(&Pack, Vec<RunFacts>)> = Vec::new();
         for run in runs {
-            let pack = run.pack.as_deref();
-            match versions.iter_mut().find(|(p, _)| *p == pack) {
+            let pack = &run.pack;
+            match versions.iter_mut().find(|(p, _)| same(p, pack)) {
                 Some((_, list)) => list.push(run.clone()),
                 None => versions.push((pack, vec![run.clone()])),
             }
         }
-        let known: Vec<_> = versions.iter().filter(|(p, _)| p.is_some()).collect();
+        let known: Vec<_> = versions.iter().collect();
         let changes: Vec<Value> = known
             .windows(2)
             .map(|pair| {
                 let (from, to) = (pair[0], pair[1]);
                 match compare(&from.1, &to.1) {
-                    Ok(d) => json!({ "from": from.0, "to": to.0, "difference": d }),
-                    Err(why) => json!({ "from": from.0, "to": to.0, "why_not": why }),
+                    Ok(d) => json!({ "from": from.0.label(), "to": to.0.label(), "difference": d }),
+                    Err(why) => {
+                        json!({ "from": from.0.label(), "to": to.0.label(), "why_not": why })
+                    }
                 }
             })
             .collect();
@@ -449,6 +504,7 @@ pub fn packs(runs: &[RunFacts]) -> Vec<Value> {
                     .filter(|e| list.iter().any(|r| r.run_id == e.delivered_run));
                 json!({
                     "pack": pack,
+                    "label": pack.label(),
                     "runs": l.runs,
                     "first_pass": l.first_pass.json(),
                     "rework_per_run": l.rework_per_run,
@@ -568,10 +624,7 @@ fn gather(store: &LocalWorkspace) -> Result<Vec<RunFacts>, WorkspaceError> {
                 product: issue.product_id.clone(),
                 pipeline: run.pipeline_name,
                 tasks: tasks.clone(),
-                pack: lock
-                    .map(|l| l.pack)
-                    .filter(|p| p.digest.is_some())
-                    .map(|p| format!("{}@{}", p.name, p.version)),
+                pack: lock.map_or(Pack::Unrecorded, |l| Pack::of(l.pack)),
                 created_at: parse_rfc3339(&run.created_at).unwrap_or(0),
                 completed_at: store.run_completed_at(&run_id)?,
                 checks: load_evidence(ws, &run_id).checks,
@@ -724,7 +777,7 @@ pub fn text(response: &crate::CommandResponse) -> Option<String> {
                 let _ = writeln!(
                     out,
                     "  {:<24} {} run(s)  first pass {}  rework {:.2} per run  perhaps missed {}  machine {}  elapsed {}",
-                    p["pack"].as_str().unwrap_or("version not known"),
+                    s(&p["label"]),
                     p["runs"],
                     rate(&p["first_pass"]),
                     p["rework_per_run"].as_f64().unwrap_or(0.0),
@@ -987,7 +1040,11 @@ mod tests {
     fn unfinished_runs_do_not_make_up_the_number() {
         let version = |v: &str, done: bool| {
             let mut r = run(v, vec![record("a", "passed", 1, "x")]);
-            r.pack = Some(v.into());
+            r.pack = Pack::Fixed {
+                name: "p".into(),
+                version: v.into(),
+                digest: format!("{v:0>64}"),
+            };
             r.completed_at = done.then_some(9);
             r
         };
