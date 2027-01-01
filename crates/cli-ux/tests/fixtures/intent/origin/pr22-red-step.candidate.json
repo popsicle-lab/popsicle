@@ -1,0 +1,885 @@
+{
+  "kind": "intent.acceptance_report",
+  "schema_version": 2,
+  "tool": {
+    "name": "intent",
+    "version": "0.6.0",
+    "commit": "36373b4"
+  },
+  "file": "products/cli-ux/intents/metrics.intent",
+  "sources": [
+    {
+      "kind": "binding",
+      "name": "metrics",
+      "file": "crates/accept/metrics.intent.bind.toml",
+      "adapter": "rust-cargo",
+      "tests_run": 18,
+      "machine_clauses": 23,
+      "manual_items": 0
+    }
+  ],
+  "clauses": [
+    {
+      "id": "ClassifyRetry/example[0]",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_ClassifyRetry__example_0_______",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_ClassifyRetry__example_0_______",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "ClassifyRetry/frame",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_ClassifyRetry__example_0_______",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_ClassifyRetry__example_0_______",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "ClassifyRetry/rework",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_ClassifyRetry__example_0_______",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_ClassifyRetry__example_0_______",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "ClassifyRetry/unstable",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_ClassifyRetry__example_0_______",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_ClassifyRetry__example_0_______",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/compared",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_ComparePacks__example_0_____",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_ComparePacks__example_0_____",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/enough",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "violates ComparePacks/enough",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_ComparePacks__violates_ComparePacks_enough",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_ComparePacks__violates_ComparePacks_enough",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "violates ComparePacks/enough",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/example[0]",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_ComparePacks__example_0_____",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_ComparePacks__example_0_____",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/frame",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_ComparePacks__example_0_____",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_ComparePacks__example_0_____",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/similar",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "violates ComparePacks/similar",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_ComparePacks__violates_ComparePacks_similar",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_ComparePacks__violates_ComparePacks_similar",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "violates ComparePacks/similar",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/versions",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "violates ComparePacks/versions",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_ComparePacks__violates_ComparePacks_versions",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_ComparePacks__violates_ComparePacks_versions",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "violates ComparePacks/versions",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "PrepareProblem/clean",
+      "status": "blocked",
+      "reason": "not evaluated — earlier assertions failed in every scenario",
+      "gap": "blocked",
+      "failure": null,
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "blocked",
+          "failure": null,
+          "scenarios": 0,
+          "exercised": 0,
+          "reason": "not evaluated — earlier assertions failed in every scenario"
+        }
+      ]
+    },
+    {
+      "id": "PrepareProblem/example[0]",
+      "status": "failed",
+      "detail": "clause PrepareProblem/example[0] violated: expected p.written' == true",
+      "scenario": "example[0]",
+      "reason": "the operation rejected an input every require allows",
+      "gap": "violated",
+      "failure": {
+        "origin": "violation",
+        "stage": "check",
+        "test": "accept_PrepareProblem__example_0______________",
+        "message": "clause PrepareProblem/example[0] violated: expected p.written' == true",
+        "location": null
+      },
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "failure": {
+            "origin": "violation",
+            "stage": "check",
+            "test": "accept_PrepareProblem__example_0______________",
+            "message": "clause PrepareProblem/example[0] violated: expected p.written' == true",
+            "location": null
+          },
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "clause PrepareProblem/example[0] violated: expected p.written' == true",
+          "scenario": "example[0]",
+          "reason": "the operation rejected an input every require allows"
+        }
+      ]
+    },
+    {
+      "id": "PrepareProblem/frame",
+      "status": "blocked",
+      "reason": "not evaluated — earlier assertions failed in every scenario",
+      "gap": "blocked",
+      "failure": null,
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "blocked",
+          "failure": null,
+          "scenarios": 0,
+          "exercised": 0,
+          "reason": "not evaluated — earlier assertions failed in every scenario"
+        }
+      ]
+    },
+    {
+      "id": "PrepareProblem/written",
+      "status": "failed",
+      "detail": "clause PrepareProblem/written violated: (p.written' == true)",
+      "scenario": "happy",
+      "reason": "the operation rejected an input every require allows",
+      "gap": "violated",
+      "failure": {
+        "origin": "violation",
+        "stage": "check",
+        "test": "accept_PrepareProblem__happy",
+        "message": "clause PrepareProblem/written violated: (p.written' == true)",
+        "location": null
+      },
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "failure": {
+            "origin": "violation",
+            "stage": "check",
+            "test": "accept_PrepareProblem__happy",
+            "message": "clause PrepareProblem/written violated: (p.written' == true)",
+            "location": null
+          },
+          "scenarios": 2,
+          "exercised": 2,
+          "detail": "clause PrepareProblem/written violated: (p.written' == true)",
+          "scenario": "happy",
+          "reason": "the operation rejected an input every require allows"
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/denominator",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_RateFirstPass__example_0____________",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_RateFirstPass__example_0____________",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 2,
+          "exercised": 2,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/example[0]",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_RateFirstPass__example_0____________",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_RateFirstPass__example_0____________",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/frame",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_RateFirstPass__example_0____________",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_RateFirstPass__example_0____________",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 2,
+          "exercised": 2,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/known",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_RateFirstPass__example_0____________",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_RateFirstPass__example_0____________",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 2,
+          "exercised": 2,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/numerator",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_RateFirstPass__example_0____________",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_RateFirstPass__example_0____________",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 2,
+          "exercised": 2,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "TallyChecks/example[0]",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_TallyChecks__example_0_______________",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_TallyChecks__example_0_______________",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "TallyChecks/frame",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_TallyChecks__example_0_______________",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_TallyChecks__example_0_______________",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 2,
+          "exercised": 2,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "TallyChecks/hits",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_TallyChecks__example_0_______________",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_TallyChecks__example_0_______________",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 2,
+          "exercised": 2,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    },
+    {
+      "id": "TallyChecks/runs",
+      "status": "blocked",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "reason": "not checked — the test broke while calling the operation",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "call",
+        "test": "accept_TallyChecks__example_0_______________",
+        "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+        "location": "crates/accept/src/metrics.rs:67:6"
+      },
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "call",
+            "test": "accept_TallyChecks__example_0_______________",
+            "message": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+            "location": "crates/accept/src/metrics.rs:67:6"
+          },
+          "scenarios": 2,
+          "exercised": 2,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]",
+          "reason": "not checked — the test broke while calling the operation"
+        }
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "name": "知道时间花在哪、多少是白跑、质量有没有变，口径不清的不下结论",
+      "machine": {
+        "passed": 0,
+        "failed": 1,
+        "total": 13
+      },
+      "manual": {
+        "confirmed": 0,
+        "pending": 0
+      }
+    }
+  ],
+  "summary": {
+    "passed": 0,
+    "failed": 2,
+    "unexercised": 0,
+    "blocked": 21,
+    "skipped": 0,
+    "manual_pending": 0,
+    "tests_run": 18,
+    "tests_errored": 11,
+    "conditions": {
+      "clauses": 0,
+      "clauses_unexercised": 0,
+      "clauses_undetermined": 0,
+      "branches": 0,
+      "branches_exercised": 0,
+      "branches_unexercised": 0,
+      "branches_unreachable": 0,
+      "branches_contradictory": 0,
+      "branches_undetermined": 0,
+      "tests_added": 0
+    },
+    "gaps": {
+      "violated": 2,
+      "errored": 19,
+      "blocked": 2
+    },
+    "intents_without_example": []
+  },
+  "gate": {
+    "mode": "lenient",
+    "expect": "fail",
+    "verdict": "fail",
+    "unexpected_passes": [
+      "metrics:accept_RateFirstPass__boundary_RateFirstPass_counts",
+      "metrics:accept_TallyChecks__boundary_TallyChecks_counts",
+      "metrics:accept_RateFirstPass__happy",
+      "metrics:accept_TallyChecks__happy"
+    ],
+    "errored_tests": [
+      "metrics:accept_TallyChecks__example_0_______________",
+      "metrics:accept_RateFirstPass__example_0____________",
+      "metrics:accept_ClassifyRetry__example_0_______",
+      "metrics:accept_ClassifyRetry__happy",
+      "metrics:accept_ComparePacks__example_0_____",
+      "metrics:accept_ComparePacks__happy",
+      "metrics:accept_ComparePacks__violates_ComparePacks_similar",
+      "metrics:accept_ComparePacks__violates_ComparePacks_versions",
+      "metrics:accept_ComparePacks__violates_ComparePacks_enough",
+      "metrics:accept_ComparePacks__violates_ComparePacks_enough_case_2",
+      "metrics:accept_ComparePacks__boundary_ComparePacks_enough"
+    ]
+  }
+}

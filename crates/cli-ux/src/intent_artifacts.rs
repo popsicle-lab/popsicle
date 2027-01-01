@@ -68,6 +68,12 @@ pub fn tool_of(artifact: &Value) -> String {
 #[serde(rename_all = "snake_case")]
 pub enum ClauseState {
     Passed,
+    /// The operation ran, and what it did is not what is required.
+    Violated,
+    /// The test broke before it could tell: set-up, binding, call, reading.
+    Broken,
+    /// It failed, and the report does not say why (intent-lang 0.6.0 and
+    /// before), or in words popsicle does not know.
     Failed,
     Unexercised,
     Manual,
@@ -81,6 +87,8 @@ impl ClauseState {
     pub fn name(self) -> &'static str {
         match self {
             Self::Passed => "passed",
+            Self::Violated => "violated",
+            Self::Broken => "broken",
             Self::Failed => "failed",
             Self::Unexercised => "unexercised",
             Self::Manual => "manual",
@@ -149,7 +157,7 @@ impl Clauses {
             }
         }
         let rank = |s: ClauseState| match s {
-            ClauseState::Failed => 2,
+            ClauseState::Violated | ClauseState::Broken | ClauseState::Failed => 2,
             ClauseState::Passed => 1,
             _ => 0,
         };
@@ -298,7 +306,9 @@ impl Acceptance {
             })?;
             match state {
                 ClauseState::Passed => self.passed += 1,
-                ClauseState::Failed => self.failed += 1,
+                ClauseState::Violated | ClauseState::Broken | ClauseState::Failed => {
+                    self.failed += 1;
+                }
                 ClauseState::Unexercised => count(&mut self.unexercised),
                 ClauseState::Manual => self.manual += 1,
                 ClauseState::NoEvidence => count(&mut self.no_evidence),

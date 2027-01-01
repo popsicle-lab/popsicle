@@ -1,0 +1,533 @@
+{
+  "kind": "intent.acceptance_report",
+  "schema_version": 2,
+  "tool": {
+    "name": "intent",
+    "version": "0.6.0",
+    "commit": "9bc644b"
+  },
+  "file": "products/cli-ux/intents/metrics.intent",
+  "sources": [
+    {
+      "kind": "binding",
+      "name": "metrics",
+      "file": "crates/accept/metrics.intent.bind.toml",
+      "adapter": "rust-cargo",
+      "tests_run": 18,
+      "machine_clauses": 23,
+      "manual_items": 0
+    }
+  ],
+  "clauses": [
+    {
+      "id": "ClassifyRetry/example[0]",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "ClassifyRetry/frame",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 2,
+          "exercised": 2,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "ClassifyRetry/rework",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 2,
+          "exercised": 2,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "ClassifyRetry/unstable",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 2,
+          "exercised": 2,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/compared",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/enough",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "violates ComparePacks/enough",
+      "gap": "violated",
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 2,
+          "exercised": 2,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "violates ComparePacks/enough"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/example[0]",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/frame",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/similar",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "violates ComparePacks/similar",
+      "gap": "violated",
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "violates ComparePacks/similar"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/versions",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "violates ComparePacks/versions",
+      "gap": "violated",
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "violates ComparePacks/versions"
+        }
+      ]
+    },
+    {
+      "id": "PrepareProblem/clean",
+      "status": "failed",
+      "detail": "operation returned Err for a valid input",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "operation returned Err for a valid input",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "PrepareProblem/example[0]",
+      "status": "failed",
+      "detail": "operation returned Err for a valid input",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "operation returned Err for a valid input",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "PrepareProblem/frame",
+      "status": "failed",
+      "detail": "operation returned Err for a valid input",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "operation returned Err for a valid input",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "PrepareProblem/written",
+      "status": "failed",
+      "detail": "operation returned Err for a valid input",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "operation returned Err for a valid input",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/denominator",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/example[0]",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/frame",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/known",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/numerator",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "TallyChecks/example[0]",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "TallyChecks/frame",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "TallyChecks/hits",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "TallyChecks/runs",
+      "status": "failed",
+      "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "record: Error(\"missing field `detail`\", line: 0, column: 0)",
+          "scenario": "example[0]"
+        }
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "name": "知道时间花在哪、多少是白跑、质量有没有变，口径不清的不下结论",
+      "machine": {
+        "passed": 0,
+        "failed": 13,
+        "total": 13
+      },
+      "manual": {
+        "confirmed": 0,
+        "pending": 0
+      }
+    }
+  ],
+  "summary": {
+    "passed": 0,
+    "failed": 23,
+    "unexercised": 0,
+    "blocked": 0,
+    "skipped": 0,
+    "manual_pending": 0,
+    "tests_run": 18,
+    "conditions": {
+      "clauses": 0,
+      "clauses_unexercised": 0,
+      "clauses_undetermined": 0,
+      "branches": 0,
+      "branches_exercised": 0,
+      "branches_unexercised": 0,
+      "branches_unreachable": 0,
+      "branches_contradictory": 0,
+      "branches_undetermined": 0,
+      "tests_added": 0
+    },
+    "gaps": {
+      "violated": 23
+    },
+    "intents_without_example": []
+  },
+  "gate": {
+    "mode": "lenient",
+    "expect": "fail",
+    "verdict": "fail",
+    "unexpected_passes": [
+      "metrics:accept_RateFirstPass__boundary_RateFirstPass_counts",
+      "metrics:accept_RateFirstPass__happy",
+      "metrics:accept_TallyChecks__boundary_TallyChecks_counts",
+      "metrics:accept_TallyChecks__happy"
+    ]
+  }
+}

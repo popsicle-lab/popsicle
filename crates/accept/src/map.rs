@@ -66,7 +66,11 @@ pub struct ChangeList {
 fn states(finding: Finding) -> &'static [ClauseState] {
     match finding {
         Finding::Holding => &[ClauseState::Passed],
-        Finding::Violating => &[ClauseState::Failed],
+        Finding::Violating => &[
+            ClauseState::Violated,
+            ClauseState::Broken,
+            ClauseState::Failed,
+        ],
         Finding::Undecided => &[
             ClauseState::Unexercised,
             ClauseState::Manual,

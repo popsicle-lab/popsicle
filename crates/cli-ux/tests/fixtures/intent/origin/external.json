@@ -1,0 +1,257 @@
+{
+  "kind": "intent.acceptance_report",
+  "schema_version": 2,
+  "tool": {
+    "name": "intent",
+    "version": "0.6.0",
+    "commit": "95001a9"
+  },
+  "file": "origin/seats.intent",
+  "sources": [
+    {
+      "kind": "binding",
+      "name": "python",
+      "file": "origin/seats.intent.bind.toml",
+      "adapter": "python-pytest",
+      "tests_run": 7,
+      "machine_clauses": 6,
+      "manual_items": 0
+    },
+    {
+      "kind": "external",
+      "name": "by-hand",
+      "file": "origin/by-hand.json",
+      "format": "json",
+      "results": 4,
+      "untagged": 0
+    }
+  ],
+  "clauses": [
+    {
+      "id": "Reserve/counted",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 4,
+      "exercised": 4,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 3,
+          "exercised": 3
+        },
+        {
+          "source": "by-hand",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 1,
+          "exercised": 1
+        }
+      ]
+    },
+    {
+      "id": "Reserve/enough",
+      "status": "blocked",
+      "detail": "the browser did not start",
+      "scenario": "test_too_many",
+      "reason": "not checked — the test broke",
+      "gap": "errored",
+      "failure": {
+        "origin": "error",
+        "stage": "setup",
+        "test": "test_too_many",
+        "message": "the browser did not start",
+        "location": null
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 3,
+          "exercised": 3
+        },
+        {
+          "source": "by-hand",
+          "status": "blocked",
+          "gap": "errored",
+          "failure": {
+            "origin": "error",
+            "stage": "setup",
+            "test": "test_too_many",
+            "message": "the browser did not start",
+            "location": null
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "the browser did not start",
+          "scenario": "test_too_many",
+          "reason": "not checked — the test broke"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/example[0]",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 1,
+          "exercised": 1
+        }
+      ]
+    },
+    {
+      "id": "Reserve/frame",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 3,
+          "exercised": 3
+        }
+      ]
+    },
+    {
+      "id": "Reserve/open",
+      "status": "failed",
+      "detail": "a closed show was sold",
+      "scenario": "test_closed_show",
+      "gap": "violated",
+      "failure": {
+        "origin": "violation",
+        "stage": null,
+        "test": "test_closed_show",
+        "message": "a closed show was sold",
+        "location": null
+      },
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 1,
+          "exercised": 1
+        },
+        {
+          "source": "by-hand",
+          "status": "failed",
+          "gap": "violated",
+          "failure": {
+            "origin": "violation",
+            "stage": null,
+            "test": "test_closed_show",
+            "message": "a closed show was sold",
+            "location": null
+          },
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "a closed show was sold",
+          "scenario": "test_closed_show"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/taken",
+      "status": "blocked",
+      "detail": "KeyError: 'sold'",
+      "scenario": "test_last_seat",
+      "reason": "the test failed, but does not say that this clause was violated",
+      "gap": "unattributed",
+      "failure": {
+        "origin": "unknown",
+        "stage": null,
+        "test": "test_last_seat",
+        "message": "KeyError: 'sold'",
+        "location": null
+      },
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 3,
+          "exercised": 3
+        },
+        {
+          "source": "by-hand",
+          "status": "blocked",
+          "gap": "unattributed",
+          "failure": {
+            "origin": "unknown",
+            "stage": null,
+            "test": "test_last_seat",
+            "message": "KeyError: 'sold'",
+            "location": null
+          },
+          "scenarios": 0,
+          "exercised": 0,
+          "detail": "KeyError: 'sold'",
+          "scenario": "test_last_seat",
+          "reason": "the test failed, but does not say that this clause was violated"
+        }
+      ]
+    }
+  ],
+  "goals": [],
+  "summary": {
+    "passed": 3,
+    "failed": 1,
+    "unexercised": 0,
+    "blocked": 2,
+    "skipped": 0,
+    "manual_pending": 0,
+    "tests_run": 7,
+    "tests_errored": 0,
+    "conditions": {
+      "clauses": 0,
+      "clauses_unexercised": 0,
+      "clauses_undetermined": 0,
+      "branches": 0,
+      "branches_exercised": 0,
+      "branches_unexercised": 0,
+      "branches_unreachable": 0,
+      "branches_contradictory": 0,
+      "branches_undetermined": 0,
+      "tests_added": 0
+    },
+    "gaps": {
+      "violated": 1,
+      "errored": 1,
+      "unattributed": 1
+    },
+    "intents_without_example": []
+  },
+  "gate": {
+    "mode": "strict",
+    "expect": "pass",
+    "verdict": "fail"
+  }
+}

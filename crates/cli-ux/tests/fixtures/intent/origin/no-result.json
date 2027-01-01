@@ -1,0 +1,21 @@
+{
+  "kind": "intent.error",
+  "schema_version": 1,
+  "tool": {
+    "name": "intent",
+    "version": "0.6.0",
+    "commit": "95001a9"
+  },
+  "file": "origin/seats.intent",
+  "diagnostics": [
+    {
+      "level": "error",
+      "code": "ACCEPT",
+      "message": "pytest failed before running tests (exit 2):\n\n==================================== ERRORS ====================================\n_____________________ ERROR collecting test_acceptance.py ______________________\nImportError while importing test module '/tmp/scratch/python/test_acceptance.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n/opt/homebrew/Cellar/python@3.11/3.11.6_1/Frameworks/Python.framework/Versions/3.11/lib/python3.11/importlib/__init__.py:126: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntest_acceptance.py:9: in <module>\n    import seats_demo\n../../origin/seats_demo.py:1: in <module>\n    raise ImportError(\"no driver\")\nE   ImportError: no driver\n=========================== short test summary info ============================\nERROR test_acceptance.py\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n1 error in 0.07s\n\n",
+      "file": "origin/seats.intent",
+      "line": 1,
+      "col": 1,
+      "notes": []
+    }
+  ]
+}

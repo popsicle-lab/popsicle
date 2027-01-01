@@ -1,0 +1,494 @@
+{
+  "kind": "intent.acceptance_report",
+  "schema_version": 2,
+  "tool": {
+    "name": "intent",
+    "version": "0.6.0",
+    "commit": "9bc644b"
+  },
+  "file": "products/cli-ux/intents/metrics.intent",
+  "sources": [
+    {
+      "kind": "binding",
+      "name": "metrics",
+      "file": "crates/accept/metrics.intent.bind.toml",
+      "adapter": "rust-cargo",
+      "tests_run": 18,
+      "machine_clauses": 23,
+      "manual_items": 0
+    }
+  ],
+  "clauses": [
+    {
+      "id": "ClassifyRetry/example[0]",
+      "status": "failed",
+      "detail": "clause ClassifyRetry/example[0] violated: expected r.rework' == true",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "clause ClassifyRetry/example[0] violated: expected r.rework' == true",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "ClassifyRetry/frame",
+      "status": "blocked",
+      "reason": "not evaluated — earlier assertions failed in every scenario",
+      "gap": "blocked",
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "blocked",
+          "scenarios": 0,
+          "exercised": 0,
+          "reason": "not evaluated — earlier assertions failed in every scenario"
+        }
+      ]
+    },
+    {
+      "id": "ClassifyRetry/rework",
+      "status": "blocked",
+      "reason": "not evaluated — earlier assertions failed in every scenario",
+      "gap": "blocked",
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "blocked",
+          "gap": "blocked",
+          "scenarios": 0,
+          "exercised": 0,
+          "reason": "not evaluated — earlier assertions failed in every scenario"
+        }
+      ]
+    },
+    {
+      "id": "ClassifyRetry/unstable",
+      "status": "failed",
+      "detail": "clause ClassifyRetry/unstable violated: (r.unstable' == ((r.clean && r.sameCommit)))",
+      "scenario": "happy",
+      "gap": "violated",
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "clause ClassifyRetry/unstable violated: (r.unstable' == ((r.clean && r.sameCommit)))",
+          "scenario": "happy"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/compared",
+      "status": "failed",
+      "detail": "operation returned Err for a valid input",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "operation returned Err for a valid input",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/enough",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 2,
+          "exercised": 2
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/example[0]",
+      "status": "failed",
+      "detail": "operation returned Err for a valid input",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "operation returned Err for a valid input",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/frame",
+      "status": "failed",
+      "detail": "operation returned Err for a valid input",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "operation returned Err for a valid input",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/similar",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 1,
+          "exercised": 1
+        }
+      ]
+    },
+    {
+      "id": "ComparePacks/versions",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 1,
+          "exercised": 1
+        }
+      ]
+    },
+    {
+      "id": "PrepareProblem/clean",
+      "status": "failed",
+      "detail": "operation returned Err for a valid input",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "operation returned Err for a valid input",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "PrepareProblem/example[0]",
+      "status": "failed",
+      "detail": "operation returned Err for a valid input",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "operation returned Err for a valid input",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "PrepareProblem/frame",
+      "status": "failed",
+      "detail": "operation returned Err for a valid input",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "operation returned Err for a valid input",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "PrepareProblem/written",
+      "status": "failed",
+      "detail": "operation returned Err for a valid input",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 3,
+          "exercised": 3,
+          "detail": "operation returned Err for a valid input",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/denominator",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 2,
+          "exercised": 2
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/example[0]",
+      "status": "failed",
+      "detail": "clause RateFirstPass/example[0] violated: expected f.known' == true",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "clause RateFirstPass/example[0] violated: expected f.known' == true",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/frame",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 2,
+          "exercised": 2
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/known",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 2,
+          "exercised": 2
+        }
+      ]
+    },
+    {
+      "id": "RateFirstPass/numerator",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 2,
+          "exercised": 2
+        }
+      ]
+    },
+    {
+      "id": "TallyChecks/example[0]",
+      "status": "failed",
+      "detail": "clause TallyChecks/example[0] violated: expected t.countedRuns' == 3",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "failed",
+          "gap": "violated",
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "clause TallyChecks/example[0] violated: expected t.countedRuns' == 3",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "TallyChecks/frame",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 2,
+          "exercised": 2
+        }
+      ]
+    },
+    {
+      "id": "TallyChecks/hits",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 2,
+          "exercised": 2
+        }
+      ]
+    },
+    {
+      "id": "TallyChecks/runs",
+      "status": "passed",
+      "gap": null,
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "metrics",
+          "status": "passed",
+          "gap": null,
+          "scenarios": 2,
+          "exercised": 2
+        }
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "name": "知道时间花在哪、多少是白跑、质量有没有变，口径不清的不下结论",
+      "machine": {
+        "passed": 8,
+        "failed": 4,
+        "total": 13
+      },
+      "manual": {
+        "confirmed": 0,
+        "pending": 0
+      }
+    }
+  ],
+  "summary": {
+    "passed": 10,
+    "failed": 11,
+    "unexercised": 0,
+    "blocked": 2,
+    "skipped": 0,
+    "manual_pending": 0,
+    "tests_run": 18,
+    "conditions": {
+      "clauses": 0,
+      "clauses_unexercised": 0,
+      "clauses_undetermined": 0,
+      "branches": 0,
+      "branches_exercised": 0,
+      "branches_unexercised": 0,
+      "branches_unreachable": 0,
+      "branches_contradictory": 0,
+      "branches_undetermined": 0,
+      "tests_added": 0
+    },
+    "gaps": {
+      "violated": 11,
+      "blocked": 2
+    },
+    "intents_without_example": []
+  },
+  "gate": {
+    "mode": "lenient",
+    "expect": "fail",
+    "verdict": "fail",
+    "unexpected_passes": [
+      "metrics:accept_ComparePacks__violates_ComparePacks_enough",
+      "metrics:accept_ComparePacks__violates_ComparePacks_similar",
+      "metrics:accept_ComparePacks__violates_ComparePacks_versions",
+      "metrics:accept_ComparePacks__violates_ComparePacks_enough_case_2",
+      "metrics:accept_RateFirstPass__boundary_RateFirstPass_counts",
+      "metrics:accept_RateFirstPass__happy",
+      "metrics:accept_TallyChecks__boundary_TallyChecks_counts",
+      "metrics:accept_TallyChecks__happy"
+    ]
+  }
+}

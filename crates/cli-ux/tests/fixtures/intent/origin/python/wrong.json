@@ -1,0 +1,200 @@
+{
+  "kind": "intent.acceptance_report",
+  "schema_version": 2,
+  "tool": {
+    "name": "intent",
+    "version": "0.6.0",
+    "commit": "95001a9"
+  },
+  "file": "origin/seats.intent",
+  "sources": [
+    {
+      "kind": "binding",
+      "name": "python",
+      "file": "origin/seats.intent.bind.toml",
+      "adapter": "python-pytest",
+      "tests_run": 7,
+      "machine_clauses": 6,
+      "manual_items": 0
+    }
+  ],
+  "clauses": [
+    {
+      "id": "Reserve/counted",
+      "status": "blocked",
+      "reason": "not evaluated — earlier assertions failed in every scenario",
+      "gap": "blocked",
+      "failure": null,
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "python",
+          "status": "blocked",
+          "gap": "blocked",
+          "failure": null,
+          "scenarios": 0,
+          "exercised": 0,
+          "reason": "not evaluated — earlier assertions failed in every scenario"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/enough",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 3,
+      "exercised": 3,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 3,
+          "exercised": 3
+        }
+      ]
+    },
+    {
+      "id": "Reserve/example[0]",
+      "status": "failed",
+      "detail": "clause Reserve/example[0] violated: expected s.free' == 7",
+      "scenario": "example[0]",
+      "gap": "violated",
+      "failure": {
+        "origin": "violation",
+        "stage": "check",
+        "test": "test_Reserve__example_0______",
+        "message": "clause Reserve/example[0] violated: expected s.free' == 7",
+        "location": null
+      },
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "python",
+          "status": "failed",
+          "gap": "violated",
+          "failure": {
+            "origin": "violation",
+            "stage": "check",
+            "test": "test_Reserve__example_0______",
+            "message": "clause Reserve/example[0] violated: expected s.free' == 7",
+            "location": null
+          },
+          "scenarios": 1,
+          "exercised": 1,
+          "detail": "clause Reserve/example[0] violated: expected s.free' == 7",
+          "scenario": "example[0]"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/frame",
+      "status": "blocked",
+      "reason": "not evaluated — earlier assertions failed in every scenario",
+      "gap": "blocked",
+      "failure": null,
+      "scenarios": 0,
+      "exercised": 0,
+      "sources": [
+        {
+          "source": "python",
+          "status": "blocked",
+          "gap": "blocked",
+          "failure": null,
+          "scenarios": 0,
+          "exercised": 0,
+          "reason": "not evaluated — earlier assertions failed in every scenario"
+        }
+      ]
+    },
+    {
+      "id": "Reserve/open",
+      "status": "passed",
+      "gap": null,
+      "failure": null,
+      "scenarios": 1,
+      "exercised": 1,
+      "sources": [
+        {
+          "source": "python",
+          "status": "passed",
+          "gap": null,
+          "failure": null,
+          "scenarios": 1,
+          "exercised": 1
+        }
+      ]
+    },
+    {
+      "id": "Reserve/taken",
+      "status": "failed",
+      "detail": "clause Reserve/taken violated: (s.free' == (s.free - n))",
+      "scenario": "happy",
+      "gap": "violated",
+      "failure": {
+        "origin": "violation",
+        "stage": "check",
+        "test": "test_Reserve__happy",
+        "message": "clause Reserve/taken violated: (s.free' == (s.free - n))",
+        "location": null
+      },
+      "scenarios": 2,
+      "exercised": 2,
+      "sources": [
+        {
+          "source": "python",
+          "status": "failed",
+          "gap": "violated",
+          "failure": {
+            "origin": "violation",
+            "stage": "check",
+            "test": "test_Reserve__happy",
+            "message": "clause Reserve/taken violated: (s.free' == (s.free - n))",
+            "location": null
+          },
+          "scenarios": 2,
+          "exercised": 2,
+          "detail": "clause Reserve/taken violated: (s.free' == (s.free - n))",
+          "scenario": "happy"
+        }
+      ]
+    }
+  ],
+  "goals": [],
+  "summary": {
+    "passed": 2,
+    "failed": 2,
+    "unexercised": 0,
+    "blocked": 2,
+    "skipped": 0,
+    "manual_pending": 0,
+    "tests_run": 7,
+    "tests_errored": 0,
+    "conditions": {
+      "clauses": 0,
+      "clauses_unexercised": 0,
+      "clauses_undetermined": 0,
+      "branches": 0,
+      "branches_exercised": 0,
+      "branches_unexercised": 0,
+      "branches_unreachable": 0,
+      "branches_contradictory": 0,
+      "branches_undetermined": 0,
+      "tests_added": 0
+    },
+    "gaps": {
+      "violated": 2,
+      "blocked": 2
+    },
+    "intents_without_example": []
+  },
+  "gate": {
+    "mode": "strict",
+    "expect": "pass",
+    "verdict": "fail"
+  }
+}
