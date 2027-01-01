@@ -453,6 +453,29 @@ mod tests {
         assert!(start(&mut waiting_for(2, 2)).is_ok());
     }
 
+    /// Joining changes the topic's members and nothing of the issue: whoever
+    /// looks at it still sees all of it.
+    #[test]
+    fn an_issue_that_joined_is_still_shown_as_itself() {
+        let mut w = World::new();
+        let key = w.issue();
+        let id = w.topic(&[]).expect("topic");
+        let show = |w: &World| {
+            let root = w.root.display().to_string();
+            let mut domain =
+                cli_ux::workspace::WorkspaceDomain::open_with(Some(&root)).expect("open");
+            let command = cli_ux::parse_args(["issue", "show", &key]).expect("command");
+            cli_ux::run_command(&mut domain, command).expect("show")
+        };
+        let before = show(&w);
+        topics::add(&mut w.store, &id, &key, false).expect("add");
+        let mut after = show(&w);
+        // Not printed as if it were the topic.
+        assert_eq!(cli_ux::topic_cli::text(&after), None);
+        assert!(after.fields.remove("topic").is_some());
+        assert_eq!(after.fields, before.fields);
+    }
+
     #[test]
     fn an_issue_is_not_offered_while_a_dependency_is_open() {
         for (dependencies, satisfied) in [(1, 0), (2, 1), (3, 0)] {

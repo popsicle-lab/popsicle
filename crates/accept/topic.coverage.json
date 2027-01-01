@@ -7,5 +7,8 @@
   ],
   "topic::tests::a_topic_is_not_verified_while_a_member_is_not_ready": [
     "VerifyTopic/complete"
+  ],
+  "topic::tests::an_issue_that_joined_is_still_shown_as_itself": [
+    "JoinTopic/frame"
   ]
 }
