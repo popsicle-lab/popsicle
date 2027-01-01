@@ -804,6 +804,45 @@ fn machine_names(registry: &Registry) -> Result<BTreeMap<String, String>, Worksp
         .collect())
 }
 
+/// What `queue list` shows.
+pub struct Listing {
+    pub jobs: Vec<Job>,
+    /// Finished jobs it does not show.
+    pub more: usize,
+}
+
+/// `cli-ux/queue#ListJobs`: every open job, then the latest `limit` finished ones.
+pub fn listing(registry: &Registry, limit: usize) -> Result<Listing, WorkspaceError> {
+    let mut jobs = registry.open_jobs()?;
+    jobs.extend(registry.finished_jobs(limit)?);
+    Ok(Listing { jobs, more: 0 })
+}
+
+/// The end of what an attempt wrote.
+#[derive(Debug, Clone)]
+pub struct LogPart {
+    pub attempt: i64,
+    pub path: String,
+    pub text: String,
+    /// Bytes of the whole log, and of `text` in it.
+    pub size: u64,
+    pub given: u64,
+    /// There is more before `text`.
+    pub cut: bool,
+}
+
+/// `cli-ux/queue#ReadLog`: the last `limit` bytes an attempt wrote, of the
+/// latest attempt unless one is named.
+pub fn read_log(
+    _registry: &Registry,
+    _home: &Path,
+    job: &str,
+    _attempt: Option<i64>,
+    _limit: u64,
+) -> Result<LogPart, WorkspaceError> {
+    Err(WorkspaceError::NotFound(format!("log of {job}")))
+}
+
 fn show(registry: &Registry, id: &str) -> Result<CommandResponse, WorkspaceError> {
     let job = registry.job(id)?;
     let value = job_json(&job, &waits_of(registry, id)?, &machine_names(registry)?);

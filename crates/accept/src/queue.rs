@@ -333,3 +333,148 @@ pub fn prove(p: &mut Proof) -> Outcome {
         _ => Err(Rejected),
     }
 }
+
+#[derive(Debug, Clone)]
+pub struct JobList {
+    pub open: i64,
+    pub finished: i64,
+    pub asked: i64,
+    pub listed: i64,
+    pub more: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct LogRead {
+    pub known: bool,
+    pub written: bool,
+    pub size: i64,
+    pub limit: i64,
+    pub given: i64,
+    pub cut: bool,
+}
+
+pub fn list(l: &mut JobList) -> Outcome {
+    let (open, finished) = (u32::try_from(l.open)?, u32::try_from(l.finished)?);
+    let asked = usize::try_from(l.asked)?;
+    let mut w = World::empty();
+    // Some have ended, each at a time of its own; the rest wait.
+    for i in 0..finished + open {
+        let id = format!("J{i}");
+        // A later commit of the same run would cancel the one before.
+        let work = Work {
+            run_id: format!("R{i}"),
+            ..work("c1", "f1", 1)
+        };
+        w.registry.submit(&work, &id, w.now)?;
+        if i < finished {
+            w.registry.request_cancel(&id, w.now + i64::from(i))?;
+        }
+    }
+    let listing = cli_ux::queue::listing(&w.registry, asked)?;
+    let shown: Vec<&str> = listing.jobs.iter().map(|j| j.id.as_str()).collect();
+    let waiting = (finished..finished + open).all(|i| shown.contains(&format!("J{i}").as_str()));
+    assert!(waiting, "an open job is missing: {shown:?}");
+    // The latest of the finished ones, not any.
+    let latest = (0..finished).rev().take(asked);
+    let latest: Vec<String> = latest.map(|i| format!("J{i}")).collect();
+    assert_eq!(shown[open as usize..], latest[..]);
+    l.listed = shown.len() as i64;
+    l.more = listing.more as i64;
+    Ok(())
+}
+
+pub fn read_log(r: &mut LogRead) -> Outcome {
+    let (size, limit) = (u64::try_from(r.size)?, u64::try_from(r.limit)?);
+    if limit == 0 {
+        return Err(Rejected);
+    }
+    let mut w = World::empty();
+    let home = w._home.0.clone();
+    w.registry.submit(&work("c1", "f1", 1), JOB, w.now)?;
+    w.begin("T1");
+    if r.written {
+        let dir = home.join("workspaces/W1/artifacts/R1");
+        std::fs::create_dir_all(&dir)?;
+        let log = dir.join("accept.log");
+        let lines = b"0123456789".iter().cycle().take(size as usize);
+        std::fs::write(&log, lines.copied().collect::<Vec<u8>>())?;
+        let record = serde_json::json!({
+            "stage": "verify", "check": "accept", "status": "failed", "detail": "",
+            "started_at": 0, "finished_at": 0, "log": log.display().to_string(),
+        });
+        w.registry
+            .finish_attempt("T1", Ending::Failed, "", Some(&record.to_string()), w.now)?;
+    }
+    let attempt = if r.known { None } else { Some(7) };
+    let part = cli_ux::queue::read_log(&w.registry, &home, JOB, attempt, limit)?;
+    assert_eq!(part.text.len() as u64, part.given);
+    // It is the end of the log that is given.
+    if size > 0 {
+        let last = char::from(b"0123456789"[((size - 1) % 10) as usize]);
+        assert!(part.text.ends_with(last), "{part:?}");
+    }
+    r.given = part.given as i64;
+    r.cut = part.cut;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_says_how_many_finished_jobs_it_leaves_out() {
+        for (open, finished, asked, listed, more) in [
+            (3, 28, 10, 13, 18),
+            (0, 2, 10, 2, 0),
+            (2, 5, 0, 2, 5),
+            (1, 4, 4, 5, 0),
+        ] {
+            let mut l = JobList {
+                open,
+                finished,
+                asked,
+                listed: 0,
+                more: 7,
+            };
+            list(&mut l).expect("listed");
+            assert_eq!((l.listed, l.more), (listed, more), "{l:?}");
+        }
+    }
+
+    #[test]
+    fn a_log_is_given_from_its_end() {
+        for (size, limit, given, cut) in [
+            (500, 200, 200, true),
+            (80, 200, 80, false),
+            (200, 200, 200, false),
+            (0, 5, 0, false),
+        ] {
+            let mut r = LogRead {
+                known: true,
+                written: true,
+                size,
+                limit,
+                given: 0,
+                cut: !cut,
+            };
+            read_log(&mut r).expect("read");
+            assert_eq!((r.given, r.cut), (given, cut), "{r:?}");
+        }
+    }
+
+    #[test]
+    fn only_a_log_the_queue_wrote_itself_can_be_read() {
+        let mut r = LogRead {
+            known: false,
+            written: true,
+            size: 5,
+            limit: 5,
+            given: 0,
+            cut: false,
+        };
+        assert!(read_log(&mut r).is_err());
+        (r.known, r.written) = (true, false);
+        assert!(read_log(&mut r).is_err());
+    }
+}
