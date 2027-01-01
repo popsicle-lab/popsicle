@@ -41,14 +41,11 @@ cli-ux (bin: popsicle)
 | `crates/storage/src/sqlite.rs` | 行级读写：`StateRead` 读、`write()` 内 `BEGIN IMMEDIATE` 写、`next_counter` 原子计数；`issue_tasks` 表 | cutover-done（ADR-022/023/033）|
 | `crates/cli-ux/tests/concurrency.rs` | 多进程并发 `issue create` / `doc create` / `issue start`（CollabI1、CollabI8） | cutover-done（ADR-033）|
 | `intent-coder/skills/issue-author/` | 独立 Issue 创建 + task 语义关联 | cutover-done（ADR-023）|
-| `ui/src/components/ProductHealthPanel.tsx` | Products 健康仪表盘 | cutover-done（ADR-022）|
 | `ui/src/components/MarkdownWithMermaid.tsx` | task 正文 mermaid | cutover-done（ADR-022）|
-| `ui/src/lib/issueGroup.ts` | Issue 分组 | cutover-done（ADR-022）|
 | `intent-coder/guides/retro-doc-checklist.md` | retro 文档闭环指南 | cutover-done（ADR-022）|
 | `products/cli-ux/decisions/adr/ADR-022-roadmap-workflow-enhancements.md` | Roadmap P1–P6 cutover | Accepted |
 | `products/cli-ux/decisions/adr/ADR-023-issue-task-linking.md` | issue_tasks + issue-author | Accepted |
 | `crates/cli-ux/src/workflow_catalog.rs` | Pipeline/Skill catalog 读模型 | cutover-done（ADR-027）|
-| `ui/src/pages/WorkflowsView.tsx` | 工作流帮助中心 | cutover-done（ADR-027）|
 | `products/cli-ux/decisions/adr/ADR-027-workflow-help-center-ui.md` | 工作流帮助 UI cutover | Accepted |
 | `crates/cli-ux/src/intent_coder_resolve.rs` | 给定技能包时流水线取自包、项目覆盖还是项目自有 | implemented（ADR-028、PDR-021）|
 | `crates/cli-ux/src/intent_coder_bundle.rs` | 编译期嵌入的 intent-coder | implemented（ADR-017、PDR-021）|
@@ -61,7 +58,7 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/spec_changes.rs` | `popsicle product changes`：两个提交之间的规格变更，Markdown 与 `intent.impact` 工件 | implemented（PDR-018）|
 | `crates/storage/src/resources.rs` | 机器能力与名额、执行器、资源池；`reserve` 在一个事务里判断并占用，`denials` 给出全部原因 | implemented（PDR-019）|
 | `crates/storage/src/queue.rs` | 后台检查的任务与尝试（登记库格式 3）；`plan` 决定谁先跑、谁等、为什么 | implemented（PDR-020）|
-| `crates/cli-ux/src/queue.rs` · `process.rs` | 提交、调度进程、执行进程、专用检出、对账；`popsicle queue …` 与 `/v1/queue` | implemented（PDR-020）|
+| `crates/cli-ux/src/queue.rs` · `process.rs` | 提交、调度进程、执行进程、专用检出、对账、清单与日志；`popsicle queue …` 与 `/v1/queue` | implemented（PDR-020、PDR-031）|
 | `crates/cli-ux/src/packs.rs` | 技能包仓库 `$POPSICLE_HOME/packs/`：安装、选择、run 锁、内容核对、团队同步、按节读取 | implemented（PDR-021）|
 | `crates/cli-ux/src/work_order.rs` | `pipeline next` 的文字形式；列表的逐行输出 | implemented（PDR-021）|
 | `crates/cli-ux/src/quality.rs` | 按子句判红、判绿、与祖先提交上的结果对比覆盖 | implemented（PDR-022）|
@@ -73,8 +70,14 @@ cli-ux (bin: popsicle)
 | `crates/storage/src/topics.rs` | 议题、成员与 issue 先后的行类型；表在 `sqlite.rs`，操作在 `ops.rs` | implemented（PDR-030）|
 | `crates/cli-ux/src/product_map.rs` | 产品地图：`intent symbols` 与验收记录合成能力、承诺、规则、子句证据与生命周期 | implemented（PDR-024）|
 | `crates/cli-ux/src/spec_changes.rs` `groups` | 规格变更按影响分组，文字与网页共用 | implemented（PDR-024）|
-| `ui/src/pages/{ProductExplorerView,ProductMapView,LifecycleView,SpecChangesView}.tsx` | 产品卡片与表格、承诺与证据、状态、规格变更 | implemented（PDR-024）|
-| `ui/src/pages/{Topics,Machines,Packs}.tsx` | 议题与下一步、机器与队列、技能包 | implemented（PDR-024）|
+| `ui/src/pages/specs/` | 规格：产品表与搜索、目录与证据、决策记录、任务、源码、状态、推演、规格变更 | implemented（PDR-024、PDR-026、PDR-031）|
+| `ui/src/pages/{Topics,Packs}.tsx` | 议题与下一步、技能包 | implemented（PDR-024）|
+| `ui/src/pages/machines/` | 机器表与队列表，侧栏看详情、操作与日志 | implemented（PDR-031）|
+| `ui/src/pages/{Home,Runs}.tsx` · `ui/src/pages/issues/` | 首页总览、Runs 阶段进度、Issues 分组列表与看板 | implemented（PDR-031）|
+| `crates/cli-ux/src/board.rs` | 每个 issue 在看板上的列与它在等谁；依据待办、议题与先后 | implemented（PDR-031）|
+| `crates/cli-ux/src/specs.rs` | 跨产品搜索规格；来源编号对应的决策记录 | implemented（PDR-031）|
+| `ui/src/components/ui/` · `ui/src/index.css` · `ui/DESIGN.md` | shadcn/ui（Base UI）组件源码、设计变量（浅色与深色）、界面规范 | implemented（ADR-047）|
+| `ui/eslint.config.js` · `ui/scripts/check-contrast.mjs` | `npm run lint`：代码规则与文字对比度 | implemented（ADR-047）|
 | `crates/cli-ux/src/github.rs` | 经 `gh` 访问 GitHub 的最小接口 `Host`；不保存凭据 | implemented（PDR-025）|
 | `crates/cli-ux/src/external.rs` | `check run` 的结果清单、外部结果的核对与留存、委托 | implemented（PDR-025）|
 | `crates/cli-ux/src/mainline.rs` | 默认分支各项检查的健康与归因、PR 的合并建议 | implemented（PDR-025）|
@@ -85,7 +88,7 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/wrapup.rs` | `popsicle wrapup`：收尾核对与独立复查 | implemented（PDR-026）|
 | `crates/cli-ux/src/traces.rs` | 推演与回放工件：判定、按产品汇总，不并入子句证据 | implemented（PDR-026）|
 | `crates/cli-ux/src/coordination_cli.rs` | `decision`、`events`、`wrapup` 命令 | implemented（PDR-026）|
-| `ui/src/pages/{Decisions,TracesView}.tsx` | 决定；推演与回放 | implemented（PDR-026）|
+| `ui/src/pages/Decisions.tsx` | 决定 | implemented（PDR-026）|
 | `crates/cli-ux/src/metrics.rs` | 度量：执行、排队、首次通过、返工与不稳定、重复、沿用、分摊时间、技能包对照 | implemented（PDR-027）|
 | `crates/cli-ux/src/problem.rs` | 问题材料的脱敏与写出；不发送 | implemented（PDR-027）|
 | `crates/cli-ux/src/metrics_cli.rs` | `metrics`、`problem` 命令 | implemented（PDR-027）|

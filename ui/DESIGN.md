@@ -7,7 +7,7 @@ For people and agents who change `ui/`. What a page shows is decided in `product
 - Components are shadcn/ui on Base UI, copied into `src/components/ui/`. They are ours: change them there.
 - Add one with `npx shadcn@4.24.1 add <name>` in `ui/`, read what it wrote, and delete what nobody uses.
 - Composition follows Base UI: `render={<Button />}`, not `asChild`.
-- Before writing something new, look for it: `DataTable` (sortable, opens a row), `Segmented` (one of a few views), `StatusBadge` / `StatusDot`, `VerdictBadge` / `CountsBar`, `StageBar`, `Loading`, `CopyCommand`, `MarkdownWithMermaid`.
+- Before writing something new, look for it: `DataTable` (sortable, opens a row), `Segmented` (one of a few views), `StatusBadge` / `StatusDot`, `VerdictBadge` / `CountsBar`, `VerdictIcon` (the same in a list), `StageBar`, `Meter`, `Facts` (a few numbers above a page), `Reader` with `Toc` (long texts), `SearchHits`, `Loading`, `CopyCommand`, `MarkdownWithMermaid`.
 - Plain `<select>` needs go to `NativeSelect`: one value of a list needs no more.
 - Layout classes that are not components (`.page`, `.card`, `.empty`, `.error-box`, …) are in `@layer components` of `src/index.css`. CSS outside of a layer beats every utility; do not add any.
 
@@ -23,6 +23,7 @@ Use the tokens, never a raw colour. Each has a light and a dark value; do not wr
 | `success` | holds, passed, done |
 | `warning` | needs a look: unproven, paused, environment, out of date |
 | `destructive` | violated, failed, refused |
+| `success-fill`, `warning-fill` | bars only; too light for text |
 | `violet` | a kind that is no state (ideas, keywords in code) |
 
 Colour never says something alone: a word or an icon says it, too. A page that is fine is mostly grey, so that what is wrong stands out.
