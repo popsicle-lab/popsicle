@@ -4,6 +4,7 @@ import type { Page } from "../app/router";
 import { useLoad } from "../hooks/useLoad";
 import { DataTable } from "../components/DataTable";
 import { Segmented } from "../components/Segmented";
+import { reasonText, type Reason } from "../lib/reason";
 import { useT } from "../i18n/t";
 
 interface Rate {
@@ -39,7 +40,9 @@ interface MetricsView {
 }
 
 interface Version {
-  pack: string | null;
+  /** One content, the repository's own, or a run from before it was recorded. */
+  pack: { source: "fixed"; name: string; version: string; digest: string } | { source: "live"; name: string } | { source: "unrecorded" };
+  label: string;
   runs: number;
   first_pass: Rate;
   rework_per_run: number;
@@ -57,7 +60,7 @@ interface Difference {
 
 interface PackMetrics {
   enough_runs: number;
-  kinds: { pipeline: string; issue_type: string; versions: Version[]; changes: { from: string; to: string; difference?: Difference; why_not?: string }[] }[];
+  kinds: { pipeline: string; issue_type: string; versions: Version[]; changes: { from: string; to: string; difference?: Difference; why_not?: string; reason?: Reason }[] }[];
 }
 
 function duration(secs: number): string {
@@ -219,11 +222,11 @@ export function Metrics({ navigate }: { navigate: (p: Page) => void }) {
         </div>
       )}
       <section className="space-y-2">
-        <h2 className="text-lg font-semibold">{t("技能包版本对照", "Pack versions")}</h2>
+        <h2 className="text-lg font-semibold">{t("技能包内容对照", "Packs by content")}</h2>
         <p className="text-sm text-muted-foreground">
           {t(
-            `只比同一条流水线、同一类 issue，两边都要有 ${packs.data?.pack_metrics.enough_runs ?? 5} 个完成的 run。任务难度不同，差值不一定来自版本。`,
-            `Only runs of the same pipeline and issue type, ${packs.data?.pack_metrics.enough_runs ?? 5} completed on each side. The work differs, so a difference need not come from the version.`
+            `只比同一条流水线、同一类 issue，两边各是一份固定内容，各有至少 ${packs.data?.pack_metrics.enough_runs ?? 5} 个完成的 run。版本号相同而内容不同的分开算。任务难度不同，差值不一定来自版本。`,
+            `Only runs of the same pipeline and issue type, each side one fixed content with at least ${packs.data?.pack_metrics.enough_runs ?? 5} completed. Two contents under one version are two. The work differs, so a difference need not come from the version.`
           )}
         </p>
         {packs.error && <div className="error-box">{packs.error}</div>}
@@ -236,8 +239,25 @@ export function Metrics({ navigate }: { navigate: (p: Page) => void }) {
               {heads([t("版本", "Version"), "run", t("第一次就过", "First pass"), t("每 run 返工", "Rework per run"), t("可能漏检", "Perhaps missed"), t("机器时间", "Machine time"), t("历时", "Elapsed")])}
               <tbody className="divide-y divide-border">
                 {k.versions.map((v) => (
-                  <tr key={v.pack ?? "?"}>
-                    <td className="px-3 py-1.5 font-mono">{v.pack ?? t("版本未知", "not known")}</td>
+                  <tr key={v.label}>
+                    <td className="px-3 py-1.5">
+                      {v.pack.source === "fixed" && (
+                        <>
+                          <span className="font-mono">
+                            {v.pack.name}@{v.pack.version}
+                          </span>{" "}
+                          <span className="font-mono text-xs text-muted-foreground" title={v.pack.digest}>
+                            {v.pack.digest.slice(0, 12)}
+                          </span>
+                        </>
+                      )}
+                      {v.pack.source === "live" && (
+                        <>
+                          <span className="font-mono">{v.pack.name}</span> <span className="text-xs text-muted-foreground">{t("仓库里的内容，随提交变化", "in this repository, changes with its commits")}</span>
+                        </>
+                      )}
+                      {v.pack.source === "unrecorded" && <span className="text-muted-foreground">{t("当时没有记录", "not recorded then")}</span>}
+                    </td>
                     <td className="px-3 py-1.5">{v.runs}</td>
                     <td className="whitespace-nowrap px-3 py-1.5">{rate(v.first_pass)}</td>
                     <td className="px-3 py-1.5">{v.rework_per_run.toFixed(2)}</td>
@@ -259,7 +279,7 @@ export function Metrics({ navigate }: { navigate: (p: Page) => void }) {
                       `第一次就过 ${c.difference.first_pass === null ? none : `${signed(c.difference.first_pass * 100, 0)} 个百分点`}，每 run 返工 ${signed(c.difference.rework_per_run, 2)}，机器时间 ${time(c.difference.machine_secs)}，历时 ${time(c.difference.elapsed_secs)}`,
                       `first pass ${c.difference.first_pass === null ? none : `${signed(c.difference.first_pass * 100, 0)} points`}, rework ${signed(c.difference.rework_per_run, 2)} per run, machine time ${time(c.difference.machine_secs)}, elapsed ${time(c.difference.elapsed_secs)}`
                     )
-                  : t(`不比：${c.why_not}`, `no comparison: ${c.why_not}`)}
+                  : t("不比：", "no comparison: ") + reasonText(t, c.reason, c.why_not ?? "")}
               </p>
             ))}
           </div>

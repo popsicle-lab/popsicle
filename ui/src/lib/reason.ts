@@ -74,6 +74,10 @@ const WORDS: Record<string, (a: Record<string, unknown>) => [string, string]> = 
     a.machine
       ? [`在另一台机器 ${s(a.machine)} 上做：${s(a.path)}`, `worked on at ${s(a.machine)}: ${s(a.path)}`]
       : [`目录不在这台机器上：${s(a.path)}`, `its directory is not on this machine: ${s(a.path)}`],
+  // packs side by side (PDR-035)
+  too_few_runs: (a) => [`样本不够：${s(a.older)} 个与 ${s(a.newer)} 个，各要 ${s(a.needs)} 个`, `too few runs: ${s(a.older)} and ${s(a.newer)}, it takes ${s(a.needs)} of each`],
+  other_work: () => ["做的不是同一类事", "the runs are of different kinds of work"],
+  not_one_content: () => ["有一边不是一份固定内容", "one side is not one fixed content"],
   // machines and the queue
   no_machine: () => ["还没有登记机器", "no machine is registered"],
   kept_for: (a) => [`留给排在前面的任务 ${s(a.job)}`, `kept for the older job ${s(a.job)}`],

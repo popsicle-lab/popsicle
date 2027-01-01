@@ -16,6 +16,7 @@ use storage::{WorkspaceError, WorkspaceStore};
 
 use crate::check_reuse::RED_CHECK;
 use crate::gate::CheckRecord;
+use crate::reason::Reason;
 use crate::workspace::{load_evidence, LocalWorkspace};
 
 /// Fewer completed runs than this on either side say nothing.
@@ -412,17 +413,18 @@ pub struct Difference {
 /// The difference between two sets of runs, or why there is none to tell.
 ///
 /// `cli-ux/metrics#ComparePacks`.
-pub fn compare(before: &[RunFacts], after: &[RunFacts]) -> Result<Difference, String> {
+pub fn compare(before: &[RunFacts], after: &[RunFacts]) -> Result<Difference, Reason> {
     let done = |runs: &[RunFacts]| -> Vec<RunFacts> {
         let done = runs.iter().filter(|r| r.completed_at.is_some());
         done.cloned().collect()
     };
     let (before, after) = (done(before), done(after));
     if before.len() < ENOUGH_RUNS || after.len() < ENOUGH_RUNS {
-        return Err(format!(
-            "too few runs: {} and {}, it takes {ENOUGH_RUNS} of each",
-            before.len(),
-            after.len()
+        let (a, b) = (before.len(), after.len());
+        return Err(Reason::new(
+            "too_few_runs",
+            json!({ "older": a, "newer": b, "needs": ENOUGH_RUNS }),
+            format!("too few runs: {a} and {b}, it takes {ENOUGH_RUNS} of each"),
         ));
     }
     let kinds: BTreeSet<(&str, &str)> = before
@@ -431,14 +433,16 @@ pub fn compare(before: &[RunFacts], after: &[RunFacts]) -> Result<Difference, St
         .map(|r| (r.pipeline.as_str(), r.issue_type.as_str()))
         .collect();
     if kinds.len() > 1 {
-        return Err("the runs are of different kinds of work".into());
+        let text = "the runs are of different kinds of work";
+        return Err(Reason::new("other_work", json!({}), text));
     }
-    let one_version = |runs: &[RunFacts]| {
-        let packs: BTreeSet<_> = runs.iter().map(|r| r.pack.label()).collect();
-        packs.len() == 1
+    let one_content = |runs: &[RunFacts]| {
+        let packs: BTreeSet<_> = runs.iter().map(|r| &r.pack).collect();
+        packs.len() == 1 && packs.iter().all(|p| matches!(p, Pack::Fixed { .. }))
     };
-    if !one_version(&before) || !one_version(&after) {
-        return Err("the version of some runs is not known".into());
+    if !one_content(&before) || !one_content(&after) {
+        let text = "each side has to be one content of a pack: the repository's own changes with its commits, and for older runs it was not recorded";
+        return Err(Reason::new("not_one_content", json!({}), text));
     }
     let (a, b) = (
         look(&before.iter().collect::<Vec<_>>()),
@@ -457,13 +461,14 @@ pub fn compare(before: &[RunFacts], after: &[RunFacts]) -> Result<Difference, St
 /// `cli-ux/metrics#GroupRunsByPack`.
 fn same(a: &Pack, b: &Pack) -> bool {
     match (a, b) {
-        (Pack::Fixed { version: a, .. }, Pack::Fixed { version: b, .. }) => a == b,
-        (Pack::Fixed { .. }, _) | (_, Pack::Fixed { .. }) => false,
-        _ => true,
+        // Of whatever pack it is: what it was at the time is not known.
+        (Pack::Live { .. }, Pack::Live { .. }) => true,
+        _ => a == b,
     }
 }
 
-/// Runs of each kind of work by pack version, in the order the versions came.
+/// Runs of each kind of work by what their pack contained, in the order the
+/// contents came; only fixed ones are compared, each with the next.
 pub fn packs(runs: &[RunFacts]) -> Vec<Value> {
     let escaped = escapes(runs);
     let mut kinds: BTreeMap<(&str, &str), Vec<&RunFacts>> = BTreeMap::new();
@@ -482,7 +487,10 @@ pub fn packs(runs: &[RunFacts]) -> Vec<Value> {
                 None => versions.push((pack, vec![run.clone()])),
             }
         }
-        let known: Vec<_> = versions.iter().collect();
+        let known: Vec<_> = versions
+            .iter()
+            .filter(|(p, _)| matches!(p, Pack::Fixed { .. }))
+            .collect();
         let changes: Vec<Value> = known
             .windows(2)
             .map(|pair| {
@@ -490,7 +498,7 @@ pub fn packs(runs: &[RunFacts]) -> Vec<Value> {
                 match compare(&from.1, &to.1) {
                     Ok(d) => json!({ "from": from.0.label(), "to": to.0.label(), "difference": d }),
                     Err(why) => {
-                        json!({ "from": from.0.label(), "to": to.0.label(), "why_not": why })
+                        json!({ "from": from.0.label(), "to": to.0.label(), "why_not": why.text, "reason": why })
                     }
                 }
             })
@@ -1052,7 +1060,8 @@ mod tests {
         assert!(compare(&five("1"), &five("2")).is_ok());
         let mut four = five("2");
         four[0] = version("2", false);
-        assert!(compare(&five("1"), &four).unwrap_err().contains("too few"));
+        let why = compare(&five("1"), &four).unwrap_err();
+        assert_eq!(why.code, "too_few_runs");
         let mut mixed = five("2");
         mixed[0] = version("3", true);
         assert!(compare(&five("1"), &mixed).is_err());
