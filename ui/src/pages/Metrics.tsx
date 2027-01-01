@@ -40,9 +40,10 @@ interface MetricsView {
 }
 
 interface Version {
+  /** `name@version` of a fixed content; two contents may share it. */
+  pack: string | null;
   /** One content, the repository's own, or a run from before it was recorded. */
-  pack: { source: "fixed"; name: string; version: string; digest: string } | { source: "live"; name: string } | { source: "unrecorded" };
-  label: string;
+  content: { source: "fixed"; name: string; version: string; digest: string } | { source: "live"; name: string } | { source: "unrecorded" };
   runs: number;
   first_pass: Rate;
   rework_per_run: number;
@@ -60,7 +61,7 @@ interface Difference {
 
 interface PackMetrics {
   enough_runs: number;
-  kinds: { pipeline: string; issue_type: string; versions: Version[]; changes: { from: string; to: string; difference?: Difference; why_not?: string; reason?: Reason }[] }[];
+  kinds: { pipeline: string; issue_type: string; versions: Version[]; changes: { from: string; to: string; from_digest: string; to_digest: string; difference?: Difference; why_not?: string; reason?: Reason }[] }[];
 }
 
 function duration(secs: number): string {
@@ -239,24 +240,22 @@ export function Metrics({ navigate }: { navigate: (p: Page) => void }) {
               {heads([t("版本", "Version"), "run", t("第一次就过", "First pass"), t("每 run 返工", "Rework per run"), t("可能漏检", "Perhaps missed"), t("机器时间", "Machine time"), t("历时", "Elapsed")])}
               <tbody className="divide-y divide-border">
                 {k.versions.map((v) => (
-                  <tr key={v.label}>
+                  <tr key={v.content.source === "fixed" ? v.content.digest : v.content.source}>
                     <td className="px-3 py-1.5">
-                      {v.pack.source === "fixed" && (
+                      {v.content.source === "fixed" && (
                         <>
-                          <span className="font-mono">
-                            {v.pack.name}@{v.pack.version}
-                          </span>{" "}
-                          <span className="font-mono text-xs text-muted-foreground" title={v.pack.digest}>
-                            {v.pack.digest.slice(0, 12)}
+                          <span className="font-mono">{v.pack}</span>{" "}
+                          <span className="font-mono text-xs text-muted-foreground" title={v.content.digest}>
+                            {v.content.digest.slice(0, 12)}
                           </span>
                         </>
                       )}
-                      {v.pack.source === "live" && (
+                      {v.content.source === "live" && (
                         <>
-                          <span className="font-mono">{v.pack.name}</span> <span className="text-xs text-muted-foreground">{t("仓库里的内容，随提交变化", "in this repository, changes with its commits")}</span>
+                          <span className="font-mono">{v.content.name}</span> <span className="text-xs text-muted-foreground">{t("仓库里的内容，随提交变化", "in this repository, changes with its commits")}</span>
                         </>
                       )}
-                      {v.pack.source === "unrecorded" && <span className="text-muted-foreground">{t("当时没有记录", "not recorded then")}</span>}
+                      {v.content.source === "unrecorded" && <span className="text-muted-foreground">{t("当时没有记录", "not recorded then")}</span>}
                     </td>
                     <td className="px-3 py-1.5">{v.runs}</td>
                     <td className="whitespace-nowrap px-3 py-1.5">{rate(v.first_pass)}</td>
@@ -269,9 +268,9 @@ export function Metrics({ navigate }: { navigate: (p: Page) => void }) {
               </tbody>
             </table>
             {k.changes.map((c) => (
-              <p key={`${c.from}-${c.to}`} className="px-3 py-2 text-sm text-muted-foreground">
+              <p key={`${c.from_digest}-${c.to_digest}`} className="px-3 py-2 text-sm text-muted-foreground">
                 <span className="font-mono">
-                  {c.from} → {c.to}
+                  {c.from} ({c.from_digest.slice(0, 12)}) → {c.to} ({c.to_digest.slice(0, 12)})
                 </span>
                 ：
                 {c.difference

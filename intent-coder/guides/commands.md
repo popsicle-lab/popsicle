@@ -164,7 +164,8 @@ not. Ignored files your check needs, such as `.env`, are not there. Checks witho
 - `popsicle metrics packs` — completed runs of the same pipeline and issue type by what their pack contained (PDR-035): two contents under one
   version are two groups, told apart by their digest. A difference needs 5 runs on each side and is given only between fixed contents. Runs with the
   repository's own `intent-coder/` (`live`) and runs from before there were locks (`unrecorded`) are listed on their own and compared with nothing.
-  It says nothing about which one is better: the work was different
+  It says nothing about which one is better: the work was different. In JSON, `versions[].pack` is `name@version` or `null` and may occur twice;
+  which content it was is `versions[].content` (`source`, `digest`), and for a change `from_digest` and `to_digest`
 - `popsicle problem <run_id> --check <check> --out <dir>` — the last result of a check as material for the maintainers of a tool: versions,
   configuration, exit code, the end of the log. Secrets, paths, names and addresses are replaced; when something still looks private nothing is
   written. **It is sent nowhere**; read it before you pass it on

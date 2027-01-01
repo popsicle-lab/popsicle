@@ -90,7 +90,7 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/traces.rs` | 推演与回放工件：判定、按产品汇总（回放按检查各自列出），不并入子句证据 | implemented（PDR-026、PDR-036）|
 | `crates/cli-ux/src/coordination_cli.rs` | `decision`、`events`、`wrapup` 命令 | implemented（PDR-026）|
 | `ui/src/pages/Decisions.tsx` | 决定 | implemented（PDR-026）|
-| `crates/cli-ux/src/metrics.rs` | 度量：执行、排队、首次通过、返工与不稳定、重复、沿用、分摊时间、技能包按内容摘要对照 | implemented（PDR-027、PDR-035）|
+| `crates/cli-ux/src/metrics.rs` | 度量：执行、排队、首次通过、返工与不稳定、重复、沿用、分摊时间、技能包按内容摘要对照 | implemented（PDR-027、PDR-035、ADR-050）|
 | `crates/cli-ux/src/problem.rs` | 问题材料的脱敏与写出；不发送 | implemented（PDR-027）|
 | `crates/cli-ux/src/metrics_cli.rs` | `metrics`、`problem` 命令 | implemented（PDR-027）|
 | `crates/storage/src/remote/held.rs`、`client.rs` | 团队服务端回答的本地副本（按数据版本）、同进程共用一次核对、同一问题只问一次 | implemented（PDR-029）|

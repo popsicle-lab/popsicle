@@ -357,16 +357,19 @@ impl Pack {
         }
     }
 
-    /// As it is called in a line of text.
-    pub fn label(&self) -> String {
+    /// `name@version` of a fixed content. Two contents may share it; which
+    /// one it is, its digest says.
+    fn version(&self) -> Option<String> {
         match self {
-            Self::Fixed {
-                name,
-                version,
-                digest,
-            } => format!("{name}@{version} ({})", digest.get(..12).unwrap_or(digest)),
-            Self::Live { name } => format!("{name} in this repository"),
-            Self::Unrecorded => "not recorded".into(),
+            Self::Fixed { name, version, .. } => Some(format!("{name}@{version}")),
+            _ => None,
+        }
+    }
+
+    fn digest(&self) -> Option<&str> {
+        match self {
+            Self::Fixed { digest, .. } => Some(digest),
+            _ => None,
         }
     }
 }
@@ -495,12 +498,20 @@ pub fn packs(runs: &[RunFacts]) -> Vec<Value> {
             .windows(2)
             .map(|pair| {
                 let (from, to) = (pair[0], pair[1]);
+                let mut change = json!({
+                    "from": from.0.version(),
+                    "to": to.0.version(),
+                    "from_digest": from.0.digest(),
+                    "to_digest": to.0.digest(),
+                });
                 match compare(&from.1, &to.1) {
-                    Ok(d) => json!({ "from": from.0.label(), "to": to.0.label(), "difference": d }),
+                    Ok(d) => change["difference"] = json!(d),
                     Err(why) => {
-                        json!({ "from": from.0.label(), "to": to.0.label(), "why_not": why.text, "reason": why })
+                        change["why_not"] = json!(why.text);
+                        change["reason"] = json!(why);
                     }
                 }
+                change
             })
             .collect();
         let versions: Vec<Value> = versions
@@ -511,8 +522,8 @@ pub fn packs(runs: &[RunFacts]) -> Vec<Value> {
                     .iter()
                     .filter(|e| list.iter().any(|r| r.run_id == e.delivered_run));
                 json!({
-                    "pack": pack,
-                    "label": pack.label(),
+                    "pack": pack.version(),
+                    "content": pack,
                     "runs": l.runs,
                     "first_pass": l.first_pass.json(),
                     "rework_per_run": l.rework_per_run,
@@ -779,13 +790,23 @@ pub fn text(response: &crate::CommandResponse) -> Option<String> {
     };
     let mut out = String::new();
     if let Some(v) = field("pack_metrics") {
+        let named = |version: &Value, digest: &Value| {
+            let digest = s(digest);
+            format!("{} ({})", s(version), digest.get(..12).unwrap_or(&digest))
+        };
         for kind in list(&v["kinds"]) {
             let _ = writeln!(out, "{} · {}", s(&kind["pipeline"]), s(&kind["issue_type"]));
             for p in list(&kind["versions"]) {
+                let content = &p["content"];
+                let pack = match &*s(&content["source"]) {
+                    "fixed" => named(&p["pack"], &content["digest"]),
+                    "live" => format!("{} in this repository", s(&content["name"])),
+                    _ => "not recorded".into(),
+                };
                 let _ = writeln!(
                     out,
                     "  {:<24} {} run(s)  first pass {}  rework {:.2} per run  perhaps missed {}  machine {}  elapsed {}",
-                    s(&p["label"]),
+                    pack,
                     p["runs"],
                     rate(&p["first_pass"]),
                     p["rework_per_run"].as_f64().unwrap_or(0.0),
@@ -795,7 +816,11 @@ pub fn text(response: &crate::CommandResponse) -> Option<String> {
                 );
             }
             for c in list(&kind["changes"]) {
-                let _ = write!(out, "  {} → {}: ", s(&c["from"]), s(&c["to"]));
+                let (from, to) = (
+                    named(&c["from"], &c["from_digest"]),
+                    named(&c["to"], &c["to_digest"]),
+                );
+                let _ = write!(out, "  {from} → {to}: ");
                 if let Some(why) = c["why_not"].as_str() {
                     let _ = writeln!(out, "no comparison, {why}");
                     continue;

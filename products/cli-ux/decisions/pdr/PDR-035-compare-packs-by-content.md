@@ -5,6 +5,7 @@
 > **Product**: cli-ux
 > **Source-Issue**: 本地开发工作单 PROJ-58（隔离状态库，feature-spec run 01MB87SW9S8M349JX648Q1ZKQ8）
 > **Partially-Supersedes**: PDR-027 Decision 11、Decision 13 里“版本”的含义
+> **Partially-Superseded-By**: ADR-050（`versions[].pack` 保持字符串或 null，身份放在 `content`）
 > **Related**: PDR-021（run 锁定包的版本与摘要）· PDR-027（研发度量）
 
 ## Context

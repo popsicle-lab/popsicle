@@ -221,6 +221,117 @@ fn figures_come_with_what_they_are_figures_of() {
     drop(e);
 }
 
+/// What a reader of `metrics packs` relied on before packs were told apart by
+/// content: the fields and their types as of 0.14.1, nothing it does not know.
+#[derive(Debug, serde::Deserialize)]
+struct Kind {
+    versions: Vec<Version>,
+    changes: Vec<Change>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct Version {
+    #[serde(deserialize_with = "given")]
+    pack: Option<String>,
+    runs: u32,
+    first_pass: Value,
+    rework_per_run: f64,
+    perhaps_missed: u32,
+    machine_secs: Option<i64>,
+    elapsed_secs: Option<i64>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct Change {
+    from: String,
+    to: String,
+    why_not: Option<String>,
+    difference: Option<Value>,
+}
+
+/// A missing field is not the same as `null`.
+fn given<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    serde::Deserialize::deserialize(d)
+}
+
+/// Two contents under one version, the repository's own, and a run from
+/// before there were locks (PDR-035), read by an old reader and a new one.
+#[test]
+fn packs_are_told_apart_by_content_and_an_old_reader_still_understands() {
+    let p = Project::new("packs", "{run: \"true\"}");
+    let install = |text: &str| -> String {
+        let dir = p.base.join("src").join(text);
+        for sub in ["skills", "pipelines"] {
+            std::fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        let module = "name: tiny\nversion: \"0.10.0\"\n";
+        std::fs::write(dir.join("module.yaml"), module).unwrap();
+        std::fs::write(dir.join("README.md"), text).unwrap();
+        let installed = p.ok(&["pack", "install", dir.to_str().unwrap()]);
+        installed["pack"]["digest"].as_str().unwrap().to_string()
+    };
+    let deliver = |times: usize| -> String {
+        let mut last = String::new();
+        for _ in 0..times {
+            let (key, run) = p.start("t");
+            assert!(p.complete(&run, &[]));
+            p.ok(&["issue", "close", &key]);
+            last = run;
+        }
+        last
+    };
+    let digests = [install("one"), install("two")];
+    for digest in &digests {
+        p.ok(&["pack", "use", &format!("tiny@{digest}")]);
+        deliver(5);
+    }
+    let old = deliver(1);
+    let state = p.base.join("home/workspaces");
+    let state = std::fs::read_dir(state).unwrap().next().unwrap();
+    let lock = state.unwrap().path().join("artifacts").join(old);
+    std::fs::remove_file(lock.join("pack.json")).unwrap();
+    p.ok(&["pack", "use", "--built-in"]);
+    let own = p.root.join("intent-coder");
+    std::fs::create_dir_all(own.join("skills")).unwrap();
+    std::fs::write(own.join("module.yaml"), "name: ours\nversion: \"1\"\n").unwrap();
+    deliver(1);
+
+    let kind = p.ok(&["metrics", "packs"])["pack_metrics"]["kinds"][0].clone();
+    let read: Kind = serde_json::from_value(kind.clone()).expect("as it was before");
+    let packs: Vec<_> = read.versions.iter().map(|v| v.pack.as_deref()).collect();
+    let same = Some("tiny@0.10.0");
+    assert_eq!(packs, [same, same, None, None]);
+    let runs: Vec<u32> = read.versions.iter().map(|v| v.runs).collect();
+    assert_eq!(runs, [5, 5, 1, 1], "two groups, not one of ten");
+    for v in &read.versions {
+        assert!(
+            v.first_pass["of"].is_u64() && v.rework_per_run == 0.0,
+            "{v:?}"
+        );
+        assert!(v.machine_secs.is_some() && v.elapsed_secs.is_some());
+        assert_eq!(v.perhaps_missed, 0);
+    }
+    let [change] = &read.changes[..] else {
+        panic!("only fixed contents are compared: {:?}", read.changes);
+    };
+    assert_eq!((&*change.from, &*change.to), ("tiny@0.10.0", "tiny@0.10.0"));
+    assert!(change.difference.is_some() && change.why_not.is_none());
+
+    // Who wants to know which content it was has it beside.
+    let content = |i: usize| kind["versions"][i]["content"].clone();
+    for (i, digest) in digests.iter().enumerate() {
+        let wanted = json!({
+            "source": "fixed", "name": "tiny", "version": "0.10.0", "digest": digest
+        });
+        assert_eq!(content(i), wanted);
+    }
+    assert_eq!(content(2), json!({"source": "unrecorded"}));
+    assert_eq!(content(3), json!({"source": "live", "name": "ours"}));
+    let change = &kind["changes"][0];
+    assert_eq!(change["from_digest"], digests[0].as_str());
+    assert_eq!(change["to_digest"], digests[1].as_str());
+}
+
 #[test]
 fn a_problem_is_handed_over_without_secrets_and_stays_here() {
     let p = Project::new(
