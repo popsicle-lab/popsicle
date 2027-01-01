@@ -1,6 +1,6 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 新增 T-CU-0056 / T-CU-0057 / T-CU-0058（PDR-031，已交付）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
+> **Status**: 新增 T-CU-0059 / T-CU-0060（PDR-032）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
 > **Last-Updated**: 2027-01-01
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。
@@ -8,7 +8,7 @@
 | 旅程阶段 | 任务数 | 已实施 | 健康度 |
 |---|---|---|---|
 | `onboarding/` | 6 | 6 | 🟡 T-CU-0020 spec-ready |
-| `daily-ops/` | 33 | 7 | 🟡 T-CU-0019/0021 spec-ready |
+| `daily-ops/` | 35 | 7 | 🟡 T-CU-0019/0021 spec-ready |
 | `troubleshooting/` | 5 | 1 | 🟢 implemented |
 | `admin/` | 9 | 3 | 🟢 implemented |
 | `lifecycle/` | 3 | 3 | 🟢 implemented |
@@ -55,7 +55,7 @@
 | T-CU-0038 | daily-ops | 先看到验收变红，再看到同一条规则变绿 | ProveRed / ConfirmGreen（quality.intent） |
 | T-CU-0039 | daily-ops | 看出这次改动让哪些规则不再被验证 | ReportCoverageChange / AcceptCoverage（quality.intent） |
 | T-CU-0040 | daily-ops | 把几个 issue 合成一次交付 | TakeDirectory / DeliverFromDirectory（topic.intent） |
-| T-CU-0041 | daily-ops | 问现在该做哪个 | AddDependency / StartIssue / OfferNext（topic.intent） |
+| T-CU-0041 | daily-ops | 问现在该做哪个 | AddDependency / StartIssue / OfferNext / AnswerNothingLeft（topic.intent） |
 | T-CU-0042 | daily-ops | 让整个议题只合验一次 | VerifyTopic / CompleteMember（topic.intent） |
 | T-CU-0043 | daily-ops | 看出产品承诺了什么、哪些验过 | ShowClause / SummarizeRules / PlaceRules（map.intent） |
 | T-CU-0044 | daily-ops | 评审这次规格变更影响谁 | GroupSpecChanges（map.intent） |
@@ -73,6 +73,8 @@
 | T-CU-0056 | admin | 看出哪台构建机忙、检查的日志说了什么 | ListJobs / ReadLog（queue.intent） |
 | T-CU-0057 | daily-ops | 按关键字找到规则，并读到它的来源 | FindInSpecs / OpenSource（map.intent） |
 | T-CU-0058 | daily-ops | 一眼看出各项工作走到哪一步 | PlaceIssue（topic.intent） |
+| T-CU-0059 | daily-ops | 看出这次交付停在哪一步、下一步是什么 | PlaceDelivery（coordination.intent） |
+| T-CU-0060 | daily-ops | 分得清现在成立，还是以前验过 | JudgeEvidence / ShowClause / SummarizeRules（map.intent） |
 
 ## 命名约定
 

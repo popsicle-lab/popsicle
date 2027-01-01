@@ -6,7 +6,7 @@ journey_stage: daily-ops
 audience: ["maintainer", "ai-coding-agent"]
 task_type: 操作指南
 decision_ref: PDR-024
-last_updated: 2026-12-31
+last_updated: 2027-01-01
 last_verified: 2026-12-31
 intent_kind: operate
 involved_features: ["popsicle"]
@@ -38,7 +38,7 @@ fact_cite:
 
 1. 打开网页的“产品”，或运行 `popsicle product map <产品>`。
 2. 从能力点到承诺，再到规则、例子与子句的证据。
-3. 看证据旁边的 run 与提交；标着“不是当前提交”的，重新验收后才算数。
+3. 看证据旁边的 run 与提交；标着“曾经成立”的，重新验收后才算数（T-CU-0060）。
 4. 切到“状态”看生命周期与每个转移的条件。
 
 ## 可观察的成功标志
@@ -51,4 +51,4 @@ fact_cite:
 
 - **T-CU-0004 - 查询 pipeline 状态并推进 stage**
 
-Decision-Ref: PDR-024
+Decision-Ref: PDR-024、PDR-032

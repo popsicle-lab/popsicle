@@ -1,6 +1,6 @@
 // Product: cli-ux
 // Domain: coordination（决定、事件、收尾与反例回放）
-// Source: PDR-026
+// Source: PDR-026、PDR-032
 
 enum Standing { Asked, Shelved, Decided }
 
@@ -36,11 +36,14 @@ type Review {
 
 type Delivery {
   stagesDone: Bool
-  committed: Bool          // 目录里没有未提交的改动
-  pushed: Bool             // 本地提交都在远端
-  merged: Bool             // 托管服务说 PR 已合并
+  committed: Bool
+  verified: Bool           // 合验结果适用于最终提交；单个 issue 不要求，恒为真
+  asksPush: Bool           // 项目的交付方式要推送
+  pushed: Bool
+  asksPull: Bool           // 项目的交付方式要合并 PR
+  merged: Bool
   undecided: Int
-  reviewed: Bool           // 不要求复查，或已有一份算数的
+  reviewed: Bool           // 不要求独立复查时恒为真
   finished: Bool
 }
 
@@ -136,20 +139,25 @@ example CountReview "另一个人批准了当前头提交" {
   expect: { r.counted': true }
 }
 
-@source("PDR-026", section: "Decision 10")
+@source("PDR-032", section: "Decision 7 / Decision 8")
 @tobe
-@doc("每一条都核对过且都好，才算收尾；不知道不算好")
+@doc("每一条都核对过且都好，才算收尾；要不要推送与 PR 由项目的交付方式决定；不知道不算好")
 intent FinishDelivery(d: Delivery) {
   modifies d.finished
   require stages: d.stagesDone else reject
-  require nothing_left: d.committed && d.pushed else reject
-  require merged: d.merged else reject
+  require verified: d.verified else reject
+  require nothing_left: d.committed && (d.pushed || !d.asksPush) else reject
+  require merged: d.merged || !d.asksPull else reject
   require decided: d.undecided == 0 else reject
   require reviewed: d.reviewed else reject
   ensure finished: d.finished' == true
 }
 example FinishDelivery "全部核对通过" {
-  given:  { d.stagesDone: true, d.committed: true, d.pushed: true, d.merged: true, d.undecided: 0, d.reviewed: true, d.finished: false }
+  given:  { d.stagesDone: true, d.committed: true, d.verified: true, d.asksPush: true, d.pushed: true, d.asksPull: true, d.merged: true, d.undecided: 0, d.reviewed: true, d.finished: false }
+  expect: { d.finished': true }
+}
+example FinishDelivery "不用 PR 的项目，提交并推送就是交付" {
+  given:  { d.stagesDone: true, d.committed: true, d.verified: true, d.asksPush: true, d.pushed: true, d.asksPull: false, d.merged: false, d.undecided: 0, d.reviewed: true, d.finished: false }
   expect: { d.finished': true }
 }
 
@@ -166,4 +174,66 @@ intent AcceptTraces(t: Traces) {
 example AcceptTraces "界内没有反例，旧反例不再复现" {
   given:  { t.readable: true, t.found: 0, t.searchDone: true, t.reproduced: 0, t.replayDone: true, t.passed: false, t.clausesProven: 12 }
   expect: { t.passed': true }
+}
+
+enum Phase { Unfinished, Unknown, Committing, Verifying, Reverifying, Pushing, Opening, Checking, Reviewing, Merging, Deciding, Closing, Delivered }
+
+type DeliveryFacts {
+  stagesDone: Bool
+  known: Bool              // 目录与分支的事实在这台机器上问得到
+  committed: Bool
+  verified: Bool           // 合验结果适用于现在的提交；单个 issue 恒为真
+  verifiedBefore: Bool     // 合验过，不论在哪个提交
+  pushed: Bool             // 已推送，或交付方式不要求
+  asksPull: Bool
+  asked: Bool              // 托管服务对现在这个分支头的回答是知道的
+  hasPull: Bool
+  checksPassed: Bool
+  approved: Bool           // 要求的批准都有了
+  merged: Bool
+  undecided: Int
+  closed: Bool             // 议题或 issue 已关闭
+  phase: Phase
+}
+
+@capability("协作与收尾")
+goal "交付走到哪一步只有一个判断，停在哪里就说哪里" {
+  rationale: "成员都关闭了不等于交付了；各处各看各的事实时，一处说没有剩余工作，另一处还显示可以合验"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "合验之后又有提交时是待重新合验；没推送、没有 PR、在等别人、问不到各是一种状态；问不到时不往下走"
+  realized_by: [PlaceDelivery]
+}
+
+@source("PDR-032", section: "Decision 1")
+@tobe
+@doc("按事实判断交付走到哪一步，取先符合的；问不到的停在“不知道”")
+intent PlaceDelivery(f: DeliveryFacts) {
+  modifies f.phase
+  require counted: f.undecided >= 0 else reject
+  ensure unfinished: !f.stagesDone ==> f.phase' == Unfinished
+  ensure elsewhere: (f.stagesDone && !f.known) ==> f.phase' == Unknown
+  ensure committing: (f.stagesDone && f.known && !f.committed) ==> f.phase' == Committing
+  ensure verifying: (f.stagesDone && f.known && f.committed && !f.verified && !f.verifiedBefore) ==> f.phase' == Verifying
+  ensure reverifying: (f.stagesDone && f.known && f.committed && !f.verified && f.verifiedBefore) ==> f.phase' == Reverifying
+  ensure pushing: (f.stagesDone && f.known && f.committed && f.verified && !f.pushed) ==> f.phase' == Pushing
+  ensure not_asked: (f.stagesDone && f.known && f.committed && f.verified && f.pushed && f.asksPull && !f.asked) ==> f.phase' == Unknown
+  ensure opening: (f.stagesDone && f.known && f.committed && f.verified && f.pushed && f.asksPull && f.asked && !f.merged && !f.hasPull) ==> f.phase' == Opening
+  ensure checking: (f.stagesDone && f.known && f.committed && f.verified && f.pushed && f.asksPull && f.asked && !f.merged && f.hasPull && !f.checksPassed) ==> f.phase' == Checking
+  ensure reviewing: (f.stagesDone && f.known && f.committed && f.verified && f.pushed && f.asksPull && f.asked && !f.merged && f.hasPull && f.checksPassed && !f.approved) ==> f.phase' == Reviewing
+  ensure merging: (f.stagesDone && f.known && f.committed && f.verified && f.pushed && f.asksPull && f.asked && !f.merged && f.hasPull && f.checksPassed && f.approved) ==> f.phase' == Merging
+  ensure deciding: (f.stagesDone && f.known && f.committed && f.verified && f.pushed && (!f.asksPull || (f.asked && f.merged)) && f.undecided > 0) ==> f.phase' == Deciding
+  ensure closing: (f.stagesDone && f.known && f.committed && f.verified && f.pushed && (!f.asksPull || (f.asked && f.merged)) && f.undecided == 0 && !f.closed) ==> f.phase' == Closing
+  ensure delivered: (f.stagesDone && f.known && f.committed && f.verified && f.pushed && (!f.asksPull || (f.asked && f.merged)) && f.undecided == 0 && f.closed) ==> f.phase' == Delivered
+}
+example PlaceDelivery "成员都关闭，合验之后又有提交，没推送也没有 PR" {
+  given:  { f.stagesDone: true, f.known: true, f.committed: true, f.verified: false, f.verifiedBefore: true, f.pushed: false, f.asksPull: true, f.asked: false, f.hasPull: false, f.checksPassed: false, f.approved: false, f.merged: false, f.undecided: 0, f.closed: false, f.phase: Unfinished }
+  expect: { f.phase': Reverifying }
+}
+example PlaceDelivery "推送之后托管服务问不到" {
+  given:  { f.stagesDone: true, f.known: true, f.committed: true, f.verified: true, f.verifiedBefore: true, f.pushed: true, f.asksPull: true, f.asked: false, f.hasPull: false, f.checksPassed: false, f.approved: false, f.merged: false, f.undecided: 0, f.closed: false, f.phase: Unfinished }
+  expect: { f.phase': Unknown }
+}
+example PlaceDelivery "不用 PR 的项目推送之后只剩关闭议题" {
+  given:  { f.stagesDone: true, f.known: true, f.committed: true, f.verified: true, f.verifiedBefore: true, f.pushed: true, f.asksPull: false, f.asked: false, f.hasPull: false, f.checksPassed: false, f.approved: false, f.merged: false, f.undecided: 0, f.closed: false, f.phase: Unfinished }
+  expect: { f.phase': Closing }
 }
