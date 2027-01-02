@@ -161,7 +161,8 @@ checks:
 ```
 
 `accept-red` belongs to the first stage, `red`, which shows that the new test fails before you write the fix.
-It needs intent-lang acceptance reports; until your project has them, skip it and say why.
+It reads intent-lang acceptance reports and needs intent-lang 0.7.0 or later, which tells behavior that was seen to be
+wrong from a test that broke; only the first counts. Until your project has such reports, skip the check and say why.
 
 `pipeline next` lists the current stage's guides, templates, and checks. `pipeline stage complete`
 runs the checks and blocks the stage if a required check is unbound. See [named checks](intent-coder/guides/commands.md#named-checks-gates)
