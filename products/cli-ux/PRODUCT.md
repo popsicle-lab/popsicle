@@ -4,7 +4,7 @@
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
 > **Last-Updated**: 2027-01-02
-> **Last-Decision-Ref**: PDR-037（在本机统一查看 SSH 开发机）
+> **Last-Decision-Ref**: PDR-038（没有详情的任务按来源计数）
 
 ## 一行用途
 
@@ -57,7 +57,7 @@
 - [`intents/contracts.intent`](intents/contracts.intent) — CLI shell 对 runtime/artifact/storage 的端口契约（ADR-007 Accepted）
 - [`intents/collaboration.intent`](intents/collaboration.intent) — 协作与多会话不变量 I1–I11（PDR-008 / ADR-033–039）
 - [`intents/machine.intent`](intents/machine.intent) — 机器登记、管理状态与项目使用（PDR-016 / ADR-044）
-- [`intents/ssh-view.intent`](intents/ssh-view.intent) — 在本机查看 SSH 机器：登记、更新与过期、身份确认、只读快照、可见范围（PDR-037）
+- [`intents/ssh-view.intent`](intents/ssh-view.intent) — 在本机查看 SSH 机器：登记、更新与过期、身份确认、只读快照、显示范围（PDR-037、PDR-038）
 - [`intents/artifacts.intent`](intents/artifacts.intent) — 读取 intent-lang 工件：验收结论与规格变更（PDR-018）
 - [`intents/queue.intent`](intents/queue.intent) — 后台检查任务、尝试与结果，队列清单与日志（PDR-020、PDR-031）
 - [`intents/pack.intent`](intents/pack.intent) — 技能包锁定、工作单下发、issue 更正（PDR-021）
@@ -109,6 +109,7 @@
 - PDR-035：技能包按内容摘要对照——同名同版本、内容不同分成两组；仓库里的内容与历史未知各自单列，不参与对照。
 - PDR-036：同一份反例的回放按检查各自列出；推演与回放不用绿色，去掉规则后的反例不算现行需求的缺陷。
 - PDR-037：在本机统一查看 SSH 开发机与队列——登记与快照在 `$POPSICLE_HOME/ssh-machines.db`，与登记库、团队同步分开；远端用固定的只读快照命令答话，只说自己，其它项目只给数目；断线保留旧内容并标为过期，身份变化要用户确认。
+- PDR-038：SSH 机器上没有详情的任务按来源写明在跑与排队数，网页与命令行一致；本机范围缩小时明细隐藏、计入这个数目；本机有的项目只是显示范围，不是查看权限。
 - ADR-045：0.13 版本线——团队存储协议与 0.12 相同，固定 intent-lang 0.6.0，技能包 0.9.0（PROJ-37）。
 - ADR-046：0.14 版本线——存储契约改变，团队服务端与客户端一起升级；技能包 0.10.0（PROJ-45；0.14.1 修复 `issue show` 的文字输出，PROJ-46）。
 - ADR-053：0.15 版本线——红灯要有失败来源，需要比 0.6.0 新的 intent-lang；存储契约不变，但团队的客户端要一起升级；技能包 0.11.0。

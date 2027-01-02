@@ -76,8 +76,8 @@
 | T-CU-0059 | daily-ops | 看出这次交付停在哪一步、下一步是什么 | PlaceDelivery（coordination.intent） |
 | T-CU-0060 | daily-ops | 分得清现在成立，还是以前验过 | JudgeEvidence / ShowClause / SummarizeRules（map.intent） |
 | T-CU-0061 | daily-ops | 从一个能力看到它的规则、实现和证据 | NameImplementation（map.intent） |
-| T-CU-0062 | admin | 在本机一处看清 SSH 开发机和它的队列 | AddSshMachine / RemoveSshMachine / ShareJobs / AnswerSnapshot（ssh-view.intent） |
-| T-CU-0063 | troubleshooting | 查清为什么看不到开发机，并让它恢复 | LookAtSshMachine / ConfirmSshMachine（ssh-view.intent） |
+| T-CU-0062 | admin | 在本机一处看清 SSH 开发机和它的队列 | AddSshMachine / RemoveSshMachine / ShareJobs / AnswerSnapshot / ShowKeptJobs（ssh-view.intent） |
+| T-CU-0063 | troubleshooting | 查清为什么看不到开发机，并让它恢复 | LookAtSshMachine / ConfirmSshMachine / ShowKeptJobs（ssh-view.intent） |
 
 ## 命名约定
 

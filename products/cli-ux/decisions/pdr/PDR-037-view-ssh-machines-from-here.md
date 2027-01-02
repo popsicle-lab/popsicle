@@ -4,6 +4,7 @@
 > **Date**: 2027-01-02
 > **Product**: cli-ux
 > **Source-Issue**: 本地开发工作单 P8-A / PROJ-1（隔离状态库，feature-spec run 01MBA9XJ6D8JR6NPH7FGR9K7JT）
+> **Extended-By**: PDR-038（没有详情的任务按来源计数；显示范围不是查看权限）
 > **Related**: PDR-016 Decision 7（多机汇总另写决策，即本篇）· ADR-044（登记库与身份）· PDR-020（队列）· PDR-025（委托与可信来源，不变）· PDR-031（机器与队列页面）
 
 ## Context

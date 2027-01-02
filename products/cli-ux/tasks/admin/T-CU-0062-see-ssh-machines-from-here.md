@@ -5,7 +5,7 @@ title: "我在本机一处看清 SSH 开发机和它的队列"
 journey_stage: admin
 audience: ["maintainer", "ai-coding-agent"]
 task_type: 管理指南
-decision_ref: PDR-037
+decision_ref: PDR-038
 last_updated: 2027-01-02
 last_verified: 2027-01-02
 intent_kind: operate
@@ -16,17 +16,19 @@ prerequisites:
 limits:
   - "只能看，不能在本机暂停、取消、重试或派单"
   - "只看得到 Popsicle 的任务；GitHub runner、手工锁与其它负载不在内"
-  - "只给本机登记过的项目的任务细节，别的项目只有数目"
+  - "只列本机有的项目的任务细节，别的只有数目；这是显示范围，不是查看权限"
 related_intents:
   - "cli-ux/ssh-view#AddSshMachine"
   - "cli-ux/ssh-view#RemoveSshMachine"
   - "cli-ux/ssh-view#ShareJobs"
   - "cli-ux/ssh-view#AnswerSnapshot"
+  - "cli-ux/ssh-view#ShowKeptJobs"
 related_next_tasks:
   - T-CU-0063
   - T-CU-0056
 fact_cite:
   - "products/cli-ux/decisions/pdr/PDR-037-view-ssh-machines-from-here.md"
+  - "products/cli-ux/decisions/pdr/PDR-038-jobs-without-details-by-source.md"
 ---
 
 # 我在本机一处看清 SSH 开发机和它的队列
@@ -36,6 +38,7 @@ fact_cite:
 - "开发机上排着什么、正在跑什么？"
 - "这条任务在哪台机器上？"
 - "它没有任务，是不是就空着？"
+- "除了列出来的，它上面还有几个任务？"
 - "这个项目在那台机器上能不能接单？"
 
 ## 完成路径
@@ -49,6 +52,7 @@ fact_cite:
 
 - 一台机器只有一条，即使有两个别名指向它；两台同名的机器分开列。
 - 每台开发机写明最近一次看到的时间。
+- 每台开发机写明没有详情的任务有几个在跑、几个排队；网页队列页与 `queue list` 的数一样。
 - 没有任务时写“没有 Popsicle 任务”，不写空闲；磁盘写明是 Popsicle 文件所在的卷。
 - 没有登记开发机时，三处输出与以前一样。
 
@@ -59,4 +63,4 @@ fact_cite:
 - **[T-CU-0063 - 查清为什么看不到开发机](../troubleshooting/T-CU-0063-why-is-the-ssh-machine-not-seen.md)**
 - **[T-CU-0056 - 看出哪台构建机忙、检查的日志说了什么](T-CU-0056-see-which-machine-is-busy.md)**
 
-Decision-Ref: PDR-037
+Decision-Ref: PDR-038

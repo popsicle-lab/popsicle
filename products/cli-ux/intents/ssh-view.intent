@@ -1,6 +1,6 @@
 // Product: cli-ux
 // Domain: ssh-view（在本机查看 SSH 机器与它的队列）
-// Source: PDR-037
+// Source: PDR-037、PDR-038
 
 type Watch {
   entries: Int            // 本机登记里代表这台物理机器的条数
@@ -41,7 +41,8 @@ goal "在本机看清已登记的 SSH 机器，看不到时说得出原因，而
     LookAtSshMachine,
     ConfirmSshMachine,
     AnswerSnapshot,
-    ShareJobs
+    ShareJobs,
+    ShowKeptJobs
   ]
 }
 
@@ -164,4 +165,32 @@ intent ShareJobs(j: JobScope) {
 example ShareJobs "两个自己的，三个别人的" {
   given:  { j.mine: 2, j.others: 3, j.detailed: 0, j.counted: 0 }
   expect: { j.detailed': 2, j.counted': 3 }
+}
+
+type KeptJobs {
+  detailed: Int           // 快照里带详情的排队与在跑的任务数
+  counted: Int            // 快照里只有数目的
+  hidden: Int             // 带详情的里面，本机已经没有其项目的
+  shown: Int              // 这次列出详情的
+  summed: Int             // 这次只写数目的
+}
+
+@source("PDR-038", section: "Decision 3")
+@tobe
+@doc("本机已经没有的项目，任务不再列出详情，改为计入没有详情的数目；同一份快照的总数不变，看几次都一样")
+intent ShowKeptJobs(k: KeptJobs) {
+  modifies k.shown, k.summed
+  require known: k.detailed >= 0 && k.counted >= 0 else reject
+  require part: k.hidden >= 0 && k.hidden <= k.detailed else reject
+  ensure details: k.shown' == k.detailed - k.hidden
+  ensure moved: k.summed' == k.counted + k.hidden
+  ensure total: k.shown' + k.summed' == k.detailed + k.counted
+}
+example ShowKeptJobs "断线时在本机清掉了三个项目中的一个" {
+  given:  { k.detailed: 3, k.counted: 2, k.hidden: 1, k.shown: 0, k.summed: 0 }
+  expect: { k.shown': 2, k.summed': 3 }
+}
+example ShowKeptJobs "范围没有变" {
+  given:  { k.detailed: 3, k.counted: 2, k.hidden: 0, k.shown: 0, k.summed: 0 }
+  expect: { k.shown': 3, k.summed': 2 }
 }

@@ -5,7 +5,7 @@ title: "我查清为什么看不到开发机，并让它恢复"
 journey_stage: troubleshooting
 audience: ["maintainer", "ai-coding-agent"]
 task_type: 故障排查
-decision_ref: PDR-037
+decision_ref: PDR-038
 last_updated: 2027-01-02
 last_verified: 2027-01-02
 intent_kind: diagnose
@@ -18,10 +18,12 @@ related_intents:
   - "cli-ux/ssh-view#LookAtSshMachine"
   - "cli-ux/ssh-view#ConfirmSshMachine"
   - "cli-ux/ssh-view#AnswerSnapshot"
+  - "cli-ux/ssh-view#ShowKeptJobs"
 related_next_tasks:
   - T-CU-0062
 fact_cite:
   - "products/cli-ux/decisions/pdr/PDR-037-view-ssh-machines-from-here.md"
+  - "products/cli-ux/decisions/pdr/PDR-038-jobs-without-details-by-source.md"
 ---
 
 # 我查清为什么看不到开发机，并让它恢复
@@ -52,8 +54,9 @@ fact_cite:
 
 - 一台看不到时，本机与别的机器照常列出。
 - 看不到的机器保留上次的内容并标为过期，写明最近一次成功的时间；在跑的任务不会变成失败。
+- 断线期间在本机清掉一个项目，它的任务不再列出，改为计入没有详情的数目，总数不变。
 - 恢复后同一条记录自动更新，没有多出一条。
 
 形式化定义：[`ssh-view.intent`](../../intents/ssh-view.intent)。
 
-Decision-Ref: PDR-037
+Decision-Ref: PDR-038
