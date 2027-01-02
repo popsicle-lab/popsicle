@@ -3,7 +3,7 @@
 > **Status**: Accepted
 > **Date**: 2027-01-02
 > **Product**: cli-ux
-> **Source-Issue**: 本地开发工作单 P8-A / PROJ-3（隔离状态库，feature-spec run ��
+> **Source-Issue**: 本地开发工作单 P8-A / PROJ-3（隔离状态库，feature-spec run 01MBAFC6Z8RP91SFBYK13KTZQ5）
 > **Extends**: PDR-037 Decision 11、12、14（范围、能看与能用、展示）
 
 ## Context
