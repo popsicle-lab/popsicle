@@ -19,6 +19,7 @@ use crate::machine::MachineAction;
 use crate::metrics_cli::MetricsAction;
 use crate::packs::PackAction;
 use crate::queue::QueueAction;
+use crate::ssh_view::Ssh;
 use crate::topic_cli::TopicAction;
 use crate::IssueEdit;
 use crate::{AdminCommand, CliError, Command, OutputFormat};
@@ -254,6 +255,21 @@ pub(crate) fn bad_request(object: &str, message: impl Into<String>) -> CliError 
     )
 }
 
+/// For a command that `--server` cannot send.
+fn here_only() -> CliError {
+    CliError::actionable(
+        "invalid-args",
+        "--server",
+        "run this command without --server (it acts on the local machine)",
+        "this command has no HTTP API equivalent",
+    )
+}
+
+fn ssh(value: Option<String>) -> Result<Ssh, CliError> {
+    Ssh::of_query(value.as_deref())
+        .ok_or_else(|| bad_request("ssh", "`ssh` is `look`, `cached` or `none`"))
+}
+
 fn not_found(method: &str, path: &str) -> CliError {
     CliError::actionable(
         "not-found",
@@ -348,7 +364,9 @@ pub fn resolve(
             name: name.to_string(),
             purge: q("purge").as_deref() == Some("true"),
         }),
-        ("GET", ["v1", "machines"]) => C(Command::Machine(MachineAction::List)),
+        ("GET", ["v1", "machines"]) => C(Command::Machine(MachineAction::List {
+            ssh: ssh(q("ssh"))?,
+        })),
         ("POST", ["v1", "machines"]) => C(Command::Machine(MachineAction::Register {
             name: s(body, "name"),
         })),
@@ -597,6 +615,7 @@ pub fn resolve(
         })),
         ("GET", ["v1", "queue"]) => C(Command::Queue(QueueAction::List {
             limit: q("limit").and_then(|v| v.parse().ok()).unwrap_or(10),
+            ssh: ssh(q("ssh"))?,
         })),
         ("GET", ["v1", "queue", id]) => C(Command::Queue(QueueAction::Show {
             job: id.to_string(),
@@ -871,7 +890,14 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
                 format!("/v1/machines/{}{rest}", enc(id))
             };
             let (method, path, body) = match action {
-                MachineAction::List => ("GET", "/v1/machines".into(), Value::Null),
+                MachineAction::List { ssh } => {
+                    let query = BTreeMap::from([("ssh".to_string(), ssh.query().to_string())]);
+                    return Ok(("GET", "/v1/machines".into(), query, Value::Null));
+                }
+                MachineAction::AddSsh { .. }
+                | MachineAction::RemoveSsh { .. }
+                | MachineAction::ConfirmSsh { .. }
+                | MachineAction::Snapshot => return Err(here_only()),
                 MachineAction::Register { name } => {
                     ("POST", "/v1/machines".into(), json!({ "name": name }))
                 }
@@ -1187,10 +1213,13 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
                 value.map(|v| (key.to_string(), v)).into_iter().collect()
             };
             match action {
-                QueueAction::List { limit } => (
+                QueueAction::List { limit, ssh } => (
                     "GET",
                     "/v1/queue".into(),
-                    query("limit", Some(limit.to_string())),
+                    BTreeMap::from([
+                        ("limit".to_string(), limit.to_string()),
+                        ("ssh".to_string(), ssh.query().to_string()),
+                    ]),
                     Value::Null,
                 ),
                 QueueAction::Show { job } => ("GET", at(job, ""), none(), Value::Null),
@@ -1433,14 +1462,7 @@ pub fn request_for(command: &Command) -> Result<Request, CliError> {
         | Command::Ui { .. }
         | Command::Guide { .. }
         | Command::Team(_)
-        | Command::Serve { .. } => {
-            return Err(CliError::actionable(
-                "invalid-args",
-                "--server",
-                "run this command without --server (it acts on the local machine)",
-                "this command has no HTTP API equivalent",
-            ))
-        }
+        | Command::Serve { .. } => return Err(here_only()),
     };
     Ok(r)
 }

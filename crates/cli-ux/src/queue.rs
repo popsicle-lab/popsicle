@@ -24,10 +24,11 @@ use storage::WorkspaceError;
 use crate::gate::{self, CheckRecord, GateContext, GateReport, JobRef};
 use crate::process;
 use crate::project_config::CheckBinding;
+use crate::ssh_view::{self, Part, Ssh};
 use crate::workspace::ws_err;
 use crate::{CliError, CommandResponse};
 
-pub const USAGE: &str = "popsicle queue list [--limit <n>] | show <job> | log <job> [--attempt <n>] [--bytes <n>] | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>";
+pub const USAGE: &str = "popsicle queue list [--limit <n>] [--local|--cached] | show <job> | log <job> [--attempt <n>] [--bytes <n>] | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>";
 
 const SCHEDULER_LOCK: &str = "scheduler.lock";
 /// How often the scheduler looks, and how often it re-reads the machine.
@@ -50,6 +51,7 @@ pub(crate) fn log_bytes(asked: Option<u64>) -> u64 {
 pub enum QueueAction {
     List {
         limit: usize,
+        ssh: Ssh,
     },
     Show {
         job: String,
@@ -100,6 +102,7 @@ pub fn parse(args: &[String]) -> Result<QueueAction, CliError> {
     Ok(match word(1) {
         Some("list") => QueueAction::List {
             limit: number("--limit")?.unwrap_or(10) as usize,
+            ssh: Ssh::of_flags(args).map_err(|e| invalid("list", e))?,
         },
         Some("show") => QueueAction::Show { job: job()? },
         Some("log") => QueueAction::Log {
@@ -448,6 +451,11 @@ fn fate(attempt: &Attempt, now: i64) -> Fate {
     } else {
         Fate::Gone
     }
+}
+
+/// Whether an attempt that has no outcome will not get one from its process.
+pub(crate) fn is_gone(attempt: &Attempt, now: i64) -> bool {
+    attempt.outcome.is_none() && fate(attempt, now) == Fate::Gone
 }
 
 /// End whatever is left of an attempt. The group's number still belongs to it
@@ -946,10 +954,11 @@ fn run(action: &QueueAction) -> Result<CommandResponse, WorkspaceError> {
         _ => {}
     }
     let Some(mut registry) = Registry::open_existing(&home)? else {
-        if matches!(action, QueueAction::List { .. }) {
+        if let QueueAction::List { ssh, .. } = action {
             let mut response = empty("ok");
             response.fields.insert("jobs".into(), "[]".into());
             response.fields.insert("more".into(), "0".into());
+            ssh_view::attach(&mut response.fields, &home, *ssh, Part::Queue, None);
             return Ok(response);
         }
         return Err(WorkspaceError::NotFound("the queue is empty".into()));
@@ -964,7 +973,7 @@ fn run(action: &QueueAction) -> Result<CommandResponse, WorkspaceError> {
         ensure_scheduler(&home)?;
     }
     match action {
-        QueueAction::List { limit } => {
+        QueueAction::List { limit, ssh } => {
             let names = machine_names(&registry)?;
             let listing = listing(&registry, *limit)?;
             let waits: BTreeMap<String, Vec<Wait>> =
@@ -976,13 +985,15 @@ fn run(action: &QueueAction) -> Result<CommandResponse, WorkspaceError> {
                 .iter()
                 .map(|j| job_json(j, waits.get(&j.id).map_or(&[], Vec::as_slice), &names))
                 .collect();
+            let mut fields = BTreeMap::from([
+                ("jobs".into(), Value::from(jobs).to_string()),
+                ("more".into(), json!(listing.more).to_string()),
+            ]);
+            ssh_view::attach(&mut fields, &home, *ssh, Part::Queue, None);
             Ok(CommandResponse {
                 status: "ok",
                 next_step: Some("popsicle queue show <job>".into()),
-                fields: BTreeMap::from([
-                    ("jobs".into(), Value::from(jobs).to_string()),
-                    ("more".into(), json!(listing.more).to_string()),
-                ]),
+                fields,
             })
         }
         QueueAction::Show { job } => show(&registry, job),
@@ -1031,6 +1042,19 @@ fn run(action: &QueueAction) -> Result<CommandResponse, WorkspaceError> {
 
 /// Run a `queue` command.
 pub fn execute(action: &QueueAction) -> Result<CommandResponse, CliError> {
+    let (verb, job) = match action {
+        QueueAction::Show { job } => ("show", job),
+        QueueAction::Log { job, .. } => ("log", job),
+        QueueAction::Wait { job, .. } => ("wait", job),
+        QueueAction::Cancel { job } => ("cancel", job),
+        QueueAction::Retry { job } => ("retry", job),
+        _ => return run(action).map_err(ws_err),
+    };
+    // `<alias>/<job>` is how the lists name a job of another machine.
+    if let Some((alias, id)) = job.split_once('/') {
+        let command = format!("popsicle queue {verb} {id}");
+        return Err(ssh_view::view_only(job, alias, &command));
+    }
     run(action).map_err(ws_err)
 }
 
@@ -1060,7 +1084,7 @@ pub fn text(response: &CommandResponse) -> Option<String> {
         let commit = s(&j["commit"]);
         format!(
             "{}  {state:<11} {} {} {} @ {}",
-            s(&j["id"]),
+            j["ref"].as_str().unwrap_or(&s(&j["id"])),
             s(&j["project"]),
             s(&j["issue_key"]),
             s(&j["check"]),
@@ -1082,6 +1106,10 @@ pub fn text(response: &CommandResponse) -> Option<String> {
     };
     let mut out = String::new();
     if let Some(jobs) = field("jobs") {
+        let ssh = field("ssh_machines");
+        if ssh.is_some() {
+            out.push_str("on this machine\n");
+        }
         let jobs = jobs.as_array()?.clone();
         if jobs.is_empty() {
             out.push_str("the queue is empty\n");
@@ -1096,6 +1124,13 @@ pub fn text(response: &CommandResponse) -> Option<String> {
                 "{more} more finished; see them with --limit {}",
                 jobs.len() as u64 + more
             );
+        }
+        if let Some(all) = &ssh {
+            let line = |j: &Value| format!("{}\n{}", line(j), waiting(j));
+            out.push_str(&ssh_view::queue_text(all.as_array()?, line));
+        }
+        if let Some(e) = response.fields.get("ssh_error") {
+            let _ = writeln!(out, "ssh machines: {e}");
         }
         return Some(out);
     }
