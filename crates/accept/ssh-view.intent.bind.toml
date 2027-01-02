@@ -1,0 +1,152 @@
+# Bindings of products/cli-ux/intents/ssh-view.intent; the functions are in src/ssh_view.rs.
+
+[meta]
+intent_file = "../../products/cli-ux/intents/ssh-view.intent"
+adapter = "rust-cargo"
+target = "."
+name = "ssh_view"
+
+[types.Watch]
+construct = "accept::ssh_view::Watch { entries: {entries}, plain_alias: {plainAlias}, answered: {answered}, is_here: {isHere} }"
+
+[state."Watch.entries"]
+read = "{self}.entries"
+
+[state."Watch.plainAlias"]
+read = "{self}.plain_alias"
+
+[state."Watch.answered"]
+read = "{self}.answered"
+
+[state."Watch.isHere"]
+read = "{self}.is_here"
+
+[types.Sight]
+construct = "accept::ssh_view::Sight { identity: {identity}, last_success: {lastSuccess}, jobs: {jobs}, current: {current}, explained: {explained} }"
+
+[state."Sight.identity"]
+read = "{self}.identity"
+
+[state."Sight.lastSuccess"]
+read = "{self}.last_success"
+
+[state."Sight.jobs"]
+read = "{self}.jobs"
+
+[state."Sight.current"]
+read = "{self}.current"
+
+[state."Sight.explained"]
+read = "{self}.explained"
+
+[types.Reply]
+construct = "accept::ssh_view::Reply { arrived: {arrived}, identity: {identity}, jobs: {jobs}, at: {at} }"
+
+[state."Reply.arrived"]
+read = "{self}.arrived"
+
+[state."Reply.identity"]
+read = "{self}.identity"
+
+[state."Reply.jobs"]
+read = "{self}.jobs"
+
+[state."Reply.at"]
+read = "{self}.at"
+
+[types.LocalQueue]
+construct = "accept::ssh_view::LocalQueue { records: {records}, jobs: {jobs}, slots_held: {slotsHeld} }"
+
+[state."LocalQueue.records"]
+read = "{self}.records"
+
+[state."LocalQueue.jobs"]
+read = "{self}.jobs"
+
+[state."LocalQueue.slotsHeld"]
+read = "{self}.slots_held"
+
+[types.RemoteHome]
+construct = "accept::ssh_view::RemoteHome { registered: {registered}, watching: {watching}, changes: {changes} }"
+
+[state."RemoteHome.registered"]
+read = "{self}.registered"
+
+[state."RemoteHome.watching"]
+read = "{self}.watching"
+
+[state."RemoteHome.changes"]
+read = "{self}.changes"
+
+[types.Snapshot]
+construct = "accept::ssh_view::Snapshot { asked: {asked}, spoken: {spoken}, machines: {machines} }"
+
+[state."Snapshot.asked"]
+read = "{self}.asked"
+
+[state."Snapshot.spoken"]
+read = "{self}.spoken"
+
+[state."Snapshot.machines"]
+read = "{self}.machines"
+
+[types.JobScope]
+construct = "accept::ssh_view::JobScope { mine: {mine}, others: {others}, detailed: {detailed}, counted: {counted} }"
+
+[state."JobScope.mine"]
+read = "{self}.mine"
+
+[state."JobScope.others"]
+read = "{self}.others"
+
+[state."JobScope.detailed"]
+read = "{self}.detailed"
+
+[state."JobScope.counted"]
+read = "{self}.counted"
+
+[types.KeptJobs]
+construct = "accept::ssh_view::KeptJobs { detailed: {detailed}, counted: {counted}, hidden: {hidden}, shown: {shown}, summed: {summed} }"
+
+[state."KeptJobs.detailed"]
+read = "{self}.detailed"
+
+[state."KeptJobs.counted"]
+read = "{self}.counted"
+
+[state."KeptJobs.hidden"]
+read = "{self}.hidden"
+
+[state."KeptJobs.shown"]
+read = "{self}.shown"
+
+[state."KeptJobs.summed"]
+read = "{self}.summed"
+
+[ops.AddSshMachine]
+call = "accept::ssh_view::add(&mut {w})"
+reject_signal = "err:accept::Rejected"
+
+[ops.RemoveSshMachine]
+call = "accept::ssh_view::remove(&mut {w})"
+reject_signal = "err:accept::Rejected"
+
+[ops.LookAtSshMachine]
+call = "accept::ssh_view::look(&mut {s}, &{r}, &mut {l})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ConfirmSshMachine]
+call = "accept::ssh_view::confirm(&mut {s}, &{r}, {claimed})"
+reject_signal = "err:accept::Rejected"
+
+[ops.AnswerSnapshot]
+call = "accept::ssh_view::answer(&mut {h}, &mut {a})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ShareJobs]
+call = "accept::ssh_view::share(&mut {j})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ShowKeptJobs]
+call = "accept::ssh_view::show_kept(&mut {k})"
+reject_signal = "err:accept::Rejected"

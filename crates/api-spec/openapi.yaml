@@ -94,8 +94,9 @@ paths:
         default: {$ref: "#/components/responses/Error"}
   /v1/machines:
     get:
-      summary: "machine list"
+      summary: "machine list；登记过 SSH 机器时另有 ssh_machines（PDR-037）"
       parameters:
+        - {name: ssh, in: query, required: false, description: "`cached`（默认）给已有的快照，`look` 现在去看一次，`none` 只要本机", schema: {type: string, enum: [cached, look, none]}}
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"
       responses:
@@ -537,8 +538,9 @@ paths:
         default: {$ref: "#/components/responses/Error"}
   /v1/queue:
     get:
-      summary: "queue list：排队与在跑的全部、最近结束的 limit 个；more 是没列出的结束任务数"
+      summary: "queue list：排队与在跑的全部、最近结束的 limit 个；more 是没列出的结束任务数；登记过 SSH 机器时另有 ssh_machines"
       parameters:
+        - {name: ssh, in: query, required: false, description: "`cached`（默认）给已有的快照，`look` 现在去看一次，`none` 只要本机", schema: {type: string, enum: [cached, look, none]}}
         - {name: limit, in: query, required: false, schema: {type: string}}
         - $ref: "#/components/parameters/project"
         - $ref: "#/components/parameters/session"

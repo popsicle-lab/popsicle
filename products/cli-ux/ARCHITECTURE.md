@@ -75,6 +75,7 @@ cli-ux (bin: popsicle)
 | `ui/src/pages/specs/` | 产品：产品与能力卡片（默认）、表格与搜索、目录与证据、决策记录、任务、源码、状态、推演、规格变更 | implemented（PDR-024、PDR-026、PDR-031）|
 | `ui/src/pages/{Topics,Packs}.tsx` | 议题与下一步、技能包 | implemented（PDR-024）|
 | `ui/src/pages/machines/` | 机器表与队列表，侧栏看详情、操作与日志 | implemented（PDR-031）|
+| `ui/src/lib/ssh.ts`、`ui/src/hooks/useSshLook.ts`、`ui/src/pages/machines/Ssh*.tsx` | SSH 机器与它的任务：只读侧栏、看不到的原因、后台再看 | implemented（PDR-037）|
 | `ui/src/pages/{Home,Runs}.tsx` · `ui/src/pages/issues/` | 首页总览、Runs 阶段进度、Issues 分组列表与看板 | implemented（PDR-031）|
 | `crates/cli-ux/src/board.rs` | 每个 issue 在看板上的列与它在等谁；依据待办、议题与先后 | implemented（PDR-031）|
 | `crates/cli-ux/src/specs.rs` | 跨产品搜索规格；来源编号对应的决策记录 | implemented（PDR-031）|
@@ -102,6 +103,9 @@ cli-ux (bin: popsicle)
 | `crates/cli-ux/src/check_reuse.rs` · `crates/cli-ux/src/gate.rs` `eval_check` | 门禁结果按提交复用：检查指纹、`scope` 单位、在全部 `runs/*.evidence.json` 里找可沿用的结果、按状态目录定位证据；执行前后核对 `HEAD` 与工作区；`environment` 输出或执行机器相同才沿用；`misfits` / `Judge` 用同样的条件判断一份旧证据适不适用于现在 | implemented（PDR-015、PDR-017、PDR-032）|
 | `crates/storage/src/machines.rs` | 机器登记库 `$POPSICLE_HOME/machines.db`：身份、资源观察、管理状态、项目关联；`refusals` 是唯一的可用判定 | implemented（ADR-044）|
 | `crates/cli-ux/src/machine.rs` | `popsicle machine …` 与 `/v1/machines` 的共同实现、JSON 与文字展示 | implemented（ADR-044）|
+| `crates/storage/src/ssh_machines.rs` | `$POPSICLE_HOME/ssh-machines.db`：SSH 别名、确认过的身份、最近一次快照与看不到的原因；只用来展示，与登记库分开 | implemented（PDR-037）|
+| `crates/cli-ux/src/snapshot.rs` | `popsicle machine snapshot`：被看的一端，只读登记库，只说自己，别的项目只给数目；两端共用的协议类型与清洗；隐藏的明细计入数目 | implemented（PDR-037、PDR-038）|
+| `crates/cli-ux/src/ssh_view.rs` | 看的一端：用系统 `ssh` 取快照、限时、归类原因、核对身份；`machine list`、`queue list`、`/v1/machines`、`/v1/queue` 里的 `ssh_machines` | implemented（PDR-037）|
 | `intent-coder/pipelines/*.pipeline.yaml` | 域前缀 canonical pipeline 定义 | cutover-done（ADR-029）|
 | `products/cli-ux/decisions/adr/ADR-029-pipeline-naming-taxonomy.md` | Pipeline 命名 taxonomy cutover | Accepted |
 | `products/cli-ux/decisions/adr/ADR-030-pipeline-name-backfill.md` | backfill CLI + 活文档清理 | Accepted |

@@ -107,6 +107,9 @@ export function call<T = Json>(method: string, path: string, body?: unknown): Pr
   return mine;
 }
 
+/** A read nobody waits for: it is not told to `onPending` and not kept. */
+export const quietly = (path: string) => request("GET", path);
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   const token = apiToken();

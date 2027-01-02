@@ -39,8 +39,10 @@ pub mod queue;
 pub mod reason;
 mod records;
 pub mod serve;
+pub mod snapshot;
 pub mod spec_changes;
 pub mod specs;
+pub mod ssh_view;
 pub mod team;
 mod telemetry_bridge;
 #[doc(hidden)]
@@ -1930,7 +1932,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "context [--product <p>] [--format md|json]",
     "serve [--port <p>] [--open]",
     "team connect <url> [--token <t>] | status | sync | resolve <path> --keep mine|theirs | disconnect",
-    "machine register [--name <n>] | list | show | rename <new-name> | link | unlink | pause [--reason <r>] | resume | retire [--reason <r>] | configure [--slots <n>] [--role <a,b>] [--tool <a,b>] | executor add|remove <name> | pool add|remove <pool> | fit <check>",
+    "machine register [--name <n>] | list [--local|--cached] | add|remove --ssh <alias> | confirm --ssh <alias> --identity <id> | show | rename <new-name> | link | unlink | pause [--reason <r>] | resume | retire [--reason <r>] | configure [--slots <n>] [--role <a,b>] [--tool <a,b>] | executor add|remove <name> | pool add|remove <pool> | fit <check>",
     "pack list | install <directory|git-url> [--ref <r>] | install --built-in | use <pack>[@<version>] [--issue <KEY>] | use --built-in | update <pack> | remove <pack>@<version>",
     "issue edit <KEY> [--title <t>] [--description <d>] [--priority <p>] [--scope <glob,...>]",
     "pipeline read --run <run_id> [--skill <s>] [--doc <file>] [--section <title>]",
@@ -1945,7 +1947,7 @@ pub const COMMAND_USAGE: &[&str] = &[
     "issue depend <KEY> --on A,B [--remove]",
     "next [--topic <topic>] [--product <p>]",
     "worktree list | take --run <run_id>",
-    "queue list [--limit <n>] | show <job> | log <job> [--attempt <n>] [--bytes <n>] | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>",
+    "queue list [--limit <n>] [--local|--cached] | show <job> | log <job> [--attempt <n>] [--bytes <n>] | wait <job> [--timeout <seconds>] | cancel <job> | retry <job>",
     "cache | cache clean [--dry-run]",
     "run note --run <run_id> <text>",
     "pipeline release --run <run_id> --stage <stage>",

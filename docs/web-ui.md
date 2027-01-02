@@ -173,6 +173,17 @@ Checks with `background: true` run in a queue on this machine and continue when 
 waiting check says why it waits. Open one to read the log of each attempt: the end comes first, and you can ask for more.
 If the list is cut, it says how many jobs are left out.
 
+### Machines over SSH
+
+![Queue with a machine over SSH: above the list, how many jobs build runs and queues, with details and without; below, the jobs of projects this computer has](images/en/machines-ssh.png)
+
+Run `popsicle machine add --ssh <alias>` once, with an alias of your SSH configuration. That machine and its queue are then
+listed beside this one, marked SSH. Both ends need a Popsicle newer than 0.15.0, and the other machine must be registered there.
+
+You can look, not act: pause, cancel, or read logs on that machine. If it does not answer, the page says why and when it was last
+seen, and keeps what it saw then. Above the list, each machine has its number
+of running and queued jobs, those of projects this computer does not have as well: they are only counted. No jobs does not mean idle: GitHub runners and other load are not seen.
+
 CLI: `popsicle machine list`, `popsicle queue list`, `popsicle queue log <job>`
 
 ## Other pages

@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::io::{BufRead as _, Read as _};
 use std::path::Path;
 
 use serde_json::{json, Value};
@@ -11,14 +12,16 @@ use storage::machines::{refusals, Acceptance, Host, Machine, Refusal, Registry};
 use storage::resources::{denials, Denial, ExecutorKind, Needs};
 use storage::time::{rfc3339, unix_now};
 
+use crate::ssh_view::{self, Part, Ssh};
 use crate::workspace::ws_err;
 use crate::{CliError, CommandResponse};
 
-pub const USAGE: &str = "popsicle machine register [--name <n>] | list | show | rename <new-name> | link | unlink | pause [--reason <r>] | resume | retire [--reason <r>] | configure [--slots <n>] [--role <a,b>] [--tool <a,b>] | executor add <name> [--kind local|github-actions] | executor remove <name> | pool add|remove <pool> | fit <check>  (all but register, list and fit: [--machine <id|name>], default this machine)";
+pub const USAGE: &str = "popsicle machine register [--name <n>] | list [--local|--cached] | add|remove --ssh <alias> | confirm --ssh <alias> --identity <id> | show | rename <new-name> | link | unlink | pause [--reason <r>] | resume | retire [--reason <r>] | configure [--slots <n>] [--role <a,b>] [--tool <a,b>] | executor add <name> [--kind local|github-actions] | executor remove <name> | pool add|remove <pool> | fit <check>  (from show on, all but fit: [--machine <id|name>], default this machine)";
 
 /// Names this machine in `--machine` and in API paths.
 pub const LOCAL: &str = "local";
 const MAX_NAME: usize = 64;
+const MAX_QUESTION_BYTES: u64 = 1024 * 1024;
 
 /// A command on the registry. `machine` is an id, a display name, or `None`
 /// for this machine.
@@ -27,7 +30,23 @@ pub enum MachineAction {
     Register {
         name: Option<String>,
     },
-    List,
+    List {
+        ssh: Ssh,
+    },
+    /// Look at a machine over SSH from now on (PDR-037).
+    AddSsh {
+        alias: String,
+    },
+    RemoveSsh {
+        alias: String,
+    },
+    /// It is another machine than before, and that is right.
+    ConfirmSsh {
+        alias: String,
+        identity: String,
+    },
+    /// Internal: answer someone who looks at this machine, from stdin.
+    Snapshot,
     Show {
         machine: Option<String>,
     },
@@ -80,7 +99,16 @@ pub enum MachineAction {
 impl MachineAction {
     /// Whether a job that waits may be able to start after it.
     pub fn changes_what_can_run(&self) -> bool {
-        !matches!(self, Self::List | Self::Show { .. } | Self::Fit { .. })
+        !matches!(
+            self,
+            Self::List { .. }
+                | Self::Show { .. }
+                | Self::Fit { .. }
+                | Self::AddSsh { .. }
+                | Self::RemoveSsh { .. }
+                | Self::ConfirmSsh { .. }
+                | Self::Snapshot
+        )
     }
 }
 
@@ -99,7 +127,17 @@ pub fn parse(args: &[String]) -> Result<MachineAction, CliError> {
     let sub = sub.as_str();
     let (flags, positionals): (&[&str], usize) = match sub {
         "register" => (&["--name"], 0),
-        "list" => (&[], 0),
+        "list" => {
+            let known = ["--local", "--cached"];
+            if let Some(arg) = args[taken..].iter().find(|a| !known.contains(&a.as_str())) {
+                return Err(invalid(arg, format!("unexpected argument `{arg}`")));
+            }
+            let ssh = Ssh::of_flags(args).map_err(|e| invalid("list", e))?;
+            return Ok(MachineAction::List { ssh });
+        }
+        "snapshot" => (&[], 0),
+        "add" | "remove" => (&["--ssh"], 0),
+        "confirm" => (&["--ssh", "--identity"], 0),
         "show" | "link" | "unlink" | "resume" => (&["--machine"], 0),
         "rename" => (&["--machine"], 1),
         "pause" | "retire" => (&["--machine", "--reason"], 0),
@@ -158,11 +196,30 @@ pub fn parse(args: &[String]) -> Result<MachineAction, CliError> {
             tools,
         });
     }
+    let mut given = |flag: &str| {
+        values
+            .remove(flag)
+            .ok_or_else(|| invalid(flag, format!("{sub} needs {flag}")))
+    };
+    if matches!(sub, "add" | "remove" | "confirm" | "snapshot") {
+        return Ok(match sub {
+            "add" => MachineAction::AddSsh {
+                alias: given("--ssh")?,
+            },
+            "remove" => MachineAction::RemoveSsh {
+                alias: given("--ssh")?,
+            },
+            "confirm" => MachineAction::ConfirmSsh {
+                alias: given("--ssh")?,
+                identity: given("--identity")?,
+            },
+            _ => MachineAction::Snapshot,
+        });
+    }
     Ok(match sub {
         "register" => MachineAction::Register {
             name: values.remove("--name"),
         },
-        "list" => MachineAction::List,
         "show" => MachineAction::Show { machine },
         "rename" => MachineAction::Rename {
             machine,
@@ -293,6 +350,11 @@ fn find(registry: &Registry, host: &Host, reference: Option<&str>) -> Result<Mac
     let mut named = machines.into_iter().filter(|m| m.name == reference);
     match (named.next(), named.next()) {
         (Some(m), None) => Ok(m),
+        (None, _) if ssh_view::is_known(reference) => Err(ssh_view::view_only(
+            reference,
+            reference,
+            "popsicle machine …, without --machine",
+        )),
         (None, _) => Err(CliError::actionable(
             "not-found",
             reference,
@@ -410,6 +472,15 @@ fn machine_json(m: &Machine, host: &Host, project: Option<&Project>, now: i64) -
 /// Run a `machine` command for the project `project` resolves to.
 pub fn execute(action: &MachineAction, project: Option<&str>) -> Result<CommandResponse, CliError> {
     let home = crate::global_config::global_home().map_err(ws_err)?;
+    match action {
+        MachineAction::AddSsh { alias } => return ssh_view::run_add(&home, alias),
+        MachineAction::RemoveSsh { alias } => return ssh_view::run_remove(&home, alias),
+        MachineAction::ConfirmSsh { alias, identity } => {
+            return ssh_view::run_confirm(&home, alias, identity)
+        }
+        MachineAction::Snapshot => return snapshot(&home),
+        _ => {}
+    }
     let host = Host::current(&home).map_err(ws_err)?;
     let now = unix_now();
     // `link` and `unlink` need a project; elsewhere it only decides whose view
@@ -426,10 +497,19 @@ pub fn execute(action: &MachineAction, project: Option<&str>) -> Result<CommandR
 
     let mut registry = match action {
         MachineAction::Register { .. } => Registry::open(&home).map_err(ws_err)?,
-        MachineAction::List => match Registry::open_existing(&home).map_err(ws_err)? {
-            Some(r) => r,
-            None => return Ok(list_response(&[], &host, project.as_ref(), now)),
-        },
+        MachineAction::List { ssh } => {
+            let machines = match Registry::open_existing(&home).map_err(ws_err)? {
+                Some(r) => {
+                    r.observe(&host, now).map_err(ws_err)?;
+                    r.list().map_err(ws_err)?
+                }
+                None => Vec::new(),
+            };
+            let mut response = list_response(&machines, &host, project.as_ref(), now);
+            let project = project.as_ref().map(|p| p.workspace_id.as_str());
+            ssh_view::attach(&mut response.fields, &home, *ssh, Part::Machines, project);
+            return Ok(response);
+        }
         _ => Registry::open_existing(&home)
             .map_err(ws_err)?
             .ok_or_else(not_registered)?,
@@ -482,10 +562,6 @@ pub fn execute(action: &MachineAction, project: Option<&str>) -> Result<CommandR
             registry.remove_from_pool(&id, pool).map_err(ws_err)?;
             id
         }
-        MachineAction::List => {
-            let machines = registry.list().map_err(ws_err)?;
-            return Ok(list_response(&machines, &host, project.as_ref(), now));
-        }
         MachineAction::Register { name } => {
             let name = name.as_deref().map(valid_name).transpose()?;
             registry
@@ -494,6 +570,11 @@ pub fn execute(action: &MachineAction, project: Option<&str>) -> Result<CommandR
                 .id
         }
         MachineAction::Show { machine } => find(&registry, &host, machine.as_deref())?.id,
+        MachineAction::List { .. }
+        | MachineAction::AddSsh { .. }
+        | MachineAction::RemoveSsh { .. }
+        | MachineAction::ConfirmSsh { .. }
+        | MachineAction::Snapshot => unreachable!("handled above"),
         MachineAction::Rename { machine, name } => {
             let id = find(&registry, &host, machine.as_deref())?.id;
             registry.rename(&id, valid_name(name)?).map_err(ws_err)?;
@@ -551,6 +632,30 @@ pub fn execute(action: &MachineAction, project: Option<&str>) -> Result<CommandR
         status: "ok",
         next_step: Some(next.into()),
         fields,
+    })
+}
+
+/// `machine snapshot`: one question on stdin, one answer. It always answers:
+/// whoever asked is told what is the matter.
+fn snapshot(home: &Path) -> Result<CommandResponse, CliError> {
+    let mut asked = String::new();
+    let question = std::io::stdin()
+        .lock()
+        .take(MAX_QUESTION_BYTES)
+        .read_line(&mut asked)
+        .ok()
+        .and_then(|_| serde_json::from_str(&asked).ok())
+        .ok_or_else(|| {
+            invalid(
+                "stdin",
+                "`machine snapshot` is run over SSH by `machine list` and `queue list` of another machine",
+            )
+        })?;
+    let answer = crate::snapshot::answer(home, &question);
+    Ok(CommandResponse {
+        status: "ok",
+        next_step: None,
+        fields: BTreeMap::from([("snapshot".into(), json!(answer).to_string())]),
     })
 }
 
@@ -644,6 +749,9 @@ pub fn forget_project(workspace_id: &str) -> Result<(), CliError> {
 
 /// The terminal form of a `machine` response.
 pub fn text(response: &CommandResponse) -> Option<String> {
+    if let Some(text) = ssh_view::text(response) {
+        return Some(text);
+    }
     let field = |k: &str| -> Option<Value> { serde_json::from_str(response.fields.get(k)?).ok() };
     let names = |v: &Value| -> String {
         let all: Vec<&str> = v
@@ -752,6 +860,12 @@ pub fn text(response: &CommandResponse) -> Option<String> {
             _ => writeln!(out, "  takes {whose}: no ({})", reasons.join("; ")),
         };
     }
+    if let Some(list) = field("ssh_machines") {
+        out.push_str(&ssh_view::machines_text(list.as_array()?));
+    }
+    if let Some(e) = response.fields.get("ssh_error") {
+        let _ = writeln!(out, "ssh machines: {e}");
+    }
     if let Some(next) = &response.next_step {
         let _ = writeln!(out, "next: {next}");
     }
@@ -780,7 +894,35 @@ mod tests {
                 "machine register --name lab",
                 MachineAction::Register { name: lab() },
             ),
-            ("machine list", MachineAction::List),
+            ("machine list", MachineAction::List { ssh: Ssh::Look }),
+            (
+                "machine list --cached",
+                MachineAction::List { ssh: Ssh::Cached },
+            ),
+            (
+                "machine list --local",
+                MachineAction::List { ssh: Ssh::Leave },
+            ),
+            (
+                "machine add --ssh build",
+                MachineAction::AddSsh {
+                    alias: "build".into(),
+                },
+            ),
+            (
+                "machine remove --ssh build",
+                MachineAction::RemoveSsh {
+                    alias: "build".into(),
+                },
+            ),
+            (
+                "machine confirm --ssh build --identity ab12",
+                MachineAction::ConfirmSsh {
+                    alias: "build".into(),
+                    identity: "ab12".into(),
+                },
+            ),
+            ("machine snapshot", MachineAction::Snapshot),
             ("machine show", MachineAction::Show { machine: None }),
             (
                 "machine rename desk --machine lab",
@@ -857,6 +999,12 @@ mod tests {
             "machine executor",
             "machine pool list",
             "machine fit",
+            "machine add build",
+            "machine add --ssh",
+            "machine confirm --ssh build",
+            "machine list --local --cached",
+            "machine list --ssh build",
+            "machine snapshot build",
         ] {
             let err = parse(&args(line)).unwrap_err();
             assert_eq!(err.category, "invalid-args", "{line}");

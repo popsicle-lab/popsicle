@@ -20,6 +20,7 @@ pub mod pack;
 pub mod quality;
 pub mod queue;
 pub mod reuse;
+pub mod ssh_view;
 pub mod team;
 pub mod topic;
 

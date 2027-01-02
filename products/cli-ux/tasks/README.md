@@ -1,7 +1,7 @@
 # cli-ux — Tasks 索引
 
-> **Status**: 新增 T-CU-0059 / T-CU-0060（PDR-032）、T-CU-0061（PDR-034）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
-> **Last-Updated**: 2027-01-01
+> **Status**: 新增 T-CU-0062 / T-CU-0063（PDR-037）；「任务数」按目录实数刷新，「已实施」列待逐个 task 核对
+> **Last-Updated**: 2027-01-02
 
 5 个固定旅程阶段。**缺一不可，也不允许第 6 个**（intent-coder/skills/prd-writer/references/task-organization.md）。
 
@@ -9,8 +9,8 @@
 |---|---|---|---|
 | `onboarding/` | 6 | 6 | 🟡 T-CU-0020 spec-ready |
 | `daily-ops/` | 36 | 7 | 🟡 T-CU-0019/0021 spec-ready |
-| `troubleshooting/` | 5 | 1 | 🟢 implemented |
-| `admin/` | 9 | 3 | 🟢 implemented |
+| `troubleshooting/` | 6 | 1 | 🟢 implemented |
+| `admin/` | 10 | 3 | 🟢 implemented |
 | `lifecycle/` | 3 | 3 | 🟢 implemented |
 
 ## Task 清单（PDR-001）
@@ -76,6 +76,8 @@
 | T-CU-0059 | daily-ops | 看出这次交付停在哪一步、下一步是什么 | PlaceDelivery（coordination.intent） |
 | T-CU-0060 | daily-ops | 分得清现在成立，还是以前验过 | JudgeEvidence / ShowClause / SummarizeRules（map.intent） |
 | T-CU-0061 | daily-ops | 从一个能力看到它的规则、实现和证据 | NameImplementation（map.intent） |
+| T-CU-0062 | admin | 在本机一处看清 SSH 开发机和它的队列 | AddSshMachine / RemoveSshMachine / ShareJobs / AnswerSnapshot / ShowKeptJobs（ssh-view.intent） |
+| T-CU-0063 | troubleshooting | 查清为什么看不到开发机，并让它恢复 | LookAtSshMachine / ConfirmSshMachine / ShowKeptJobs（ssh-view.intent） |
 
 ## 命名约定
 
