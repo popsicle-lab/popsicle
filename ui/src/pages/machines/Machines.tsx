@@ -5,7 +5,7 @@ import { useLoad } from "../../hooks/useLoad";
 import { useSshLook } from "../../hooks/useSshLook";
 import { useT } from "../../i18n/t";
 import { duration, needsSomebody, unsettled, type Job, type Machine } from "../../lib/machines";
-import { fromSsh, type SshMachine, type SshQueue } from "../../lib/ssh";
+import { fromSsh, withoutDetails, type SshMachine, type SshQueue } from "../../lib/ssh";
 import { MachineSheet } from "./MachineSheet";
 import { MachineTable } from "./MachineTable";
 import { Queue } from "./Queue";
@@ -37,10 +37,20 @@ export function Machines({ page, navigate }: { page: Extract<Page, { kind: "mach
   const bad = unsettled(jobs);
   const troubled = list.filter(needsSomebody).length + ssh.filter((m) => !m.current).length;
   // What is out of date is not counted as if it were so now.
-  const sshQueued = ssh.reduce((n, m) => n + (m.current ? (m.open_jobs?.queued ?? 0) : 0), 0);
+  const current = ssh.filter((m) => m.current);
+  const hiddenQueued = current.reduce((n, m) => n + withoutDetails(m)[1], 0);
+  const sshQueued = current.reduce((n, m) => n + (m.open_jobs?.queued ?? 0), hiddenQueued);
   const slots = list.reduce((n, m) => n + m.capacity.slots, 0);
   const used = list.reduce((n, m) => n + m.capacity.slots_used, 0);
   const longest = duration(Math.max(0, ...queued.map((j) => j.waiting_secs ?? 0)));
+  const unseen = ssh.length - current.length;
+  const queuedNote = [
+    sshQueued > 0 ? t(`本机 ${queued.length} 个，SSH 机器 ${sshQueued} 个`, `${queued.length} here, ${sshQueued} over SSH`) : queued.length > 0 && t(`最久等了 ${longest}`, `longest ${longest}`),
+    hiddenQueued > 0 && t(`其中 ${hiddenQueued} 个没有详情`, `${hiddenQueued} of them without details`),
+    unseen > 0 && t(`不含看不到的 ${unseen} 台`, `not counting ${unseen} machine(s) out of sight`),
+  ]
+    .filter(Boolean)
+    .join(t("；", "; "));
   const open = machines.data?.machines.find((m) => m.id === page.machine);
   const openSsh = ssh.find((m) => `ssh:${m.alias}` === page.machine);
   const go = (change: Partial<typeof page>, replace = true) => navigate({ ...page, ...change }, replace);
@@ -55,7 +65,7 @@ export function Machines({ page, navigate }: { page: Extract<Page, { kind: "mach
             {
               label: t("排队", "Queued"),
               value: queued.length + sshQueued,
-              note: sshQueued > 0 ? t(`本机 ${queued.length} 个，SSH 机器 ${sshQueued} 个`, `${queued.length} here, ${sshQueued} over SSH`) : queued.length > 0 && t(`最久等了 ${longest}`, `longest ${longest}`),
+              note: queuedNote,
               onOpen: () => go({ tab: "queue", state: "queued" }, false),
             },
             {

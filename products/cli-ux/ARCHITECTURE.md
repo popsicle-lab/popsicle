@@ -104,7 +104,7 @@ cli-ux (bin: popsicle)
 | `crates/storage/src/machines.rs` | 机器登记库 `$POPSICLE_HOME/machines.db`：身份、资源观察、管理状态、项目关联；`refusals` 是唯一的可用判定 | implemented（ADR-044）|
 | `crates/cli-ux/src/machine.rs` | `popsicle machine …` 与 `/v1/machines` 的共同实现、JSON 与文字展示 | implemented（ADR-044）|
 | `crates/storage/src/ssh_machines.rs` | `$POPSICLE_HOME/ssh-machines.db`：SSH 别名、确认过的身份、最近一次快照与看不到的原因；只用来展示，与登记库分开 | implemented（PDR-037）|
-| `crates/cli-ux/src/snapshot.rs` | `popsicle machine snapshot`：被看的一端，只读登记库，只说自己，别的项目只给数目；两端共用的协议类型与清洗 | implemented（PDR-037）|
+| `crates/cli-ux/src/snapshot.rs` | `popsicle machine snapshot`：被看的一端，只读登记库，只说自己，别的项目只给数目；两端共用的协议类型与清洗；隐藏的明细计入数目 | implemented（PDR-037、PDR-038）|
 | `crates/cli-ux/src/ssh_view.rs` | 看的一端：用系统 `ssh` 取快照、限时、归类原因、核对身份；`machine list`、`queue list`、`/v1/machines`、`/v1/queue` 里的 `ssh_machines` | implemented（PDR-037）|
 | `intent-coder/pipelines/*.pipeline.yaml` | 域前缀 canonical pipeline 定义 | cutover-done（ADR-029）|
 | `products/cli-ux/decisions/adr/ADR-029-pipeline-naming-taxonomy.md` | Pipeline 命名 taxonomy cutover | Accepted |

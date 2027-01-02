@@ -147,12 +147,13 @@
 
 ### SSH 开发机
 
-![队列：本机和 SSH 机器 build 各在跑一项、排着一项；lab 没有答复，写明原因和最近一次看到的时间](images/zh-CN/machines-ssh.png)
+![带一台 SSH 机器的队列：列表上方写明 build 有几个任务在跑、几个排队，有详情的和没有详情的分开；下面列出这台电脑上有的项目的任务](images/zh-CN/machines-ssh.png)
 
 运行一次 `popsicle machine add --ssh <别名>`，别名用你 SSH 设置里已有的。之后那台机器和它的队列就和本机列在一起，带 SSH 标记。
 两端都要装比 0.15.0 新的 Popsicle，那台机器还要在自己那边登记过。
 
 这里只能看：暂停、取消、读日志都到那台机器上做。它不答复时，页面写明原因和最近一次看到的时间，并保留那时的内容。
+列表上方写明每台机器有几个任务在跑、几个排队；这台电脑上没有的项目只写数目，不列详情。
 没有任务不等于空闲：GitHub runner 和其它负载看不到。
 
 命令行：`popsicle machine list`、`popsicle queue list`、`popsicle queue log <任务>`

@@ -3,10 +3,11 @@ import { DataTable, type Column } from "../../components/DataTable";
 import { useT } from "../../i18n/t";
 import { duration, jobWords, standingOf } from "../../lib/machines";
 import { reasonText } from "../../lib/reason";
-import { anyJobWords, waited, type AnyJob, type SshQueue } from "../../lib/ssh";
+import { anyJobWords, waited, withoutDetails, type AnyJob, type SshQueue } from "../../lib/ssh";
 import { formatTime } from "../../lib/time";
 import { JobSheet } from "./JobSheet";
 import { SshJobSheet } from "./SshJobSheet";
+import { SshSources } from "./SshSources";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -149,6 +150,7 @@ export function Queue({ jobs, ssh, more, unsettled, page, navigate, reload, onMo
         )}
         <span className="ml-auto text-xs text-muted-foreground tabular-nums">{filtered ? t(`${rows.length} / ${jobs.length} 个`, `${rows.length} of ${jobs.length}`) : t(`${jobs.length} 个`, `${jobs.length} job(s)`)}</span>
       </div>
+      <SshSources machines={ssh.filter((m) => !page.on || m.alias === page.on)} />
       <div className="card">
         <DataTable
           label={t("队列", "Queue")}
@@ -157,7 +159,7 @@ export function Queue({ jobs, ssh, more, unsettled, page, navigate, reload, onMo
           rowKey={(j) => j.id}
           selected={page.job}
           onOpen={(j) => go({ job: j.id }, false)}
-          empty={filtered ? t("没有符合的任务。", "No job matches.") : t("没有后台检查。检查写上 background: true 后会在这里排队。", "No background checks. A check with background: true is queued here.")}
+          empty={filtered ? t("没有符合的任务。", "No job matches.") : ssh.some((m) => withoutDetails(m).some((n) => n > 0)) ? t("没有能列出详情的任务；只知道数目的写在上面。", "No job to show in detail; those known by number only are above.") : t("没有后台检查。检查写上 background: true 后会在这里排队。", "No background checks. A check with background: true is queued here.")}
         />
         {ssh.map(
           (m) =>

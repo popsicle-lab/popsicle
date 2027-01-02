@@ -113,6 +113,9 @@ export function sshStanding(t: T, m: SshSight & Pick<SshMachine, "acceptance">):
   return [t("没有 Popsicle 任务", "no Popsicle jobs"), "neutral"];
 }
 
+/** `[running, queued]` of the jobs without details: of projects that are not on this computer. */
+export const withoutDetails = (m: SshSight): [number, number] => [m.open_jobs?.other_projects.running ?? 0, m.open_jobs?.other_projects.queued ?? 0];
+
 export function openWords(t: T, m: SshSight): string {
   const open = m.open_jobs;
   if (!open) return "—";

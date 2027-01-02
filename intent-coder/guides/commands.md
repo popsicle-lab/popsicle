@@ -86,7 +86,9 @@ counts here. Both ends need a popsicle with `machine snapshot`; 0.15.0 and older
 - A job there is named `<alias>/<job>`; `queue cancel|retry|log|wait|show` refuse it and say what to run there. A machine out of sight
   says nothing about its jobs: do not take them for failed or finished
 - No jobs does not mean idle: GitHub runners, locks taken by hand and other load are not seen. The disk is the volume of popsicle's own
-  files, not the one projects work on. Of projects that have no state here, only the number of jobs is given
+  files, not the one projects work on. Jobs of projects
+  that have no state here are only counted, for each machine (`open_jobs.other_projects`); so are those of a project removed here while
+  the machine is out of sight. What has state here decides what is listed; it is not a permission, and neither is `machine link`
 
 ssh runs in batch mode with strict host key checking, whatever your configuration says: it asks nothing, accepts no key and forwards
 nothing. What is known is kept in `$POPSICLE_HOME/ssh-machines.db`, for you only; it is not shared in team mode.

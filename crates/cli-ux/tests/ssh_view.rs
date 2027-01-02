@@ -507,6 +507,91 @@ fn a_machine_out_of_sight_keeps_its_jobs_and_comes_back() {
     }
 }
 
+/// `cli-ux/ssh-view#ShowKeptJobs`: what is here decides what is listed, and
+/// never how many jobs there are.
+#[test]
+fn a_project_gone_from_here_is_counted_while_the_machine_is_out_of_sight() {
+    let w = World::new("scope");
+    let here = w.here();
+    w.mine(&["machine", "register", "--name", "desk"]);
+    w.project(&here, "shop", "WSHOP");
+    let blog = w.project(&here, "blog", "WBLOG");
+    w.mine(&["project", "add", blog.to_str().unwrap()]);
+    let build = w.machine("build", 'b', "devbox");
+    for (name, id) in [
+        ("blog", "WBLOG"),
+        ("shop", "WSHOP"),
+        ("secret-plan", "WSECRET"),
+    ] {
+        let root = w.project(&build, name, id);
+        w.submit(&build, &root);
+    }
+    w.mine(&["machine", "add", "--ssh", "build"]);
+    // `(listed, running, queued, other projects running, and queued)`.
+    let numbers = |v: &Value| {
+        let (m, n) = (&v["ssh_machines"][0], |v: &Value| v.as_u64().unwrap());
+        let (open, jobs) = (&m["open_jobs"], array(&m["jobs"]));
+        let others = &open["other_projects"];
+        (
+            jobs.iter()
+                .map(|j| j["project"].as_str().unwrap().to_string())
+                .collect::<Vec<_>>()
+                .join(" "),
+            [
+                n(&open["running"]),
+                n(&open["queued"]),
+                n(&others["running"]),
+                n(&others["queued"]),
+            ],
+        )
+    };
+    let cached = || w.mine(&["queue", "list", "--cached"]);
+    until("blog runs", || {
+        numbers(&w.mine(&["queue", "list"])) == ("blog shop".into(), [1, 1, 0, 1])
+    });
+
+    w.goes("build", "refused");
+    std::thread::sleep(Duration::from_millis(3100));
+    w.mine(&["queue", "list"]);
+    assert_eq!(numbers(&cached()), ("blog shop".into(), [1, 1, 0, 1]));
+    let store = here.join(".popsicle/ssh-machines.db");
+    let kept = std::fs::read(&store).unwrap();
+
+    // Gone here: not listed, but counted, and looking again adds nothing.
+    w.mine(&["project", "remove", "blog", "--purge"]);
+    for _ in 0..2 {
+        let v = cached();
+        assert_eq!(numbers(&v), ("shop".into(), [0, 1, 1, 1]));
+        assert_eq!(v["ssh_machines"][0]["current"], false);
+        assert!(!v.to_string().contains("blog"), "{v}");
+    }
+    let machines = w.mine(&["machine", "list", "--cached"]);
+    assert_eq!(
+        machines["ssh_machines"][0]["open_jobs"],
+        cached()["ssh_machines"][0]["open_jobs"]
+    );
+    let text = w.text(&["queue", "list", "--cached"]);
+    assert!(
+        text.contains("0 running, 1 queued; of other projects 1 running, 1 queued")
+            && text.contains("out of date"),
+        "{text}"
+    );
+    assert!(
+        std::fs::read(&store).unwrap() == kept,
+        "showing is no change"
+    );
+
+    // New here: nothing is made up from what was seen before.
+    w.project(&here, "secret-plan", "WSECRET");
+    assert_eq!(numbers(&cached()), ("shop".into(), [0, 1, 1, 1]));
+
+    // Seen again, the newest answer is all that counts.
+    w.goes("build", "up");
+    let v = w.mine(&["queue", "list"]);
+    assert_eq!(numbers(&v), ("shop secret-plan".into(), [0, 2, 1, 0]));
+    assert_eq!(v["ssh_machines"][0]["current"], true);
+}
+
 #[test]
 fn slow_machines_are_waited_for_together() {
     let w = World::new("slow");

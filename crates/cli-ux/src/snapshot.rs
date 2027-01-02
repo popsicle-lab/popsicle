@@ -54,10 +54,10 @@ pub struct Answer {
     pub machine: Option<Seen>,
     #[serde(default)]
     pub jobs: Vec<SeenJob>,
-    /// Finished jobs of the reader's projects that are not listed.
+    /// Finished jobs that are not listed.
     #[serde(default)]
     pub more: usize,
-    /// Open jobs of other projects.
+    /// Open jobs without details: of projects the reader does not have.
     #[serde(default)]
     pub others: Others,
 }
@@ -143,8 +143,9 @@ impl Answer {
         }
     }
 
-    /// Keep only what `workspaces` may see and what is safe to show: the other
-    /// end is not trusted to have left the rest out, or to send plain text.
+    /// Keep the details of `workspaces` only, and what is safe to show: the
+    /// other end is not trusted to have left the rest out, or to send plain text.
+    /// `workspaces` is what the reader wants to see, not a permission.
     pub fn cleaned(mut self, workspaces: &[String]) -> Self {
         let plain = |t: &mut String| {
             *t = t
@@ -168,7 +169,7 @@ impl Answer {
             m.acceptance_reason.iter_mut().for_each(plain);
             m.linked.retain(|w| workspaces.contains(w));
         }
-        self.jobs.retain(|j| workspaces.contains(&j.workspace_id));
+        self.hide_others(workspaces);
         for j in &mut self.jobs {
             for t in [
                 &mut j.id,
@@ -189,6 +190,45 @@ impl Answer {
             }
         }
         self
+    }
+
+    /// `cli-ux/ssh-view#ShowKeptJobs`: jobs of projects that are not in
+    /// `workspaces` lose their details and are counted instead, so the sum
+    /// stays what it was.
+    fn hide_others(&mut self, workspaces: &[String]) {
+        let (shown, hidden): (Vec<SeenJob>, Vec<SeenJob>) = std::mem::take(&mut self.jobs)
+            .into_iter()
+            .partition(|j| workspaces.contains(&j.workspace_id));
+        self.jobs = shown;
+        for job in &hidden {
+            let count = match job.state {
+                JobState::Queued => &mut self.others.queued,
+                JobState::Running => &mut self.others.running,
+                JobState::Done | JobState::Canceled => &mut self.more,
+            };
+            *count = count.saturating_add(1);
+        }
+        // What a job left here waits for may be one of them.
+        let names: Vec<String> = hidden
+            .iter()
+            .flat_map(|j| {
+                let holder = format!("{} {} {}", j.project, j.issue_key, j.check);
+                [holder, j.id.clone()]
+            })
+            .filter(|name| !name.trim().is_empty())
+            .collect();
+        for wait in self.jobs.iter_mut().flat_map(|j| &mut j.waits) {
+            let args = wait.reasons.iter_mut();
+            for arg in args
+                .filter_map(|r| r.args.as_object_mut())
+                .flat_map(Map::values_mut)
+            {
+                if let Some(name) = names.iter().find(|n| *arg == n.as_str()) {
+                    wait.message = wait.message.replace(name, &SOMEONE_ELSE.join(" "));
+                    *arg = SOMEONE_ELSE.join(" ").into();
+                }
+            }
+        }
     }
 }
 
