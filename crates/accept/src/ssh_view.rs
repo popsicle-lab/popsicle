@@ -360,7 +360,7 @@ fn with_jobs(mine: u32, others: u32) -> Dir {
         for n in 0..count {
             let id = format!("{project}-J{n}");
             registry.submit(&work(project, n), &id, now).set_up();
-            if n % 2 == 0 {
+            if n.is_multiple_of(2) {
                 let begun = registry.begin_attempt(&id, &format!("{id}-T"), now);
                 begun.set_up().set_up();
             }
@@ -389,7 +389,7 @@ fn seen_job(workspace_id: &str, n: u32) -> Value {
         "id": format!("{workspace_id}-J{n}"), "workspace_id": workspace_id,
         "project": format!("{workspace_id}-project"), "issue_key": format!("{workspace_id}-{n}"),
         "stage": "verify", "check": "unit", "commit": "c1", "submitted_at": 0, "queued_secs": 0,
-        "state": if n % 2 == 0 { "running" } else { "queued" },
+        "state": if n.is_multiple_of(2) { "running" } else { "queued" },
     })
 }
 
