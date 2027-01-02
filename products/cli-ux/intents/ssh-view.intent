@@ -1,0 +1,167 @@
+// Product: cli-ux
+// Domain: ssh-view（在本机查看 SSH 机器与它的队列）
+// Source: PDR-037
+
+type Watch {
+  entries: Int            // 本机登记里代表这台物理机器的条数
+  plainAlias: Bool        // 给的只是一个别名，没有选项、用户名或地址串
+  answered: Bool          // 对方答了话，并且在它那边已登记
+  isHere: Bool            // 别名指回本机
+}
+
+type Sight {
+  identity: Int           // 用户确认过的身份（用编号代表不同的机器）
+  lastSuccess: Int        // 最近一次成功看到的时间
+  jobs: Int               // 列出的任务数
+  current: Bool           // 列出的内容就是刚看到的；否则标为过期
+  explained: Bool         // 写明了为什么看不到
+}
+
+type Reply {
+  arrived: Bool           // 收到了看得懂的答复；超时、断线、认证失败等都算没有
+  identity: Int           // 答话的是谁
+  jobs: Int
+  at: Int                 // 什么时候去看的
+}
+
+type LocalQueue {
+  records: Int            // 登记库里的机器数
+  jobs: Int               // 本机队列里的任务数
+  slotsHeld: Int          // 占用的名额
+}
+
+@capability("机器管理")
+goal "在本机看清已登记的 SSH 机器，看不到时说得出原因，而且只是看" {
+  rationale: "各开一个页面看不全；把断线当成失败、把旧数据当成现状、把别的机器当成登记过的那台，都会让人做错决定；看得见不等于能派活"
+  stakeholder: ["maintainer", "ai-coding-agent"]
+  measure: "两个别名指向同一台时只有一条；断线后旧内容标为过期、时间不变、任务状态不变；答话的换了一台时不采用；别的项目只有数目；远端文件一个字节都不变"
+  realized_by: [
+    AddSshMachine,
+    RemoveSshMachine,
+    LookAtSshMachine,
+    ConfirmSshMachine,
+    AnswerSnapshot,
+    ShareJobs
+  ]
+}
+
+@source("PDR-037", section: "Decision 1 / Decision 2 / Decision 4")
+@tobe
+@doc("看到对方并且它已登记才加进来；同一台物理机器恰有一条，不论用哪个别名")
+intent AddSshMachine(w: Watch) {
+  modifies w.entries
+  require alias: w.plainAlias else reject
+  require answered: w.answered else reject
+  require elsewhere: !w.isHere else reject
+  require known: w.entries == 0 || w.entries == 1 else reject
+  ensure one_entry: w.entries' == 1
+}
+example AddSshMachine "第一次登记" {
+  given:  { w.entries: 0, w.plainAlias: true, w.answered: true, w.isHere: false }
+  expect: { w.entries': 1 }
+}
+example AddSshMachine "用第二个别名再登记同一台" {
+  given:  { w.entries: 1, w.plainAlias: true, w.answered: true, w.isHere: false }
+  expect: { w.entries': 1 }
+}
+
+@source("PDR-037", section: "Decision 1")
+@tobe
+@doc("移除只改本机的登记，不需要连得上对方")
+intent RemoveSshMachine(w: Watch) {
+  modifies w.entries
+  require registered: w.entries == 1 else reject
+  ensure gone: w.entries' == 0
+}
+example RemoveSshMachine "对方已经连不上" {
+  given:  { w.entries: 1, w.plainAlias: true, w.answered: false, w.isHere: false }
+  expect: { w.entries': 0, w.answered': false }
+}
+
+@source("PDR-037", section: "Decision 5 / Decision 16 / Decision 17")
+@tobe
+@doc("看到确认过的那台机器才换内容；否则旧内容与时间都不变，标为过期并写明原因。本机的登记、队列与名额不受影响")
+intent LookAtSshMachine(s: Sight, r: Reply, l: LocalQueue) {
+  modifies s.lastSuccess, s.jobs, s.current, s.explained
+  require in_order: r.at >= s.lastSuccess else reject
+  ensure updated: r.arrived && r.identity == s.identity ==> s.jobs' == r.jobs && s.lastSuccess' == r.at
+  ensure current: r.arrived && r.identity == s.identity ==> s.current' && !s.explained'
+  ensure kept: !r.arrived || r.identity != s.identity ==> s.jobs' == s.jobs && s.lastSuccess' == s.lastSuccess
+  ensure outdated: !r.arrived || r.identity != s.identity ==> !s.current' && s.explained'
+}
+example LookAtSshMachine "恢复后更新" {
+  given:  { s.identity: 1, s.lastSuccess: 100, s.jobs: 2, s.current: false, s.explained: true, r.arrived: true, r.identity: 1, r.jobs: 3, r.at: 200, l.records: 1, l.jobs: 1, l.slotsHeld: 1 }
+  expect: { s.jobs': 3, s.lastSuccess': 200, s.current': true, s.explained': false, l.jobs': 1, l.slotsHeld': 1 }
+}
+example LookAtSshMachine "断线后旧任务还在，没有变成失败" {
+  given:  { s.identity: 1, s.lastSuccess: 100, s.jobs: 2, s.current: true, s.explained: false, r.arrived: false, r.identity: 0, r.jobs: 0, r.at: 200, l.records: 1, l.jobs: 1, l.slotsHeld: 1 }
+  expect: { s.jobs': 2, s.lastSuccess': 100, s.current': false, s.explained': true }
+}
+example LookAtSshMachine "答话的是另一台机器" {
+  given:  { s.identity: 1, s.lastSuccess: 100, s.jobs: 2, s.current: true, s.explained: false, r.arrived: true, r.identity: 2, r.jobs: 5, r.at: 200, l.records: 1, l.jobs: 0, l.slotsHeld: 0 }
+  expect: { s.jobs': 2, s.identity': 1, s.current': false, s.explained': true }
+}
+
+@source("PDR-037", section: "Decision 5")
+@tobe
+@doc("用户说出的新身份与这次答话的一致才换；换了之后内容来自新的那台")
+intent ConfirmSshMachine(s: Sight, r: Reply, claimed: Int) {
+  modifies s.identity, s.lastSuccess, s.jobs, s.current, s.explained
+  require answered: r.arrived else reject
+  require in_order: r.at >= s.lastSuccess else reject
+  require same: claimed == r.identity else reject
+  ensure identity: s.identity' == claimed
+  ensure updated: s.jobs' == r.jobs && s.lastSuccess' == r.at
+  ensure current: s.current' && !s.explained'
+}
+example ConfirmSshMachine "开发机重装后确认" {
+  given:  { s.identity: 1, s.lastSuccess: 100, s.jobs: 2, s.current: false, s.explained: true, r.arrived: true, r.identity: 2, r.jobs: 0, r.at: 200, claimed: 2 }
+  expect: { s.identity': 2, s.jobs': 0, s.lastSuccess': 200, s.current': true }
+}
+
+type RemoteHome {
+  registered: Bool        // 这台机器已登记
+  watching: Int           // 它自己又登记了几台 SSH 机器
+  changes: Int            // 它的文件被改了几处
+}
+
+type Snapshot {
+  asked: Int              // 请求用的协议号
+  spoken: Int             // 这一端会的协议号
+  machines: Int           // 快照里说到几台机器
+}
+
+@source("PDR-037", section: "Decision 9 / Decision 10 / Decision 13")
+@tobe
+@doc("只说答话的这台机器自己，不改动任何文件；协议不同或没有登记时不给内容")
+intent AnswerSnapshot(h: RemoteHome, a: Snapshot) {
+  modifies a.machines
+  require protocol: a.asked == a.spoken else reject
+  require registered: h.registered else reject
+  ensure only_itself: a.machines' == 1
+}
+example AnswerSnapshot "它自己还登记了两台 SSH 机器" {
+  given:  { h.registered: true, h.watching: 2, h.changes: 0, a.asked: 1, a.spoken: 1, a.machines: 0 }
+  expect: { a.machines': 1, h.changes': 0 }
+}
+
+type JobScope {
+  mine: Int               // 查看方登记过的项目的任务数
+  others: Int             // 其它项目的任务数
+  detailed: Int           // 给了细节的
+  counted: Int            // 只给了数目的
+}
+
+@source("PDR-037", section: "Decision 11 / Decision 12")
+@tobe
+@doc("排队与在跑的任务里，查看方登记过的项目给细节，其它项目只给数目")
+intent ShareJobs(j: JobScope) {
+  modifies j.detailed, j.counted
+  require known: j.mine >= 0 && j.others >= 0 else reject
+  ensure mine_only: j.detailed' == j.mine
+  ensure rest_counted: j.counted' == j.others
+}
+example ShareJobs "两个自己的，三个别人的" {
+  given:  { j.mine: 2, j.others: 3, j.detailed: 0, j.counted: 0 }
+  expect: { j.detailed': 2, j.counted': 3 }
+}

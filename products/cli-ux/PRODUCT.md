@@ -3,8 +3,8 @@
 > **Layer**: L2（用户可见行为）
 > **Audience**: PM、销售、客户成功、AI Copilot
 > **Status**: cutover-done + 多项目/UI/安装脚本 + 工作流画像/健康仪表盘（ADR-014–022、ADR-027 Accepted 2026-06-23）
-> **Last-Updated**: 2027-01-01
-> **Last-Decision-Ref**: ADR-055（固定 intent-lang 0.7.0）
+> **Last-Updated**: 2027-01-02
+> **Last-Decision-Ref**: PDR-037（在本机统一查看 SSH 开发机）
 
 ## 一行用途
 
@@ -17,6 +17,7 @@
 - **工作流画像**（`workflow.profile` in `project.yaml`）：`daily-dev` / `migration` / `pm-spec-only` / `opc-full` 切换默认 pipeline 与审批模式（ADR-022）。
 - **网页 UI**（`popsicle ui`，PDR-009 / ADR-041 / PDR-029 / PDR-031）：首页是项目总览（待我处理、进行中与阶段、接下来做什么；构建机、主干、最近一次验收、会话与动态）；Issues 分组列表与看板；Runs 阶段进度；规格按目录阅读，可搜索、可打开来源决策；机器与队列用表格比较，直接读日志；⌘K 跳转与搜索；浅色与深色；workspace 切换器自动列出本机全部 workspace。网页里监控与审批，审批与 CLI `--confirm` 同一命令。
 - `popsicle machine`：登记本机，让多个项目关联同一台机器；查看资源、管理状态与能否接单的全部原因；暂停 / 恢复 / 停用（PDR-016）。
+- `popsicle machine add --ssh <别名>`：登记一次后，机器页、`machine list` 与 `queue list` 同时列出本机与 SSH 开发机；按需连接、只读、看不到时写明原因与最近一次成功的时间；不派单，也不当证据（PDR-037）。
 - `popsicle product changes`：把规格改了什么写成可放进 PR 的文字；门禁记录写明验收子句通过、未触发、待人工、没有证据各多少（PDR-018）。
 - `popsicle queue`：检查在后台按固定提交执行，断开会话不停；查看等待原因、取消、重试（PDR-020）；清单写明没列出多少，`queue log` 读日志（PDR-031）。
 - `popsicle pack` / `pipeline read` / `issue edit`：技能包统一安装与选择、run 锁定版本；工作单直接给当前步骤正文；更正 issue（PDR-021）。
@@ -42,8 +43,8 @@
 
 - [Onboarding](tasks/onboarding/) — 初始化、从 Release 安装、UI 选项目、嵌入 intent-coder、**工作流帮助**、**工作目录 workspace_id**（6 task）
 - [Daily-Ops](tasks/daily-ops/) — 创建 issue/run、doc、stage 推进、多项目切换、**多会话并行**、**进度上下文**、**团队模式（两台机器共享 workspace）**、**阶段产物落盘核对**、**门禁结果按提交复用**、**搜索规则并读来源**、**看板与总览**、**交付状态与证据适用性**、**从能力看到实现**（36 task）
-- [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断（5 task）
-- [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**、**查看与清理本机缓存**、**看机器负载与检查日志**（9 task）
+- [Troubleshooting](tasks/troubleshooting/) — guard/lock/not-found 错误诊断、**查清为什么看不到开发机**（6 task）
+- [Admin](tasks/admin/) — 低频维护命令、**登记机器并让项目共用**、**暂停 / 恢复接单**、**查看与清理本机缓存**、**看机器负载与检查日志**、**在本机看清 SSH 开发机**（10 task）
 - [Lifecycle](tasks/lifecycle/) — 旧命令裁剪与迁出确认、自举 provenance、大增量 pipeline（3 task）
 
 详见 [`tasks/README.md`](tasks/README.md)。
@@ -56,6 +57,7 @@
 - [`intents/contracts.intent`](intents/contracts.intent) — CLI shell 对 runtime/artifact/storage 的端口契约（ADR-007 Accepted）
 - [`intents/collaboration.intent`](intents/collaboration.intent) — 协作与多会话不变量 I1–I11（PDR-008 / ADR-033–039）
 - [`intents/machine.intent`](intents/machine.intent) — 机器登记、管理状态与项目使用（PDR-016 / ADR-044）
+- [`intents/ssh-view.intent`](intents/ssh-view.intent) — 在本机查看 SSH 机器：登记、更新与过期、身份确认、只读快照、可见范围（PDR-037）
 - [`intents/artifacts.intent`](intents/artifacts.intent) — 读取 intent-lang 工件：验收结论与规格变更（PDR-018）
 - [`intents/queue.intent`](intents/queue.intent) — 后台检查任务、尝试与结果，队列清单与日志（PDR-020、PDR-031）
 - [`intents/pack.intent`](intents/pack.intent) — 技能包锁定、工作单下发、issue 更正（PDR-021）
@@ -106,6 +108,7 @@
 - PDR-034：产品地图默认是能力卡片——次序照产品声明，能力、承诺、规则一路看到实现与证据；推演另有入口；看板空列收窄；每个标签页记自己的项目。
 - PDR-035：技能包按内容摘要对照——同名同版本、内容不同分成两组；仓库里的内容与历史未知各自单列，不参与对照。
 - PDR-036：同一份反例的回放按检查各自列出；推演与回放不用绿色，去掉规则后的反例不算现行需求的缺陷。
+- PDR-037：在本机统一查看 SSH 开发机与队列——登记与快照在 `$POPSICLE_HOME/ssh-machines.db`，与登记库、团队同步分开；远端用固定的只读快照命令答话，只说自己，其它项目只给数目；断线保留旧内容并标为过期，身份变化要用户确认。
 - ADR-045：0.13 版本线——团队存储协议与 0.12 相同，固定 intent-lang 0.6.0，技能包 0.9.0（PROJ-37）。
 - ADR-046：0.14 版本线——存储契约改变，团队服务端与客户端一起升级；技能包 0.10.0（PROJ-45；0.14.1 修复 `issue show` 的文字输出，PROJ-46）。
 - ADR-053：0.15 版本线——红灯要有失败来源，需要比 0.6.0 新的 intent-lang；存储契约不变，但团队的客户端要一起升级；技能包 0.11.0。
