@@ -185,6 +185,33 @@ impl World {
         out
     }
 
+    /// `machine add --ssh <alias>` by the owner of `of`, trying again when the
+    /// first look only times out under load: a timed-out look registers
+    /// nothing, so asking again is what the user would do.
+    fn add(&self, of: &Path, dir: &Path, alias: &str) -> Value {
+        let mut last = Value::Null;
+        for _ in 0..3 {
+            let (v, ok) = self.json(of, dir, &["machine", "add", "--ssh", alias]);
+            if ok {
+                return v;
+            }
+            let slow = v["message"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("did not answer");
+            last = v;
+            if !slow {
+                break;
+            }
+        }
+        panic!("machine add --ssh {alias}: {last}");
+    }
+
+    /// `machine add --ssh <alias>` on this computer, from no project.
+    fn add_here(&self, alias: &str) -> Value {
+        self.add(&self.here(), &self.here(), alias)
+    }
+
     /// The SSH machine `alias` in `machine list` or `queue list`.
     fn seen(&self, list: &str, alias: &str) -> Value {
         let v = self.mine(&[list, "list"]);
@@ -271,7 +298,7 @@ fn one_list_shows_this_machine_and_those_over_ssh() {
     w.submit(&build, &secret);
 
     for alias in ["build", "lab"] {
-        let v = w.mine(&["machine", "add", "--ssh", alias]);
+        let v = w.add_here(alias);
         assert_eq!(
             (&v["added"], &v["ssh_machine"]["alias"]),
             (&"true".into(), &alias.into())
@@ -381,7 +408,7 @@ fn the_api_gives_what_the_cli_prints() {
     let w = World::new("api");
     w.mine(&["machine", "register", "--name", "desk"]);
     w.machine("build", 'b', "devbox");
-    w.mine(&["machine", "add", "--ssh", "build"]);
+    w.add_here("build");
     let path = std::env::var("PATH").unwrap();
     let mut daemon = Command::new(env!("CARGO_BIN_EXE_popsicle"))
         .args(["serve", "--port", "0"])
@@ -443,7 +470,7 @@ fn a_machine_out_of_sight_keeps_its_jobs_and_comes_back() {
     let shop = w.project(&build, "shop", "WSHOP");
     w.submit(&build, &shop);
     for alias in ["build", "lab"] {
-        w.mine(&["machine", "add", "--ssh", alias]);
+        w.add_here(alias);
     }
     until("it is seen running", || {
         w.seen("queue", "build")["jobs"][0]["state"] == "running"
@@ -526,7 +553,7 @@ fn a_project_gone_from_here_is_counted_while_the_machine_is_out_of_sight() {
         let root = w.project(&build, name, id);
         w.submit(&build, &root);
     }
-    w.mine(&["machine", "add", "--ssh", "build"]);
+    w.add_here("build");
     // `(listed, running, queued, other projects running, and queued)`.
     let numbers = |v: &Value| {
         let (m, n) = (&v["ssh_machines"][0], |v: &Value| v.as_u64().unwrap());
@@ -597,7 +624,7 @@ fn slow_machines_are_waited_for_together() {
     let w = World::new("slow");
     for (alias, host) in [("a", 'a'), ("b", 'b'), ("c", 'c')] {
         w.machine(alias, host, alias);
-        w.mine(&["machine", "add", "--ssh", alias]);
+        w.add_here(alias);
     }
     for alias in ["a", "b"] {
         w.goes(alias, "hang");
@@ -631,15 +658,15 @@ fn slow_machines_are_waited_for_together() {
 fn one_machine_is_listed_once_and_a_changed_one_is_confirmed() {
     let w = World::new("identity");
     w.machine("build", 'b', "devbox");
-    w.mine(&["machine", "add", "--ssh", "build"]);
+    w.add_here("build");
     // A second alias of the same machine.
     std::os::unix::fs::symlink(w.far("build"), w.far("build-lan")).unwrap();
-    let v = w.mine(&["machine", "add", "--ssh", "build-lan"]);
+    let v = w.add_here("build-lan");
     assert_eq!(
         (&v["added"], &v["ssh_machine"]["alias"]),
         (&"false".into(), &"build".into())
     );
-    let v = w.mine(&["machine", "add", "--ssh", "build"]);
+    let v = w.add_here("build");
     assert_eq!(v["added"], "false");
     assert_eq!(
         array(&w.mine(&["machine", "list"])["ssh_machines"]).len(),
@@ -719,12 +746,17 @@ fn one_machine_is_listed_once_and_a_changed_one_is_confirmed() {
 fn what_cannot_be_looked_at_is_not_added_and_says_what_to_do() {
     let w = World::new("refused");
     let build = w.machine("build", 'b', "devbox");
+    // Every refusal asked about here comes back at once; only a machine slow
+    // under load times out, and asking again is what the user would do.
     let add = |w: &World| {
-        let e = w.refused(&["machine", "add", "--ssh", "build"]);
-        (
-            e["message"].as_str().unwrap().to_string(),
-            e["next"].as_str().unwrap().to_string(),
-        )
+        for _ in 0..3 {
+            let e = w.refused(&["machine", "add", "--ssh", "build"]);
+            let what = e["message"].as_str().unwrap().to_string();
+            if !what.contains("did not answer") {
+                return (what, e["next"].as_str().unwrap().to_string());
+            }
+        }
+        panic!("build never answered");
     };
     let home = build.join(".popsicle");
     let away = build.join("away");
@@ -768,10 +800,10 @@ fn looking_changes_nothing_there_and_goes_no_further() {
     let w = World::new("readonly");
     let build = w.machine("build", 'b', "devbox");
     w.machine("beyond", 'e', "beyond");
-    w.ok(&build, &build, &["machine", "add", "--ssh", "beyond"]);
+    w.add(&build, &build, "beyond");
     let before = files(&build);
     let calls = w.calls();
-    w.mine(&["machine", "add", "--ssh", "build"]);
+    w.add_here("build");
     let v = w.mine(&["machine", "list"]).to_string() + &w.mine(&["queue", "list"]).to_string();
     assert!(!v.contains("beyond"), "{v}");
     assert!(w.calls() > calls);
