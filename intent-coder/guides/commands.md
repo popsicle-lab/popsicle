@@ -43,7 +43,7 @@ name; it is recognized by the system's own identifier, so registering it again, 
 second one. A project is identified by its `workspace_id` and may use a machine only after `link`.
 
 - `popsicle machine register [--name <n>]` — register this machine, or refresh its record (keeps id, links and state)
-- `popsicle machine list` / `popsicle machine show [--machine <id|name>]` — resources (unreadable values are `null`), when they were
+- `popsicle machine list [--local|--cached]` / `popsicle machine show [--machine <id|name>]` — resources (unreadable values are `null`), when they were
   observed, management state, linked projects, and `can_accept` for the current project with every reason in `refusals`:
   `paused`, `retired`, `offline` (not heard from for 2 minutes), `not_linked`
 - `popsicle machine link|unlink [--machine <id|name>]` — allow / withdraw the current project's use
@@ -69,6 +69,27 @@ checks:
 
 `slots` is its cost (default 1); `exclusive` names things only one task on a machine may use at a time. All projects, pools and
 executors of a machine draw on its one number of slots.
+
+#### Machines over SSH (PDR-037)
+
+See a development machine that is only reachable by SSH beside this one. It is a view: no work is sent there, and nothing seen there
+counts here. Both ends need a popsicle with `machine snapshot`; 0.15.0 and older cannot be looked at and have to be upgraded there.
+
+- `popsicle machine add --ssh <alias>` — once, with a `Host` of your SSH configuration for which `ssh <alias>` logs in without a question.
+  The machine has to be registered there (`popsicle machine register` on it). One machine is listed once, whatever alias leads to it
+- `popsicle machine remove --ssh <alias>` — stop looking; nothing changes there
+- `popsicle machine confirm --ssh <alias> --identity <id>` — the alias leads to another machine now, and that is right; the command to
+  copy, with the identity, is in `machine list`
+- `machine list` and `queue list` ask every such machine, side by side and for at most 8 seconds (`POPSICLE_SSH_TIMEOUT`, 1 to 60);
+  `--cached` shows what was seen last, `--local` only this machine. In JSON they are apart, in `ssh_machines`: `machines` and `jobs`
+  stay this machine's. `current: false` means out of date: `seen_at` says since when, `problem` why, with its `next`
+- A job there is named `<alias>/<job>`; `queue cancel|retry|log|wait|show` refuse it and say what to run there. A machine out of sight
+  says nothing about its jobs: do not take them for failed or finished
+- No jobs does not mean idle: GitHub runners, locks taken by hand and other load are not seen. The disk is the volume of popsicle's own
+  files, not the one projects work on. Of projects that have no state here, only the number of jobs is given
+
+ssh runs in batch mode with strict host key checking, whatever your configuration says: it asks nothing, accepts no key and forwards
+nothing. What is known is kept in `$POPSICLE_HOME/ssh-machines.db`, for you only; it is not shared in team mode.
 
 Without `--machine` the command acts on this machine. Records stay on the machine they describe; team mode does not share them.
 
@@ -115,7 +136,7 @@ checks:
     preflight: "docker info"        # has to succeed first; else the machine is at fault, not the code
 ```
 
-- `popsicle queue list [--limit <n>]` — queued and running jobs of all projects with what they wait for, and the latest finished ones; `more` is how many finished ones it leaves out
+- `popsicle queue list [--limit <n>] [--local|--cached]` — queued and running jobs of all projects with what they wait for, and the latest finished ones; `more` is how many finished ones it leaves out
 - `popsicle queue show <job>` — its attempts: machine, seconds queued and run, outcome, path of the log
 - `popsicle queue log <job> [--attempt <n>] [--bytes <n>]` — the end of what an attempt wrote (the last one, 64 KiB unless asked); `cut` says that there is more before it
 - `popsicle queue wait <job> [--timeout <seconds>]` — exits 0 only when it passed

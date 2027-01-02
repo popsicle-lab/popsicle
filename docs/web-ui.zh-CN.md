@@ -145,6 +145,16 @@
 写了 `background: true` 的检查在本机排队执行，关掉终端也不会中断。还没跑的检查会写明在等什么。
 点开一项，可以看它每次执行的日志，默认给出最后一段，可以往前多看。列表没列完时，会写明还有多少。
 
+### SSH 开发机
+
+![队列：本机和 SSH 机器 build 各在跑一项、排着一项；lab 没有答复，写明原因和最近一次看到的时间](images/zh-CN/machines-ssh.png)
+
+运行一次 `popsicle machine add --ssh <别名>`，别名用你 SSH 设置里已有的。之后那台机器和它的队列就和本机列在一起，带 SSH 标记。
+两端都要装比 0.15.0 新的 Popsicle，那台机器还要在自己那边登记过。
+
+这里只能看：暂停、取消、读日志都到那台机器上做。它不答复时，页面写明原因和最近一次看到的时间，并保留那时的内容。
+没有任务不等于空闲：GitHub runner 和其它负载看不到。
+
 命令行：`popsicle machine list`、`popsicle queue list`、`popsicle queue log <任务>`
 
 ## 其他页面

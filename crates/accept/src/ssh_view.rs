@@ -438,6 +438,18 @@ mod tests {
         claim_eq!((s.identity, s.jobs, s.current), (2, 9, true), "{s:?}");
     }
 
+    #[test]
+    fn a_second_alias_of_one_machine_adds_nothing() {
+        let mut w = Watch {
+            entries: 1,
+            plain_alias: true,
+            answered: true,
+            is_here: false,
+        };
+        add(&mut w).expect("answered");
+        claim_eq!(w.entries, 1);
+    }
+
     /// What one of the reader's jobs waits for may be someone else's.
     #[test]
     fn a_reason_to_wait_does_not_name_another_project() {

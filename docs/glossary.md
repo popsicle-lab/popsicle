@@ -18,6 +18,7 @@
 | **playbook（首切片）** | 首切片完成后形成的端到端样板，后续 slice 抄它做剪裁 | `intent-coder/skills/project-init/guide.md` |
 | **全局项目注册表** | `~/.popsicle/global.json` 记录多台机器/多个仓库的 popsicle 工作区路径、默认项与 `last_opened_at`（最近打开）；CLI `popsicle project`、UI 切换器与 `--project` 共用 | `crates/cli-ux/src/global_config.rs` · ADR-016 |
 | **机器（Machine）** | 一台物理机或虚拟机在登记库里的唯一记录，跨项目共用。不是执行器（接收并运行任务的通道），也不是资源池（选择机器的分组） | PDR-016 · ADR-044 |
+| **SSH 机器** | 按 SSH 别名登记、只在本机查看的另一台机器。不是登记库里的机器：不接单，不参与调度与门禁 | PDR-037 |
 | _[TBD: 其它术语]_ | _按需追加，不要预先填充_ | n/a |
 
 ## 红线

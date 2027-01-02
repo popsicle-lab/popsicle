@@ -40,6 +40,30 @@ BROKEN_TESTS = {
 
 # name: (file, right, wrong, bindings, clause)
 MUTANTS = {
+    "another machine behind an alias is taken for the one confirmed": (
+        f"{CLI}/ssh_view.rs",
+        "        if who == machine.identity {",
+        "        if who == machine.identity || !who.host.is_empty() {",
+        "ssh-view", "LookAtSshMachine/kept",
+    ),
+    "a machine out of sight is shown as current": (
+        f"{CLI}/ssh_view.rs",
+        '"current": problem.is_none() && ',
+        '"current": ',
+        "ssh-view", "LookAtSshMachine/outdated",
+    ),
+    "jobs of other projects are given away": (
+        f"{CLI}/snapshot.rs",
+        "        .partition(|j| mine(&j.work.workspace_id));",
+        "        .partition(|j| mine(&j.work.workspace_id) || j.state == JobState::Running);",
+        "ssh-view", "ShareJobs/mine_only",
+    ),
+    "a second alias of one machine is a second machine": (
+        f"{STORAGE}/ssh_machines.rs",
+        "host       TEXT NOT NULL UNIQUE,",
+        "host       TEXT NOT NULL,",
+        "ssh-view", "AddSshMachine/one_entry",
+    ),
     "the check that ran last hides the replays of the others": (
         f"{CLI}/traces.rs",
         '&["file", "binding", "without", "check"]',

@@ -41,7 +41,7 @@ export type Page =
   | { kind: "task"; taskId: string; product: string; returnTo?: Page }
   | { kind: "intent"; product: string; file: string; block?: string; returnTo?: Page }
   | { kind: "topics"; topic?: string }
-  | { kind: "machines"; tab?: "queue"; machine?: string; job?: string; state?: string; project?: string }
+  | { kind: "machines"; tab?: "queue"; machine?: string; job?: string; state?: string; project?: string; on?: string }
   | { kind: "packs" }
   | { kind: "mainline" }
   | { kind: "metrics" }
@@ -81,7 +81,7 @@ export function pathFor(p: Page): string {
     case "topics":
       return p.topic ? `/topics/${enc(p.topic)}` : "/topics";
     case "machines":
-      return `/machines${query({ tab: p.tab, machine: p.machine, job: p.job, state: p.state, project: p.project })}`;
+      return `/machines${query({ tab: p.tab, machine: p.machine, job: p.job, state: p.state, project: p.project, on: p.on })}`;
     case "packs":
       return "/packs";
     case "mainline":
@@ -138,7 +138,7 @@ export function parsePath(pathname: string, search: string): Page {
     case "topics":
       return { kind: "topics", topic: b };
     case "machines":
-      return { kind: "machines", tab: q.get("tab") === "queue" ? "queue" : undefined, machine: said("machine"), job: said("job"), state: said("state"), project: said("project") };
+      return { kind: "machines", tab: q.get("tab") === "queue" ? "queue" : undefined, machine: said("machine"), job: said("job"), state: said("state"), project: said("project"), on: said("on") };
     case "packs":
       return { kind: "packs" };
     case "mainline":
