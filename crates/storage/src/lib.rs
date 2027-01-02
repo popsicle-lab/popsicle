@@ -12,6 +12,7 @@ pub mod queue;
 pub mod remote;
 pub mod resources;
 mod sqlite;
+pub mod ssh_machines;
 pub mod time;
 pub mod topics;
 mod workspace;

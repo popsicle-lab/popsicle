@@ -502,6 +502,34 @@ impl Registry {
         )
     }
 
+    /// The latest finished jobs of these workspaces, newest first, and how many
+    /// have finished in all.
+    pub fn finished_of(
+        &self,
+        workspaces: &[String],
+        limit: usize,
+    ) -> Result<(Vec<Job>, usize), WorkspaceError> {
+        let theirs = format!(
+            "WHERE state IN ('done', 'canceled') AND workspace_id IN ({})",
+            vec!["?"; workspaces.len()].join(", ")
+        );
+        let args: Vec<&str> = workspaces.iter().map(String::as_str).collect();
+        let jobs = select(
+            &self.conn,
+            &format!("{theirs} ORDER BY finished_at DESC, id DESC LIMIT {limit}"),
+            &args,
+        )?;
+        let all: i64 = self
+            .conn
+            .query_row(
+                &format!("SELECT count(*) FROM jobs {theirs}"),
+                rusqlite::params_from_iter(&args),
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        Ok((jobs, all as usize))
+    }
+
     /// How many jobs have finished.
     pub fn finished_count(&self) -> Result<usize, WorkspaceError> {
         self.conn

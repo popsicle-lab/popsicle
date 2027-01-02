@@ -39,8 +39,10 @@ pub mod queue;
 pub mod reason;
 mod records;
 pub mod serve;
+pub mod snapshot;
 pub mod spec_changes;
 pub mod specs;
+pub mod ssh_view;
 pub mod team;
 mod telemetry_bridge;
 #[doc(hidden)]

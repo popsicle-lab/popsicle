@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row, TransactionBehavior};
 use serde::Serialize;
 
 use crate::queue::SCHEMA_3;
@@ -20,6 +20,8 @@ use crate::worktrees::SCHEMA_4;
 use crate::WorkspaceError;
 
 pub const REGISTRY_FILE: &str = "machines.db";
+/// The identifier of a system that has none of its own.
+const KEY_FILE: &str = "machine-key";
 /// A machine not heard from for this long is offline, and an observation this
 /// old is stale.
 pub const CONTACT_TTL_SECS: i64 = 120;
@@ -216,6 +218,31 @@ impl Registry {
         } else {
             Ok(None)
         }
+    }
+
+    /// Open the registry to read from it only: nothing is created, upgraded or
+    /// refreshed, so it also works where nothing can be written (PDR-037).
+    pub fn open_read_only(home: &Path) -> Result<Option<Self>, WorkspaceError> {
+        let file = home.join(REGISTRY_FILE);
+        // Asked this way, a directory that may not be read is an error.
+        if !file
+            .try_exists()
+            .map_err(|e| WorkspaceError::Io(e.to_string()))?
+        {
+            return Ok(None);
+        }
+        let conn =
+            Connection::open_with_flags(&file, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(db_err)?;
+        conn.busy_timeout(Duration::from_secs(2)).map_err(db_err)?;
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(db_err)?;
+        if version != FORMAT_VERSION {
+            return Err(WorkspaceError::InvalidState(format!(
+                "machine-registry:it has format {version}, this popsicle reads {FORMAT_VERSION}"
+            )));
+        }
+        Ok(Some(Self { conn }))
     }
 
     /// Register `host`: refresh its record, or create one with id `new_id`.
@@ -478,12 +505,22 @@ pub struct Host {
 
 impl Host {
     pub fn current(home: &Path) -> Result<Self, WorkspaceError> {
+        Ok(Self::with_key(host_key(home)?, home))
+    }
+
+    /// The same without writing anything; `None` when this system has no
+    /// identifier of its own and never got one.
+    pub fn observed(home: &Path) -> Result<Option<Self>, WorkspaceError> {
+        Ok(system_id(home, false)?.map(|id| Self::with_key(key_of(&id), home)))
+    }
+
+    fn with_key(key: String, home: &Path) -> Self {
         let (memory_total, memory_available) = memory();
         let (disk_total, disk_available) = output("df", &["-Pk", &home.display().to_string()])
             .and_then(|s| parse_df(&s))
             .unzip();
-        Ok(Self {
-            key: host_key(home)?,
+        Self {
+            key,
             label: host_label(),
             os: std::env::consts::OS.into(),
             arch: std::env::consts::ARCH.into(),
@@ -494,15 +531,25 @@ impl Host {
             memory_available,
             disk_total,
             disk_available,
-        })
+        }
     }
+}
+
+fn key_of(system_id: &str) -> String {
+    sha256_hex(format!("popsicle-machine:{system_id}").as_bytes())
 }
 
 /// Digest of the system's machine identifier.
 pub fn host_key(home: &Path) -> Result<String, WorkspaceError> {
-    Ok(sha256_hex(
-        format!("popsicle-machine:{}", system_id(home)?).as_bytes(),
-    ))
+    system_id(home, true)?
+        .map(|id| key_of(&id))
+        .ok_or_else(|| WorkspaceError::Io("machine-identity: none was made".into()))
+}
+
+/// Names this machine to those who look at it from another one (PDR-037). Like
+/// [`check_origin`] it does not give away the registry's key.
+pub fn view_key(host_key: &str) -> String {
+    sha256_hex(format!("popsicle-view:{host_key}").as_bytes())
 }
 
 /// Names this machine in check records, which are shared in team mode. Works
@@ -524,7 +571,8 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
 
 /// The system's machine identifier. A system that has one but does not give it
 /// out is an error: falling back would register the same machine twice.
-fn system_id(home: &Path) -> Result<String, WorkspaceError> {
+/// One that has none gets one, if `make`.
+fn system_id(home: &Path, make: bool) -> Result<Option<String>, WorkspaceError> {
     let unreadable = |source: &str| {
         WorkspaceError::Io(format!(
             "machine-identity: cannot read this machine's identifier from {source}"
@@ -533,6 +581,7 @@ fn system_id(home: &Path) -> Result<String, WorkspaceError> {
     match std::env::consts::OS {
         "macos" => output("/usr/sbin/ioreg", &["-rd1", "-c", "IOPlatformExpertDevice"])
             .and_then(|s| parse_ioreg_uuid(&s))
+            .map(Some)
             .ok_or_else(|| unreadable("ioreg")),
         "windows" => output(
             "reg",
@@ -544,12 +593,14 @@ fn system_id(home: &Path) -> Result<String, WorkspaceError> {
             ],
         )
         .and_then(|s| s.split_whitespace().last().map(str::to_string))
+        .map(Some)
         .ok_or_else(|| unreadable("the registry (MachineGuid)")),
         _ => {
             let files = ["/etc/machine-id", "/var/lib/dbus/machine-id"].map(PathBuf::from);
             match machine_id_from(&files)? {
-                Some(id) => Ok(id),
-                None => generated_id(home),
+                Some(id) => Ok(Some(id)),
+                None if make || home.join(KEY_FILE).is_file() => generated_id(home).map(Some),
+                None => Ok(None),
             }
         }
     }
@@ -578,7 +629,7 @@ fn machine_id_from(files: &[PathBuf]) -> Result<Option<String>, WorkspaceError> 
 /// `$POPSICLE_HOME/machine-key`: a random identifier for a system without one.
 fn generated_id(home: &Path) -> Result<String, WorkspaceError> {
     let io = |e: std::io::Error| WorkspaceError::Io(format!("machine-identity: {e}"));
-    let path = home.join("machine-key");
+    let path = home.join(KEY_FILE);
     if !path.is_file() {
         std::fs::create_dir_all(home).map_err(io)?;
         let id = std::fs::read_to_string("/proc/sys/kernel/random/uuid").map_err(io)?;
@@ -843,6 +894,24 @@ pub(crate) mod tests {
             .unwrap();
         assert!(!m.is_online(NOW));
         assert!(m.is_online(NOW + 1));
+    }
+
+    /// `cli-ux/ssh-view#AnswerSnapshot/frame`.
+    #[test]
+    fn opening_it_to_read_creates_and_changes_nothing() {
+        let empty = crate::test_dirs::unique_dir("machines-none").join("home");
+        assert!(Registry::open_read_only(&empty).unwrap().is_none());
+        assert!(!empty.exists());
+
+        let (home, mut r) = registry();
+        r.register(&host("a"), Some("desk"), "ID1", NOW).unwrap();
+        let read = Registry::open_read_only(&home).unwrap().unwrap();
+        assert_eq!(read.list().unwrap(), r.list().unwrap());
+        assert!(read.observe(&host("a"), NOW + 9).is_err());
+        // One of another format is neither upgraded nor guessed at.
+        r.conn.pragma_update(None, "user_version", 1).unwrap();
+        let err = Registry::open_read_only(&home).err().unwrap().to_string();
+        assert!(err.contains("has format 1"), "{err}");
     }
 
     #[test]
