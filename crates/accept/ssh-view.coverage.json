@@ -1,9 +1,17 @@
 {
+  "ssh_view::tests::a_job_left_does_not_name_the_one_it_waits_for": [
+    "ShowKeptJobs/details"
+  ],
   "ssh_view::tests::a_lost_connection_keeps_what_was_seen_and_says_so": [
     "LookAtSshMachine/current",
     "LookAtSshMachine/kept",
     "LookAtSshMachine/outdated",
     "LookAtSshMachine/updated"
+  ],
+  "ssh_view::tests::a_project_gone_from_here_leaves_its_jobs_in_the_count": [
+    "ShowKeptJobs/details",
+    "ShowKeptJobs/moved",
+    "ShowKeptJobs/total"
   ],
   "ssh_view::tests::a_reason_to_wait_does_not_name_another_project": [
     "ShareJobs/mine_only"

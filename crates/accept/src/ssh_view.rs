@@ -8,7 +8,7 @@ use std::path::Path;
 use cli_ux::snapshot::{self, Answer, Question};
 use cli_ux::ssh_view::{self as view, Part, Problem};
 use cli_ux::CliError;
-use serde_json::json;
+use serde_json::{json, Value};
 use storage::machines::{host_key, view_key, Host, Registry};
 use storage::queue::Work;
 use storage::resources::Needs;
@@ -16,7 +16,7 @@ use storage::ssh_machines::{Identity, SshMachine, SshMachines};
 use storage::time::unix_now;
 
 use crate::machine::host;
-use crate::{served, Dir, Outcome, Rejected, SetUp};
+use crate::{served, some_of, Dir, Outcome, Rejected, SetUp};
 
 const MINE: &str = "W1";
 const ALIAS: &str = "build";
@@ -73,6 +73,15 @@ pub struct JobScope {
     pub others: i64,
     pub detailed: i64,
     pub counted: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct KeptJobs {
+    pub detailed: i64,
+    pub counted: i64,
+    pub hidden: i64,
+    pub shown: i64,
+    pub summed: i64,
 }
 
 /// A refusal with a reason and a next step. Anything else is a test that broke.
@@ -371,6 +380,48 @@ pub fn share(j: &mut JobScope) -> Outcome {
     served(theirs && !text.contains("SECRET"), text)
 }
 
+/// A project that was here when the machine was seen, and is not any more.
+const GONE: &str = "GONE";
+
+/// An open job as it was seen; every other one runs.
+fn seen_job(workspace_id: &str, n: u32) -> Value {
+    json!({
+        "id": format!("{workspace_id}-J{n}"), "workspace_id": workspace_id,
+        "project": format!("{workspace_id}-project"), "issue_key": format!("{workspace_id}-{n}"),
+        "stage": "verify", "check": "unit", "commit": "c1", "submitted_at": 0, "queued_secs": 0,
+        "state": if n % 2 == 0 { "running" } else { "queued" },
+    })
+}
+
+/// What is shown of a machine that is out of sight, as it was seen with `jobs`
+/// and `others` `(queued, running)` without details.
+fn shown_of(jobs: Vec<Value>, others: (u32, u32)) -> Value {
+    let mut seen = json!(says(&who(1), 1));
+    seen["jobs"] = jobs.into();
+    seen["others"] = json!({"queued": others.0, "running": others.1});
+    let mut machine = kept(ALIAS, &who(1), 100, 1);
+    machine.snapshot = seen.to_string();
+    machine.problem = Some(json!(timeout()).to_string());
+    view::machine_json(&machine, Part::Queue, &scope(), None, 200)
+}
+
+pub fn show_kept(k: &mut KeptJobs) -> Outcome {
+    let hidden = some_of(k.hidden, k.detailed)?;
+    let (mine, counted) = (
+        u32::try_from(k.detailed)? - hidden,
+        u32::try_from(k.counted)?,
+    );
+    let jobs = (0..mine).map(|n| seen_job(MINE, n));
+    let jobs: Vec<Value> = jobs.chain((0..hidden).map(|n| seen_job(GONE, n))).collect();
+    let others = (counted / 2, counted - counted / 2);
+    let v = shown_of(jobs, others);
+    let sum = |v: &Value| v["queued"].as_i64().zip(v["running"].as_i64());
+    let (queued, running) = sum(&v["open_jobs"]["other_projects"]).expect("numbers");
+    k.shown = v["jobs"].as_array().expect("jobs").len() as i64;
+    k.summed = queued + running;
+    served(!v.to_string().contains(GONE), v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -448,6 +499,35 @@ mod tests {
         };
         add(&mut w).expect("answered");
         claim_eq!(w.entries, 1);
+    }
+
+    /// Running and queued ones are told apart, and looking twice adds nothing.
+    #[test]
+    fn a_project_gone_from_here_leaves_its_jobs_in_the_count() {
+        let jobs = || vec![seen_job(MINE, 0), seen_job(GONE, 0), seen_job(GONE, 1)];
+        for _ in 0..2 {
+            let v = shown_of(jobs(), (2, 1));
+            let open = &v["open_jobs"];
+            claim_eq!(v["jobs"].as_array().map(Vec::len), Some(1), "{v}");
+            claim_eq!(open["other_projects"], json!({"queued": 3, "running": 2}));
+            claim_eq!((&open["queued"], &open["running"]), (&json!(0), &json!(1)));
+            claim_eq!(v["current"], false);
+        }
+    }
+
+    #[test]
+    fn a_job_left_does_not_name_the_one_it_waits_for() {
+        let mut left = seen_job(MINE, 1);
+        left["waits"] = json!([
+            {"message": "box: gpu is in use by GONE-project GONE-0 unit", "lasting": false, "reasons": [
+                {"code": "exclusive_in_use", "args": {"name": "gpu", "holder": "GONE-project GONE-0 unit"}}]},
+            {"message": "box: kept for the older job GONE-J1", "lasting": false, "reasons": [
+                {"code": "kept_for", "args": {"machine": "box", "job": "GONE-J1"}}]},
+        ]);
+        let v = shown_of(vec![left, seen_job(GONE, 0), seen_job(GONE, 1)], (0, 0));
+        claim!(!v.to_string().contains(GONE), "{v}");
+        let why = &v["jobs"][0]["waiting_for"];
+        claim_eq!(why[0]["reasons"][0]["args"]["name"], "gpu", "{v}");
     }
 
     /// What one of the reader's jobs waits for may be someone else's.

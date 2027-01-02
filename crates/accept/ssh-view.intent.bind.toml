@@ -105,6 +105,24 @@ read = "{self}.detailed"
 [state."JobScope.counted"]
 read = "{self}.counted"
 
+[types.KeptJobs]
+construct = "accept::ssh_view::KeptJobs { detailed: {detailed}, counted: {counted}, hidden: {hidden}, shown: {shown}, summed: {summed} }"
+
+[state."KeptJobs.detailed"]
+read = "{self}.detailed"
+
+[state."KeptJobs.counted"]
+read = "{self}.counted"
+
+[state."KeptJobs.hidden"]
+read = "{self}.hidden"
+
+[state."KeptJobs.shown"]
+read = "{self}.shown"
+
+[state."KeptJobs.summed"]
+read = "{self}.summed"
+
 [ops.AddSshMachine]
 call = "accept::ssh_view::add(&mut {w})"
 reject_signal = "err:accept::Rejected"
@@ -127,4 +145,8 @@ reject_signal = "err:accept::Rejected"
 
 [ops.ShareJobs]
 call = "accept::ssh_view::share(&mut {j})"
+reject_signal = "err:accept::Rejected"
+
+[ops.ShowKeptJobs]
+call = "accept::ssh_view::show_kept(&mut {k})"
 reject_signal = "err:accept::Rejected"
